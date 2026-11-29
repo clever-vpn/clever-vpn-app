@@ -7,7 +7,7 @@
  *   node scripts/check-paths.mjs --base origin/main --head HEAD   # CI（fetch-depth: 0）
  *
  * 规则（Contract 6）：
- *   studio/app            设计分支：app/web/**、app/assets/**、app/app.json、app.lock.json
+ *   studio/app            设计分支：app/web/**、app/assets/**、app/settings.json、app.lock.json
  *   studio/build/<sha>    临时构建：相对 main 只允许 app/** + app.lock.json
  *   其它分支              上游/人工分支：只提示、不拦截（上游自己要改 scripts/、.github/）
  *
@@ -54,8 +54,8 @@ const FORBIDDEN = [
 ];
 
 const ALLOW = {
-  design: [/^app\/web\//, /^app\/assets\//, /^app\/app\.json$/, /^app\.lock\.json$/],
-  build: [/^app\/web\//, /^app\/assets\//, /^app\/app\.json$/, /^app\.lock\.json$/],
+  design: [/^app\/web\//, /^app\/assets\//, /^app\/settings\.json$/, /^app\.lock\.json$/],
+  build: [/^app\/web\//, /^app\/assets\//, /^app\/settings\.json$/, /^app\.lock\.json$/],
 };
 
 let changes;
@@ -93,8 +93,8 @@ for (const c of changes) {
     violations.push({ path: c.path, rule: 'outside', message: `${branch} 分支不允许改这个路径` });
     continue;
   }
-  if (c.path === 'app/app.json' && c.status === 'D') {
-    violations.push({ path: c.path, rule: 'required', message: 'app.json 不可删除（App 的品牌与业务入口）' });
+  if (c.path === 'app/settings.json' && c.status === 'D') {
+    violations.push({ path: c.path, rule: 'required', message: 'settings.json 不可删除（App 的品牌与主题入口）' });
   }
 }
 

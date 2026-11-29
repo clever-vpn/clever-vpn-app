@@ -28,7 +28,7 @@ chore(kit): 升级 android-kit 到 2.1.4
 
 | 目录 | 谁能改 |
 |---|---|
-| `app/`（`app.json`、`assets/`、`web/`） | 租户 / 任何贡献者 |
+| `app/`（`settings.json`、`assets/`、`web/`） | 租户 / 任何贡献者 |
 | `docs/` | 任何贡献者 |
 | `shells/`、`scripts/`、`app.lock.json` | 需维护者审核（见 `CODEOWNERS`）|
 
@@ -48,7 +48,7 @@ chore(kit): 升级 android-kit 到 2.1.4
 
 PR 必须通过 `validate` 工作流：
 
-- `app/app.json` 必填字段齐全、白名单内、格式合法（`color` / `crm.base` / `crm.id`）
+- `app/settings.json` 必填字段齐全、白名单内、格式合法（`color` / `crm.base` / `crm.id`）
 - `app.lock.json` 结构合法（`lock_version` + 四端 `bundle_id`）
 - `app/assets/icon.png` 为 1024×1024、无 alpha、≤ 1 MB
 - `app/web/index.html` 存在

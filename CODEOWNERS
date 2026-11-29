@@ -1,4 +1,4 @@
-# 目录所有权：租户/贡献者可自由改 app/（app.json、assets/、web/）；
+# 目录所有权：租户/贡献者可自由改 app/（settings.json、assets/、web/）；
 # 壳（shells/）与 kit 版本矩阵需维护者审核。
 *                       @clever-vpn
 app/                    @clever-vpn

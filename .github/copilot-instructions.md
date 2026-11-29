@@ -44,10 +44,10 @@ This repository is an **open-source white-label client shell**: one web UI + thr
 native shells, with the proprietary core shipped as prebuilt binaries from
 `clever-vpn-kit`.
 
-- **Tenants only fork this repo and edit `app/`** (`app/app.json` + `app/assets/` + `app/web/`). Any change that would
+- **Tenants only fork this repo and edit `app/`** (`app/settings.json` + `app/assets/` + `app/web/`). Any change that would
   force a tenant to also edit `shells/` or `app.lock.json` is a design regression — push the
   behavior into `app/web/` instead.
-- **Brand values must come from `app/app.json` only.** Never hardcode product name, bundle
+- **Brand values must come from `app/settings.json` only.** Never hardcode product name, bundle
   id, API domain, icon paths or primary color inside `app/web/` or `shells/`.
 - `dist/` and `app/web/_brand.js` are **build outputs** (gitignored). Never commit them and
   never hand-edit generated files.

@@ -1,5 +1,5 @@
 {
-  "lock_version": 1,
+  "lock_version": 2,
   "bundle_id": {
     "android": "com.example.nextvpn",
     "ios": "com.example.nextvpn",
@@ -10,5 +10,10 @@
     "name": "template",
     "version": "1"
   },
-  "source_revision": "template"
+  "source_revision": "template",
+  "renderer_version": "2",
+  "crm": {
+    "base": "",
+    "id": ""
+  }
 }

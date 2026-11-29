@@ -59,7 +59,7 @@ collect(join(APP, 'web'), 'web');
 if (existsSync(join(APP, 'assets'))) collect(join(APP, 'assets'), 'assets');
 
 let appJson = null;
-const appJsonPath = join(APP, 'app.json');
+const appJsonPath = join(APP, 'settings.json');
 if (existsSync(appJsonPath)) appJson = readFileSync(appJsonPath, 'utf8');
 
 // WEB_CHECK_ID：与 studio 副本对同一份文件算 sha256，前 16 字节；报告里带，便于对屏

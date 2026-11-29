@@ -58,7 +58,7 @@ Last updated: 2026-11-28
 4. **产物落 `ci/out/`**，文件名带 `RELEASE_TAG`，后缀限定在
    `apk` `aab`（android）/ `dmg`（apple）/ `msi`（windows）。后缀不对的资产不会被收进 release。
 5. **品牌与包名不重复计算**：品牌已注入 `dist/web/_brand.js`，包名在 `dist/manifest.json` 的
-   `bundle_id` —— 脚本不要自己解析 `app/app.json`。
+   `bundle_id` —— 脚本不要自己解析 `app/settings.json`。
 6. **可复现**：同一 tag + 同一 secrets ⇒ 同样的产物；版本号从 `RELEASE_TAG` 派生，不手填。
 
 ## 4. 需要的 Secrets（按平台，未启用的平台不用配）
