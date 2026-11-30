@@ -27,7 +27,7 @@ function write(dir, rel, text = 'x\n') {
 }
 
 function lockText() {
-  return JSON.stringify({ lock_version: 1, bundle_id: { android: 'com.a.b', ios: 'com.a.b', macos: 'com.a.b', windows: 'com.a.b' } }, null, 2);
+  return JSON.stringify({ template: { version: 'main', sha: '0123456789abcdef0123456789abcdef01234567' }, studio: '0.1.0', crm: { base: 'https://crm.example', id: '00000000-0000-4000-8000-000000000000' }, bundle_id: { android: 'com.a.b', ios: 'com.a.b', macos: 'com.a.b', windows: 'com.a.b' } }, null, 2);
 }
 
 function repo() {
@@ -35,7 +35,7 @@ function repo() {
   git(dir, ['init', '-q', '-b', 'main']);
   git(dir, ['config', 'user.email', 'ci@example.test']);
   git(dir, ['config', 'user.name', 'ci']);
-  write(dir, 'app/app.json', JSON.stringify({ name: 'A', short_name: 'A', color: '#123456', crm: { base: 'https://a.example', id: '' } }, null, 2));
+  write(dir, 'app/settings.json', JSON.stringify({ name: 'A', short_name: 'A', color: '#123456' }, null, 2));
   write(dir, 'app/web/index.html', '<!doctype html><html lang="zh-CN"><head><meta name="viewport"></head><body></body></html>');
   write(dir, 'scripts/build.mjs', '// upstream\n');
   write(dir, 'shells/mock/bridge.js', '// mock\n');
@@ -72,12 +72,12 @@ test('studio/app：改 app/web/ 通过', () => {
   }
 });
 
-test('studio/app：带 app.lock.json + app.json 通过', () => {
+test('studio/app：带 app.lock.json + settings.json 通过', () => {
   const dir = repo();
   try {
     branch(dir, 'studio/app', {
       'app.lock.json': lockText(),
-      'app/app.json': JSON.stringify({ name: 'B', short_name: 'B', color: '#123456', crm: { base: 'https://b.example', id: '' } }, null, 2),
+      'app/settings.json': JSON.stringify({ name: 'B', short_name: 'B', color: '#123456' }, null, 2),
     });
     const r = run(dir, 'studio/app');
     assert.equal(r.status, 0, r.stdout + r.stderr);

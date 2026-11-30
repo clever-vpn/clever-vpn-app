@@ -4,14 +4,14 @@
 
 给租户（VPN 服务商）用的**可品牌化客户端**：一份 Web UI，三个平台的薄外壳，核心逻辑在闭源 `kit` 里。
 
-- **本仓库开源**：外壳 + UI。租户 fork 后只改 `app/`（里面是 `app.json`、`assets/`、`web/`）
+- **本仓库开源**：外壳 + UI。租户 fork 后只改 `app/`（里面是 `settings.json`、`assets/`、`web/`）
 - **核心闭源**：`clever-vpn-*-kit`（Go），以 Maven / SPM / NuGet 分发（版本由平台维护）
 
 ## 结构
 
 ```
 app/                租户面（Studio 唯一可写）——fork 后只改这里
-  app.json            这个 App 是什么：名称 / 副标题 / 主色 / 图标与标记 / CRM / 链接
+  settings.json            这个 App 是什么：名称 / 副标题 / 主色 / 图标与标记 / CRM / 链接
   assets/             图标源图（icon，1024×1024 PNG 无 alpha）与界面标记（logo，PNG/SVG）
   web/                界面：10 页 HTML + app.css + ui/api/bridge/icons.js
 app.lock.json       包名 + 血缘（机器生成，手改无效）
@@ -30,7 +30,7 @@ docs/               架构、bridge 契约、UI 原则、租户指南
 
 ## 租户三步
 
-1. 改 `app/app.json`（名称 / 副标题 / 主色 / CRM 地址 / 链接）
+1. 改 `app/settings.json`（名称 / 副标题 / 主色 / CRM 地址 / 链接）
 2. 换 `app/assets/icon.png`（1024×1024、无透明通道），要单色标记就放 `app/assets/logo.svg`
 3. 改 `app/web/` 里的文字与配色（或者交给 `clever-vpn-app-studio` 用对话改）
 
@@ -75,7 +75,7 @@ bridge.on('state', s => {})        // 状态变化事件
 
 | job | 跑什么 |
 |---|---|
-| `validate` | `node scripts/build.mjs --check`（app.json / 图标 / logo / app.lock.json） |
+| `validate` | `node scripts/build.mjs --check`（settings.json / 图标 / logo / app.lock.json） |
 | `web-contract` | `node scripts/check-web.mjs`（14 条静态约束，与 Studio 的 `check_draft` 同一份实现） |
 | `web-smoke` | Playwright：10 页 × 视口 × 主题截图、点击流、错误码、品牌替换、无 console error |
 | `path-whitelist` | 按 ref 判允许路径（`studio/app` 设计、`studio/build/*` 构建），越界即失败 |

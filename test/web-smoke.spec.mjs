@@ -402,3 +402,35 @@ test('品牌替换：换一套 app.json 值，所有页面无旧串、颜色生�
   }
   expect(errors).toEqual([]);
 });
+
+test('settings.theme：preset 和颜色变量在页面加载前生效', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  const errors = await openPage(page, '/index.html', {
+    settings: {
+      theme: {
+        preset: 'dark',
+        colors: { accent: '#00ff00', background: '#010203', surface: '#040506', text: '#070809' },
+      },
+    },
+  });
+  await expect(page.locator('#recent .row').first()).toBeVisible();
+  expect(errors).toEqual([]);
+
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  const vars = await html.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      accent: s.getPropertyValue('--accent').trim(),
+      bg: s.getPropertyValue('--bg').trim(),
+      surface: s.getPropertyValue('--surface').trim(),
+      text: s.getPropertyValue('--text').trim(),
+      settings: window.SETTINGS,
+    };
+  });
+  expect(vars.accent).toBe('#00ff00');
+  expect(vars.bg).toBe('#010203');
+  expect(vars.surface).toBe('#040506');
+  expect(vars.text).toBe('#070809');
+  expect(vars.settings.theme.preset).toBe('dark');
+});

@@ -30,15 +30,13 @@ export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INT
 export const BRAND_VARS = ['--brand', '--bg', '--surface', '--text', '--dim', '--radius', '--gap', '--font'];
 
 /** app.json 白名单（app-json §1） */
-export const APP_KEYS = ['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'crm', 'links'];
-export const CRM_KEYS = ['base', 'id'];
+export const APP_KEYS = ['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'links', 'theme'];
 export const LINK_KEYS = ['terms', 'privacy', 'support', 'website'];
 
 /** FROZEN 必须中性（bridge@3 §3） */
 const FROZEN_BANNED = /违规|封禁|作弊|滥用|违反/;
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTPS_URL = /^https:\/\/[^\s]+$/;
 
 export const TEXT_EXT = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.xml', '.webmanifest']);
@@ -386,11 +384,11 @@ function parseAppJson(appJson) {
 
 function checkAppConfig(ctx, app, error) {
   if (error) {
-    ctx.fail('app.config', 'app.json', 0, `app.json 不是合法 JSON：${error}`);
+    ctx.fail('app.config', 'settings.json', 0, `settings.json 不是合法 JSON：${error}`);
     return;
   }
   if (!app || typeof app !== 'object' || Array.isArray(app)) {
-    ctx.fail('app.config', 'app.json', 0, '缺少 app.json');
+    ctx.fail('app.config', 'settings.json', 0, '缺少 settings.json');
     return;
   }
 
@@ -398,55 +396,83 @@ function checkAppConfig(ctx, app, error) {
   for (const k of Object.keys(app)) {
     if (!APP_KEYS.includes(k)) {
       ok = false;
-      ctx.fail('app.config', 'app.json', 0, `不接受字段 "${k}"（包名放 app.lock.json，核心版本由平台维护）`);
+      ctx.fail('app.config', 'settings.json', 0, `不接受字段 "${k}"（包名放 app.lock.json，核心版本由平台维护）`);
     }
   }
   for (const k of ['name', 'short_name']) {
     if (typeof app[k] !== 'string' || !app[k].trim()) {
       ok = false;
-      ctx.fail('app.config', 'app.json', 0, `${k} 必填且为非空字符串`);
+      ctx.fail('app.config', 'settings.json', 0, `${k} 必填且为非空字符串`);
     }
   }
   if (typeof app.tagline === 'string') {
     if (app.tagline.includes('\n') || app.tagline.includes('\r')) {
       ok = false;
-      ctx.fail('app.config', 'app.json', 0, 'tagline 不支持换行');
+      ctx.fail('app.config', 'settings.json', 0, 'tagline 不支持换行');
     }
   } else if (app.tagline !== undefined) {
     ok = false;
-    ctx.fail('app.config', 'app.json', 0, 'tagline 必须是字符串（可留空）');
+    ctx.fail('app.config', 'settings.json', 0, 'tagline 必须是字符串（可留空）');
   }
   if (typeof app.color !== 'string' || !HEX_COLOR.test(app.color)) {
     ok = false;
-    ctx.fail('app.config', 'app.json', 0, 'color 必须是 #rrggbb');
+    ctx.fail('app.config', 'settings.json', 0, 'color 必须是 #rrggbb');
   }
 
-  for (const [key, keys, label] of [['crm', CRM_KEYS, 'crm'], ['links', LINK_KEYS, 'links']]) {
+  if (app.theme !== undefined) {
+    if (typeof app.theme !== 'object' || app.theme === null || Array.isArray(app.theme)) {
+      ok = false;
+      ctx.fail('app.config', 'settings.json', 0, 'theme 必须是对象');
+    } else {
+      for (const k of Object.keys(app.theme)) {
+        if (k !== 'preset' && k !== 'colors') {
+          ok = false;
+          ctx.fail('app.config', 'settings.json', 0, `theme 不接受字段 "${k}"`);
+        }
+      }
+      if (app.theme.preset !== undefined && app.theme.preset !== 'system' && app.theme.preset !== 'light' && app.theme.preset !== 'dark') {
+        ok = false;
+        ctx.fail('app.config', 'settings.json', 0, 'theme.preset 只能是 system / light / dark');
+      }
+      if (app.theme.colors !== undefined) {
+        if (typeof app.theme.colors !== 'object' || app.theme.colors === null || Array.isArray(app.theme.colors)) {
+          ok = false;
+          ctx.fail('app.config', 'settings.json', 0, 'theme.colors 必须是对象');
+        } else {
+          for (const k of Object.keys(app.theme.colors)) {
+            if (!['accent', 'background', 'surface', 'text'].includes(k)) {
+              ok = false;
+              ctx.fail('app.config', 'settings.json', 0, `theme.colors 不接受字段 "${k}"`);
+            }
+          }
+          for (const k of ['accent', 'background', 'surface', 'text']) {
+            const v = app.theme.colors[k];
+            if (v === undefined || v === '') continue;
+            if (typeof v !== 'string' || !HEX_COLOR.test(v)) {
+              ok = false;
+              ctx.fail('app.config', 'settings.json', 0, `theme.colors.${k} 必须是 #rrggbb 或空串`);
+            }
+          }
+        }
+      }
+    }
+  }
+
+
+  for (const [key, keys, label] of [['links', LINK_KEYS, 'links']]) {
     const obj = app[key];
     if (obj === undefined) continue;
     if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) {
       ok = false;
-      ctx.fail('app.config', 'app.json', 0, `${label} 必须是对象`);
+      ctx.fail('app.config', 'settings.json', 0, `${label} 必须是对象`);
       continue;
     }
     for (const k of Object.keys(obj)) {
       if (!keys.includes(k)) {
         ok = false;
-        ctx.fail('app.config', 'app.json', 0, `${label} 不接受字段 "${k}"`);
+        ctx.fail('app.config', 'settings.json', 0, `${label} 不接受字段 "${k}"`);
       }
     }
-  }
-
-  const crm = app.crm && typeof app.crm === 'object' ? app.crm : {};
-  if (crm.base) {
-    if (!HTTPS_URL.test(crm.base) || crm.base.endsWith('/')) {
-      ok = false;
-      ctx.fail('app.config', 'app.json', 0, 'crm.base 必须是 https:// 开头且无尾斜杠（或留空）');
-    }
-  }
-  if (crm.id && !UUID.test(crm.id)) {
-    ok = false;
-    ctx.fail('app.config', 'app.json', 0, 'crm.id 必须是 UUID（或留空）');
   }
 
   const links = app.links && typeof app.links === 'object' ? app.links : {};
@@ -454,7 +480,7 @@ function checkAppConfig(ctx, app, error) {
     if (!links[k]) continue;
     if (!HTTPS_URL.test(links[k])) {
       ok = false;
-      ctx.fail('app.config', 'app.json', 0, `links.${k} 必须是 https:// 链接（或留空）`);
+      ctx.fail('app.config', 'settings.json', 0, `links.${k} 必须是 https:// 链接（或留空）`);
     }
   }
 
@@ -473,7 +499,7 @@ function resolveBrandPath(app, key, fallback) {
 function checkIcon(ctx, files, app) {
   const { path, error } = resolveBrandPath(app, 'icon', 'assets/icon.png');
   if (error) {
-    ctx.fail('app.icon', 'app.json', 0, error);
+    ctx.fail('app.icon', 'settings.json', 0, error);
     return;
   }
   const f = files.find((x) => x.path === path);
@@ -509,7 +535,7 @@ function checkIcon(ctx, files, app) {
 function checkLogo(ctx, files, app) {
   const { path, error } = resolveBrandPath(app, 'logo', typeof app?.icon === 'string' && app.icon ? app.icon : 'assets/icon.png');
   if (error) {
-    ctx.fail('app.logo', 'app.json', 0, error);
+    ctx.fail('app.logo', 'settings.json', 0, error);
     return;
   }
   const f = files.find((x) => x.path === path);

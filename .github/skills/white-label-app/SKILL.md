@@ -1,6 +1,6 @@
 ---
 name: white-label-app
-description: **WORKFLOW SKILL** — 把 clever-vpn-app 变成自有品牌应用并由 GitHub Actions 出包。USE FOR: 改应用名/副标题/图标/标记/配色、`app/app.json` 校验失败、图标被拒（尺寸/alpha）、`node scripts/build.mjs` 报错、改登录/套餐/购买/连接页、`web-contract` 或 `web-smoke` 红了、不知道怎么在 CI 出包、不确定 `app/web/` 里能改什么。DO NOT USE FOR: 改原生壳 `shells/` 或 bridge 契约（那是修改项目本身，要同步 `docs/BRIDGE.md` 并三端一起改）、改钉死的 `app.lock.json`（包名）、改闭源核心 `kit/`、部署 CRM（用 `white-label-crm`）。INVOKES: 读 `app/app.json`/`app/assets/`/`app/web/`、`node scripts/build.mjs --check`、`node scripts/check-web.mjs`、分支 + PR。
+description: **WORKFLOW SKILL** — 把 clever-vpn-app 变成自有品牌应用并由 GitHub Actions 出包。USE FOR: 改应用名/副标题/图标/标记/配色、`app/settings.json` 校验失败、图标被拒（尺寸/alpha）、`node scripts/build.mjs` 报错、改登录/套餐/购买/连接页、`web-contract` 或 `web-smoke` 红了、不知道怎么在 CI 出包、不确定 `app/web/` 里能改什么。DO NOT USE FOR: 改原生壳 `shells/` 或 bridge 契约（那是修改项目本身，要同步 `docs/BRIDGE.md` 并三端一起改）、改钉死的 `app.lock.json`（包名）、改闭源核心 `kit/`、部署 CRM（用 `white-label-crm`）。INVOKES: 读 `app/settings.json`/`app/assets/`/`app/web/`、`node scripts/build.mjs --check`、`node scripts/check-web.mjs`、分支 + PR。
 ---
 
 # 白标 App 定制（租户视角）
@@ -9,7 +9,7 @@ description: **WORKFLOW SKILL** — 把 clever-vpn-app 变成自有品牌应用�
 
 ## 0. 保证边界（先读这一条）
 
-我们只保证**缺省状态**（只改 `app/app.json`、`app/assets/` 与我们指定的页面文件）下的构建与发布正确性。
+我们只保证**缺省状态**（只改 `app/settings.json`、`app/assets/` 与我们指定的页面文件）下的构建与发布正确性。
 你当然可以改任何代码（MIT 开源），但一旦改了 `shells/`、`scripts/`，
 构建与发布就由你自己负责，上游更新时也可能冲突。
 
@@ -42,10 +42,10 @@ private 消耗你的配额；macOS runner 计费倍率 ×10）。
 | 闭源核心版本 | `shells/versions.json`（平台维护） | **你不要动** |
 | `bundle_id` | `app.lock.json` | 机器生成（Studio 首次发布时，**bundle_id 必须你确认**）；上架后不可改 |
 
-你只需要：① 自己的 CRM 地址与 `crm.id`（从 CRM 后台复制）② 应用名 / 副标题 / 颜色 / 链接
-③ 一张图标（+ 可选单色标记）。
+你只需要：① 应用名 / 副标题 / 颜色 / 主题 / 链接 ② 一张图标（+ 可选单色标记）。
+CRM 地址/UUID 在 `app.lock.json` 的机器面；Studio 从会话/`/meta` 写，不放进 settings。
 
-## 2. 改 `app/app.json`（租户信息）
+## 2. 改 `app/settings.json`（租户信息）
 
 ```json
 {
@@ -69,10 +69,8 @@ private 消耗你的配额；macOS runner 计费倍率 ×10）。
 | `icon` | ✗ | 默认 `assets/icon.png`；相对 `app/`，位于 `assets/` 或 `web/` |
 | `logo` | ✗ | 界面标记，PNG/SVG、≤256KB；不填回落到 `icon` |
 | `links.{terms,privacy,support,website}` | ✗ | `https://` 或留空 |
-| `crm.base` | ✗ | `https://` 开头且无尾斜杠，或留空（留空 = 不提供登录/购买） |
-| `crm.id` | ✗ | UUID，或留空（构建时拉 `/meta` 比对） |
 
-**白名单**：`app/app.json` 不接受其它字段（`bundle_id`、`kit_version`、`brand_color` 都会直接构建失败）。
+**白名单**：`app/settings.json` 不接受其它字段（`bundle_id`、`kit_version`、`brand_color` 都会直接构建失败）。
 
 ### 2.1 图标与界面标记
 
@@ -116,7 +114,7 @@ node scripts/build.mjs --check
 ### 改完 `app/web/` 必须过契约校验
 
 ```bash
-node scripts/build.mjs --check     # app.json / icon / logo / app.lock.json
+node scripts/build.mjs --check     # settings.json / icon / logo / app.lock.json
 node scripts/check-web.mjs        # 14 条静态约束，退出码非 0 = 有违规
 node --test                 # 闸门与构建脚本自检
 npx playwright test               # 10 页 × 视口 × 主题 + 品牌替换 + 购买/兑换流程
@@ -167,10 +165,10 @@ cd web && python3 -m http.server 8000
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| `app.json 不接受字段 "xxx"` | 把构建参数写进了 `app/app.json`：`bundle_id` 属于 `app.lock.json`，核心版本由平台维护 |
+| `settings.json 不接受字段 "xxx"` | 把构建参数写进了 `app/settings.json`：`bundle_id` 属于 `app.lock.json`，核心版本由平台维护 |
 | `color 必须是 #rrggbb` | 主色要 6 位十六进制，不能写 `#3b82f6ff` 或 `rgb(...)` |
-| `crm.base 必须是 https:// 开头且无尾斜杠` | 删掉尾部的 `/`；没有 CRM 就整段留空 |
-| `crm.id 与 CRM 实例不一致` | `app/app.json` 的 `crm.id` 与 `GET {crm.base}/api/app/v1/meta` 的 `crm_id` 不同；到 CRM 后台「设置 → 实例 ID」复制正确的值 |
+| `app.lock.json.crm.base 必须是 https:// 开头且无尾斜杠` | 机器面修正；没有 CRM 就整段留空 |
+| `crm.id 与 CRM 实例不一致` | `app.lock.json.crm.id` 与 `GET {crm.base}/api/app/v1/meta` 的 `crm_id` 不同；由 Studio/机器面修正，不是 settings 字段 |
 | `CRM 不可达（…/meta）` | 开发构建是警告，`RELEASE` 构建失败；检查 `crm.base` 拼写与实例是否在线 |
 | `app.lock.json: bundle_id.x 必须是反向域名格式` | 用了 `NextVPN`、`com.acme`（只有两段）等；该文件手改无效，要让 Studio 重新生成 |
 | `⚠ bundle_id 还是示例值` | 仍是 `com.example.*`，上架前必须改 |

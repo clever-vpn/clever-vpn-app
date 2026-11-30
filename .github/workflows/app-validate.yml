@@ -33,10 +33,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: 校验 app/app.json / app.lock.json / 图标 / logo
+      - name: 校验 template.sha 与 build commit 基线
+        run: |
+          set -euo pipefail
+          sha=$(node -e "process.stdout.write(require('./app.lock.json').template.sha || '')")
+          base=$(git rev-parse HEAD^1)
+          if [ -z "$sha" ]; then
+            echo "::error::app.lock.json.template.sha 为空；租户构建必须写入同步后的 main sha"
+            exit 1
+          fi
+          if [ "$sha" != "$base" ]; then
+            echo "::error::template.sha=$sha 与 build commit 第一父提交 $base 不一致"
+            exit 1
+          fi
+          echo "template.sha = $base"
+      - name: 校验 app/settings.json / app.lock.json / 图标 / logo
         run: node scripts/build.mjs --check
       - name: 闸门与构建脚本自检（纯函数 fixtures）
         run: node --test "test/*.test.mjs"

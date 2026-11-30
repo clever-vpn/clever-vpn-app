@@ -29,7 +29,6 @@ function app(over = {}) {
     tagline: '一键连接',
     color: '#1a2b3c',
     icon: 'assets/icon.png',
-    crm: { base: 'https://crm.acme.example', id: UUID },
     links: { terms: '', privacy: '', support: 'https://t.me/acme', website: '' },
     ...over,
   };
@@ -54,7 +53,7 @@ function fixture({ appJson = app(), files = [], index = {} } = {}) {
   return {
     appJson,
     files: [
-      { path: 'app.json', content: JSON.stringify(appJson) },
+      { path: 'app/settings.json', content: JSON.stringify(appJson) },
       { path: 'assets/icon.png', bytes: png(1024, 1024, 2) },
       { path: 'web/index.html', content: page(index) },
       { path: 'web/app.css', content: css() },

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 构建：校验 app/app.json / 图标 / logo / app.lock.json
+ * 构建：校验 app/settings.json / 图标 / logo / app.lock.json
  *      → 注入 app/web/_brand.js → 拷 logo → 复制到 dist/ → 写 manifest
  *
  * 用法：
@@ -8,10 +8,9 @@
  *   node scripts/build.mjs --check   # 只校验（CI 的 PR 门禁用）
  *
  * 输入分三层，别混（契约在 clever-vpn-docs 的 docs/contracts/）：
- *   app/app.json      租户面：name / short_name / tagline / color / icon / logo
- *                            / crm{base,id} / links{terms,privacy,support,website} → app-json.md
+ *   app/settings.json 租户面：name / short_name / tagline / color / icon / logo / links / theme
+ *   app.lock.json     机器面：template{version,sha} / studio / bundle_id / crm → app-studio-app.md §1.1
  *   app/assets/       租户面：1024×1024 PNG（无 alpha、≤1MB）、logo（PNG/SVG）     → app-json.md §3
- *   app.lock.json     机器面：lock_version / bundle_id / generator / source_revision → app-studio-app.md §1.1
  *
  * 桥的版本在 scripts/lib/web-check.mjs（BRIDGE_VERSION），不在这里读写。
  */
@@ -19,6 +18,7 @@ import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, sta
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIMITS } from './lib/web-check.mjs';
+import { appJs, brandPayload } from '../renderer/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
@@ -35,7 +35,7 @@ function readJson(rel, base = ROOT) {
   catch (e) { fail(`${rel} 不是合法 JSON：${e.message}`); }
 }
 
-const app = readJson('app.json', APP);
+const app = readJson('settings.json', APP);
 const lock = readJson('app.lock.json');
 
 // ── 校验 ──
@@ -47,28 +47,62 @@ const errors = [];
 const warnings = [];
 
 // app.json：白名单（防止构建参数、平台标识被加回来）
-const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'crm', 'links']);
-const CRM_KEYS = new Set(['base', 'id']);
+const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'links', 'theme']);
 const LINK_KEYS = new Set(['terms', 'privacy', 'support', 'website']);
 for (const k of Object.keys(app)) {
   if (!APP_KEYS.has(k)) {
-    errors.push(`app.json 不接受字段 "${k}"（包名放 app.lock.json，外观/业务入口见 clever-vpn-docs 的 app-json 契约）`);
+    errors.push(`settings.json 不接受字段 "${k}"（包名放 app.lock.json，外观/业务入口见 clever-vpn-docs 的 app-json 契约）`);
   }
 }
-for (const [obj, keys, label] of [[app.crm, CRM_KEYS, 'crm'], [app.links, LINK_KEYS, 'links']]) {
-  if (obj === undefined) continue;
-  if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) { errors.push(`app.json: ${label} 必须是对象`); continue; }
-  for (const k of Object.keys(obj)) {
-    if (!keys.has(k)) errors.push(`app.json: ${label} 不接受字段 "${k}"`);
+if (app.links !== undefined) {
+  if (typeof app.links !== 'object' || app.links === null || Array.isArray(app.links)) {
+    errors.push('settings.json: links 必须是对象');
+  } else {
+    for (const k of Object.keys(app.links)) {
+      if (!LINK_KEYS.has(k)) errors.push(`settings.json: links 不接受字段 "${k}"`);
+    }
   }
 }
 
 for (const k of ['name', 'short_name']) {
-  if (typeof app[k] !== 'string' || !app[k].trim()) errors.push(`app.json: ${k} 必填且为非空字符串`);
+  if (typeof app[k] !== 'string' || !app[k].trim()) errors.push(`settings.json: ${k} 必填且为非空字符串`);
 }
-if (typeof app.tagline === 'string' && /[\r\n]/.test(app.tagline)) errors.push('app.json: tagline 不支持换行');
-if (app.tagline !== undefined && typeof app.tagline !== 'string') errors.push('app.json: tagline 必须是字符串（可留空）');
-if (typeof app.color !== 'string' || !hexColor.test(app.color)) errors.push('app.json: color 必须是 #rrggbb');
+if (typeof app.tagline === 'string' && /[\r\n]/.test(app.tagline)) errors.push('settings.json: tagline 不支持换行');
+if (app.tagline !== undefined && typeof app.tagline !== 'string') errors.push('settings.json: tagline 必须是字符串（可留空）');
+if (typeof app.color !== 'string' || !hexColor.test(app.color)) errors.push('settings.json: color 必须是 #rrggbb');
+
+// settings.json 顶层 theme：preset + accent/background/surface/text。
+// 未知字段拒绝；颜色空串 = 跟随主题。
+if (app.theme !== undefined) {
+  if (typeof app.theme !== 'object' || app.theme === null || Array.isArray(app.theme)) {
+    errors.push('settings.json: theme 必须是对象');
+  } else {
+    for (const k of Object.keys(app.theme)) {
+      if (k !== 'preset' && k !== 'colors') errors.push(`settings.json: theme 不接受字段 "${k}"`);
+    }
+    if (app.theme.preset !== undefined && app.theme.preset !== 'system' && app.theme.preset !== 'light' && app.theme.preset !== 'dark') {
+      errors.push('settings.json: theme.preset 只能是 system / light / dark');
+    }
+    if (app.theme.colors !== undefined) {
+      if (typeof app.theme.colors !== 'object' || app.theme.colors === null || Array.isArray(app.theme.colors)) {
+        errors.push('settings.json: theme.colors 必须是对象');
+      } else {
+        for (const k of Object.keys(app.theme.colors)) {
+          if (!['accent', 'background', 'surface', 'text'].includes(k)) {
+            errors.push(`settings.json: theme.colors 不接受字段 "${k}"`);
+          }
+        }
+        for (const k of ['accent', 'background', 'surface', 'text']) {
+          const v = app.theme.colors[k];
+          if (v === undefined || v === '') continue;
+          if (typeof v !== 'string' || !hexColor.test(v)) {
+            errors.push(`settings.json: theme.colors.${k} 必须是 #rrggbb 或空串`);
+          }
+        }
+      }
+    }
+  }
+}
 
 if (typeof app.name === 'string' && app.name.length > 24) warnings.push(`app.json: name 建议 ≤ 24 字符（当前 ${app.name.length}）`);
 if (typeof app.short_name === 'string' && app.short_name.length > 12) warnings.push(`app.json: short_name 建议 ≤ 12 字符（当前 ${app.short_name.length}）`);
@@ -78,15 +112,15 @@ if (typeof app.tagline === 'string' && app.tagline.length > 24) warnings.push(`a
 function brandPath(value, field, fallback) {
   const p = typeof value === 'string' && value ? value : fallback;
   if (p.startsWith('/') || p.includes('\\') || p.split('/').some((s) => s === '..')) {
-    errors.push(`app.json: ${field} 必须是 app/ 内相对路径（不得绝对路径 / .. / 仓库外）：${p}`);
+    errors.push(`settings.json: ${field} 必须是 app/ 内相对路径（不得绝对路径 / .. / 仓库外）：${p}`);
     return null;
   }
   if (!p.startsWith('assets/') && !p.startsWith('web/')) {
-    errors.push(`app.json: ${field} 必须位于 app/assets/ 或 app/web/ 下：${p}`);
+    errors.push(`settings.json: ${field} 必须位于 app/assets/ 或 app/web/ 下：${p}`);
     return null;
   }
   if (!existsSync(join(APP, p))) {
-    errors.push(`app.json: ${field} 指向的文件不存在：app/${p}`);
+    errors.push(`settings.json: ${field} 指向的文件不存在：app/${p}`);
     return null;
   }
   return p;
@@ -130,11 +164,11 @@ if (logoPath) {
   logoUrl = logoPath.startsWith('web/') ? logoPath.slice('web/'.length) : `_brand-logo${ext}`;
 }
 
-const crm = app.crm ?? {};
+const crm = lock.crm ?? {};
 if (crm.base) {
-  if (!httpsUrl.test(crm.base) || crm.base.endsWith('/')) errors.push('app.json: crm.base 必须是 https:// 开头且无尾斜杠（或留空）');
+  if (crm.base && (!httpsUrl.test(crm.base) || crm.base.endsWith('/'))) errors.push('app.lock.json: crm.base 必须是 https:// 开头且无尾斜杠（或留空）');
 }
-if (crm.id && !uuid.test(crm.id)) errors.push('app.json: crm.id 必须是 UUID（或留空）');
+if (crm.id && !uuid.test(crm.id)) errors.push('app.lock.json: crm.id 必须是 UUID（或留空）');
 if (crm.base && !crm.id) warnings.push('crm.base 已填但 crm.id 为空：无法比对实例标识（见 clients.md §7.1）');
 if (crm.id && !crm.base) warnings.push('crm.id 已填但 crm.base 为空：该值不会生效');
 
@@ -147,18 +181,39 @@ if (RELEASE) {
   }
 }
 
-// app.lock.json：机器生成的锁文件
-if (lock.lock_version !== 1) errors.push(`app.lock.json: lock_version 必须是 1（当前 ${JSON.stringify(lock.lock_version)}）`);
+// app.lock.json：机器面（模板版本 + Studio 版本 + 绑定）。
+// 兼容性由 Studio 线上版本 + 发布前同步保证；这里不判断 Studio 版本。
+const LOCK_KEYS = new Set(['template', 'studio', 'bundle_id', 'crm']);
+for (const k of Object.keys(lock)) {
+  if (!LOCK_KEYS.has(k)) errors.push(`app.lock.json 不接受字段 "${k}"`);
+}
+const template = lock.template;
+if (!template || typeof template !== 'object' || Array.isArray(template)) {
+  errors.push('app.lock.json: template 必须是对象');
+} else {
+  for (const k of Object.keys(template)) {
+    if (k !== 'version' && k !== 'sha') errors.push(`app.lock.json: template 不接受字段 "${k}"`);
+  }
+  if (typeof template.version !== 'string' || !template.version.trim()) {
+    errors.push('app.lock.json: template.version 必填');
+  }
+  if (typeof template.sha !== 'string') {
+    errors.push('app.lock.json: template.sha 必须是字符串');
+  } else if (template.sha && !/^[0-9a-f]{40}$/i.test(template.sha)) {
+    errors.push('app.lock.json: template.sha 必须是 40 位 commit sha（或空串，模板 seed）');
+  } else if (!template.sha) {
+    warnings.push('app.lock.json: template.sha 为空（仅模板 seed 允许；租户构建必须写实际 main sha）');
+  }
+}
+if (typeof lock.studio !== 'string' || !lock.studio.trim()) {
+  warnings.push('app.lock.json: studio 为空（仅模板 seed 允许；Studio 产物必须写版本）');
+}
 for (const p of ['android', 'ios', 'macos', 'windows']) {
   const v = lock.bundle_id?.[p];
   if (!v) errors.push(`app.lock.json: bundle_id.${p} 必填`);
   else if (!reverseDns.test(v)) errors.push(`app.lock.json: bundle_id.${p} 必须是反向域名格式（如 com.acme.vpn）`);
   else if (v.startsWith('com.example.')) warnings.push(`bundle_id.${p} 还是示例值（上架前必须改，且上架后不可再改）`);
 }
-for (const k of ['generator', 'source_revision']) {
-  if (lock[k] === undefined) warnings.push(`app.lock.json: 缺少 ${k}（Studio 生成的文件会带；手改无效）`);
-}
-
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
 
@@ -192,7 +247,7 @@ async function crmGate() {
   }
   if (crm.id && meta.crm_id !== crm.id) {
     errors.push(
-      `crm.id 与 CRM 实例不一致：app.json=${crm.id}，${url} 返回 ${meta.crm_id}。` +
+      `crm.id 与 CRM 实例不一致：app.lock.json=${crm.id}，${url} 返回 ${meta.crm_id}。` +
       '配错会让用户在别人的 CRM 上注册和付款（clients.md §7.1）',
     );
     return;
@@ -215,33 +270,22 @@ if (errors.length) {
   errors.forEach((e) => console.error('   - ' + e));
   process.exit(1);
 }
-ok('app/app.json / app.lock.json / 图标 / logo 校验通过');
+ok('app/settings.json / app.lock.json / 图标 / logo 校验通过');
 
 if (CHECK_ONLY) { console.log('  ✓ check 模式：未生成产物'); process.exit(0); }
 
 // ── 注入 ──
-const brand = {
-  name: app.name,
-  short_name: app.short_name,
-  tagline: typeof app.tagline === 'string' ? app.tagline : '',
-  color: app.color,
-  logo: logoUrl,
-  crm: { base: crm.base || '', id: crm.id || '' },
-  links: {
-    terms: app.links?.terms || '',
-    privacy: app.links?.privacy || '',
-    support: app.links?.support || '',
-    website: app.links?.website || '',
-  },
-};
-const brandJs = `/* 由 scripts/build.mjs 从 app/app.json 生成，请勿手改 */\nwindow.BRAND = ${JSON.stringify(brand, null, 2)};\n`;
+// 品牌载荷/`_brand.js` 统一由 clever-vpn-app/renderer 生成；
+// studio 预览用同一份实现（同步副本），不再手写第二份。
+const brand = brandPayload(app, { logoUrl, crm });
+const brandJsText = appJs(app, { logoUrl, crm });
 
 // 品牌标记：assets/ 下的文件拷一份到 web/（产物内相对 URL）；web/ 下的原样使用
 if (logoPath && logoPath.startsWith('assets/')) {
   copyFileSync(join(APP, logoPath), join(APP, 'web', logoUrl));
   ok(`拷贝 app/${logoPath} → app/web/${logoUrl}`);
 }
-writeFileSync(join(APP, 'web', '_brand.js'), brandJs);
+writeFileSync(join(APP, 'web', '_brand.js'), brandJsText);
 ok('生成 app/web/_brand.js');
 
 // ── 产物 ──
@@ -249,7 +293,7 @@ const dist = join(ROOT, 'dist');
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 cpSync(join(APP, 'web'), join(dist, 'web'), { recursive: true });
-writeFileSync(join(dist, 'web', '_brand.js'), brandJs);
+writeFileSync(join(dist, 'web', '_brand.js'), brandJsText);
 // 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 app.json
 if (iconPath) {
   copyFileSync(join(APP, iconPath), join(dist, 'icon.png'));
@@ -262,8 +306,8 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
   version,
   crm: brand.crm,
   bundle_id: lock.bundle_id,
-  lock_version: lock.lock_version,
-  source_revision: lock.source_revision ?? null,
+  template: lock.template ?? null,
+  studio: lock.studio ?? null,
   built_at: new Date().toISOString(),
 }, null, 2) + '\n');
 

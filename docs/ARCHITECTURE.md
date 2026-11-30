@@ -43,7 +43,7 @@
 | 原因 | 说明 |
 |---|---|
 | 租户改动量最小 | 改 HTML/CSS/JS 即可，不必学 Dart / Swift / Kotlin |
-| 一套界面覆盖三端 | 换品牌 = 改 `app/app.json` + `window.BRAND` 驱动 |
+| 一套界面覆盖三端 | 换品牌 = 改 `app/settings.json` + `window.BRAND` 驱动 |
 | 迭代快 | 改完重新构建即可；Studio 用 PR 交付 |
 | 界面里没有可被破解的授权逻辑 | 授权在服务端，UI 只"呈现" |
 

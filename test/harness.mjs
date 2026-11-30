@@ -357,12 +357,12 @@ export async function mockCrm(page, scenario) {
 }
 
 /** 拦截 _brand.js，等价于"租户只改了 app.json" */
-export async function useBrand(page, brand = BRAND) {
+export async function useBrand(page, brand = BRAND, settings = null) {
   await page.route('**/_brand.js', (route) =>
     route.fulfill({
       status: 200,
       headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
-      body: `window.BRAND = ${JSON.stringify(brand)};\n`,
+      body: `window.BRAND = ${JSON.stringify(brand)};\n` + (settings ? `window.SETTINGS = ${JSON.stringify(settings)};\n` : ''),
     }),
   );
 }
@@ -403,7 +403,7 @@ export async function openPage(page, path, opts = {}) {
   } else {
     await mockCrm(page, opts.scenario || createScenario());
   }
-  await useBrand(page, opts.brand || BRAND);
+  await useBrand(page, opts.brand || BRAND, opts.settings || null);
 
   await page.goto(path, { waitUntil: 'load' });
   return errors;

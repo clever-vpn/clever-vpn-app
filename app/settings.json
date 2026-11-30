@@ -4,10 +4,6 @@
   "tagline": "Fast, private, online.",
   "color": "#3b82f6",
   "icon": "assets/icon.png",
-  "crm": {
-    "base": "",
-    "id": ""
-  },
   "links": {
     "terms": "",
     "privacy": "",

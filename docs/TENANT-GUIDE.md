@@ -8,7 +8,7 @@
 
 > 🤖 **用 agent 自动实施**：本仓库内置 skill `.github/skills/white-label-app/SKILL.md`。
 > 在 fork 里直接对 Copilot 说「按 white-label-app skill 改品牌」，它会按步骤改
-> `app/app.json` / `app/assets/` / `app/web/` 并跑 `node scripts/build.mjs --check` 验收。
+> `app/settings.json` / `app/assets/` / `app/web/` 并跑 `node scripts/build.mjs --check` 验收。
 >
 > **保证边界**：我们只保证缺省配置（只改 `app/` 下本文允许的文件）下的构建与
 > 发布正确；改 `shells/`、`scripts/` 就要自己维护。
@@ -57,7 +57,7 @@
 
 | 分支前缀 | 可以改 |
 |---|---|
-| `studio/app` | `app/web/**`、`app/assets/**`、`app/app.json`、`app.lock.json`（Studio 唯一写入） |
+| `studio/app` | `app/web/**`、`app/assets/**`、`app/settings.json`、`app.lock.json`（Studio 唯一写入） |
 | `studio/build/*` | 相对 `main` 只允许 `app/**` + `app.lock.json` |
 | 任何 studio 分支 | ❌ `shells/`、`scripts/`、`.github/`、`docs/` |
 
@@ -69,7 +69,7 @@
 
 ```bash
 # 1. 改配置（10 分钟）
-vi app/app.json
+vi app/settings.json
 
 # 2. 换图标（可选换界面标记）
 cp ~/my-icon.png app/assets/icon.png          # 1024×1024、无透明、≤ 1MB
@@ -83,7 +83,7 @@ vi app/web/welcome.html
 
 > 一句话记住：**一个目录、一个配置、两张图、十页界面 —— 其余都是机器的事。**
 
-## 二、你只需要改 `app/app.json`
+## 二、你只需要改 `app/settings.json`
 
 `icon` / `logo` 是**相对 `app/`** 的路径（所以模板里一直写 `assets/…`，不用带 `app/` 前缀）。
 
@@ -95,7 +95,6 @@ vi app/web/welcome.html
   "color": "#3b82f6",
   "icon": "assets/icon.png",
   "logo": "assets/logo.svg",
-  "crm": { "base": "https://crm.example.com", "id": "8f3a1c2e-…" },
   "links": {
     "terms": "https://example.com/terms",
     "privacy": "https://example.com/privacy",
@@ -113,16 +112,14 @@ vi app/web/welcome.html
 | `color` | ✓ | 主色 `#rrggbb`；界面只通过 CSS 变量消费 |
 | `icon` | ✗ | 默认 `assets/icon.png`；可指向 `assets/` 或 `web/` 下的 PNG（相对 `app/`） |
 | `logo` | ✗ | 界面里的品牌标记（PNG/SVG）；不填回落到 `icon` |
-| `crm.base` | ✗ | 你的 CRM 地址（`https://`，无尾斜杠）；**留空 = 不提供登录/购买入口** |
-| `crm.id` | ✗ | CRM 后台的实例 ID（UUID）；构建时拉 `/meta` 比对，防止用户在你的 App 里登进别人的 CRM |
 | `links.terms` / `.privacy` | ✗ | 条款 / 隐私；**上架任何商店都要求隐私政策** |
 | `links.support` | ✗ | 客服入口（本地可得，登录不进去时也能用）；空 ⇒ 欢迎页 `?` 不出现 |
 | `links.website` | ✗ | 官网；欢迎页页脚显示域名（纯文本） |
 
 > 字段语义以 `clever-vpn-docs` 的 `contracts/shared/app-json.md` 为准；本表只是操作索引。
-> **白名单**：`app.json` 不接受上表之外的任何字段，写错会直接构建失败。
+> **白名单**：`settings.json` 不接受上表之外的任何字段，写错会直接构建失败。
 
-### 不在 `app.json` 里的东西
+### 不在 `settings.json` 里的东西
 
 | 参数 | 在哪 | 谁来改 |
 |---|---|---|
@@ -155,7 +152,7 @@ vi app/web/welcome.html
 ### 3.1 提交前先自己跑一遍（CI 会拦）
 
 ```bash
-node scripts/build.mjs --check     # app.json / 图标 / logo / app.lock.json
+node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
 node scripts/check-web.mjs         # 14 条静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
 npx playwright test                # 10 页点击流 + 三档视口 × 深浅主题截图
@@ -166,7 +163,7 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 
 | 检查 ID | 规则 |
 |---|---|
-| `app.config` | `app.json` 字段白名单、必填、`color #rrggbb`、`crm.*` 格式 |
+| `app.config` | `settings.json` 字段白名单、必填、`color #rrggbb`、`theme` 格式 |
 | `app.icon` | 图标 1024² PNG、无 alpha、≤1MB |
 | `app.logo` | logo 存在、PNG/SVG、≤256KB；PNG 正方形 |
 | `web.limits` | 单文件 ≤1MB、总量 ≤8MB、≤200 文件、深度 ≤3、无 `.DS_Store` |
@@ -195,7 +192,7 @@ cd app/web && python3 -m http.server 8000
 - 浏览器里没有壳 ⇒ `app/web/bridge.js` 自动启用**最小 fallback**（线路、连接状态、协议、分流都可用）。
 - 想看「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态，注入仓库里的模拟壳
   `shells/mock/bridge.js`（Studio 预览与 `web-smoke` 用的就是它）。
-- 登录/购买需要真 CRM：把 `app/app.json` 的 `crm.base` 指向你的实例，再跑一次
+- 登录/购买需要真 CRM：`app.lock.json.crm` 由 Studio 写；直接 fork 时按 `app-json` 契约维护
   `node scripts/build.mjs`（`window.BRAND` 是构建期常量，改完必须重建）。
 - 测试用模拟壳 + 假 CRM（`test/harness.mjs`）；`scripts/*.mjs` 仍然零依赖。
 
@@ -232,5 +229,5 @@ dist/
 - [ ] `links.support` 已填（审核会点"需要帮助"）
 - [ ] `app/assets/icon.png` 是最终图标（无 alpha、1024²）
 - [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致
-- [ ] `crm.base` / `crm.id` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`
+- [ ] `app.lock.json.crm` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`
 - [ ] 跑一遍 `node scripts/build.mjs --check`（`RELEASE_TAG=v1.0.0 node scripts/build.mjs --check` 会按出包口径卡）
