@@ -1,17 +1,15 @@
 {
-  "lock_version": 2,
+  "template": {
+    "version": "main",
+    "sha": ""
+  },
+  "studio": "0.1.0",
   "bundle_id": {
     "android": "com.example.nextvpn",
     "ios": "com.example.nextvpn",
     "macos": "com.example.nextvpn",
     "windows": "com.example.nextvpn"
   },
-  "generator": {
-    "name": "template",
-    "version": "1"
-  },
-  "source_revision": "template",
-  "renderer_version": "2",
   "crm": {
     "base": "",
     "id": ""

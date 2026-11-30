@@ -9,9 +9,8 @@
  *
  * 输入分三层，别混（契约在 clever-vpn-docs 的 docs/contracts/）：
  *   app/settings.json 租户面：name / short_name / tagline / color / icon / logo / links / theme
- *   app.lock.json     机器面：bundle_id / crm{base,id} / renderer_version / source_revision
+ *   app.lock.json     机器面：template{version,sha} / studio / bundle_id / crm → app-studio-app.md §1.1
  *   app/assets/       租户面：1024×1024 PNG（无 alpha、≤1MB）、logo（PNG/SVG）     → app-json.md §3
- *   app.lock.json     机器面：lock_version / bundle_id / generator / source_revision → app-studio-app.md §1.1
  *
  * 桥的版本在 scripts/lib/web-check.mjs（BRIDGE_VERSION），不在这里读写。
  */
@@ -19,7 +18,7 @@ import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, sta
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIMITS } from './lib/web-check.mjs';
-import { appJs, brandPayload, RENDERER_VERSION } from '../renderer/index.mjs';
+import { appJs, brandPayload } from '../renderer/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
@@ -182,20 +181,39 @@ if (RELEASE) {
   }
 }
 
-// app.lock.json：机器生成的锁文件
-if (lock.lock_version !== 2) errors.push(`app.lock.json: lock_version 必须是 2（当前 ${JSON.stringify(lock.lock_version)}）`);
-if (!lock.renderer_version) errors.push('app.lock.json: 缺少 renderer_version（Studio 生成的锁文件会带；手改无效）');
-else if (lock.renderer_version !== RENDERER_VERSION) errors.push(`app.lock.json: renderer_version 是 ${lock.renderer_version}，但当前 renderer 是 ${RENDERER_VERSION}（升级/回滚时要一起改）`);
+// app.lock.json：机器面（模板版本 + Studio 版本 + 绑定）。
+// 兼容性由 Studio 线上版本 + 发布前同步保证；这里不判断 Studio 版本。
+const LOCK_KEYS = new Set(['template', 'studio', 'bundle_id', 'crm']);
+for (const k of Object.keys(lock)) {
+  if (!LOCK_KEYS.has(k)) errors.push(`app.lock.json 不接受字段 "${k}"`);
+}
+const template = lock.template;
+if (!template || typeof template !== 'object' || Array.isArray(template)) {
+  errors.push('app.lock.json: template 必须是对象');
+} else {
+  for (const k of Object.keys(template)) {
+    if (k !== 'version' && k !== 'sha') errors.push(`app.lock.json: template 不接受字段 "${k}"`);
+  }
+  if (typeof template.version !== 'string' || !template.version.trim()) {
+    errors.push('app.lock.json: template.version 必填');
+  }
+  if (typeof template.sha !== 'string') {
+    errors.push('app.lock.json: template.sha 必须是字符串');
+  } else if (template.sha && !/^[0-9a-f]{40}$/i.test(template.sha)) {
+    errors.push('app.lock.json: template.sha 必须是 40 位 commit sha（或空串，模板 seed）');
+  } else if (!template.sha) {
+    warnings.push('app.lock.json: template.sha 为空（仅模板 seed 允许；租户构建必须写实际 main sha）');
+  }
+}
+if (typeof lock.studio !== 'string' || !lock.studio.trim()) {
+  warnings.push('app.lock.json: studio 为空（仅模板 seed 允许；Studio 产物必须写版本）');
+}
 for (const p of ['android', 'ios', 'macos', 'windows']) {
   const v = lock.bundle_id?.[p];
   if (!v) errors.push(`app.lock.json: bundle_id.${p} 必填`);
   else if (!reverseDns.test(v)) errors.push(`app.lock.json: bundle_id.${p} 必须是反向域名格式（如 com.acme.vpn）`);
   else if (v.startsWith('com.example.')) warnings.push(`bundle_id.${p} 还是示例值（上架前必须改，且上架后不可再改）`);
 }
-for (const k of ['generator', 'source_revision']) {
-  if (lock[k] === undefined) warnings.push(`app.lock.json: 缺少 ${k}（Studio 生成的文件会带；手改无效）`);
-}
-
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
 
@@ -288,9 +306,8 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
   version,
   crm: brand.crm,
   bundle_id: lock.bundle_id,
-  lock_version: lock.lock_version,
-  renderer_version: RENDERER_VERSION,
-  source_revision: lock.source_revision ?? null,
+  template: lock.template ?? null,
+  studio: lock.studio ?? null,
   built_at: new Date().toISOString(),
 }, null, 2) + '\n');
 

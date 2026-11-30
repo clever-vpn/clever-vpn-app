@@ -27,7 +27,7 @@ function write(dir, rel, text = 'x\n') {
 }
 
 function lockText() {
-  return JSON.stringify({ lock_version: 2, renderer_version: '2', crm: { base: 'https://crm.example', id: '00000000-0000-4000-8000-000000000000' }, bundle_id: { android: 'com.a.b', ios: 'com.a.b', macos: 'com.a.b', windows: 'com.a.b' } }, null, 2);
+  return JSON.stringify({ template: { version: 'main', sha: '0123456789abcdef0123456789abcdef01234567' }, studio: '0.1.0', crm: { base: 'https://crm.example', id: '00000000-0000-4000-8000-000000000000' }, bundle_id: { android: 'com.a.b', ios: 'com.a.b', macos: 'com.a.b', windows: 'com.a.b' } }, null, 2);
 }
 
 function repo() {

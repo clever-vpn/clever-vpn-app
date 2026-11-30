@@ -109,13 +109,13 @@ test('settings.json 写未知字段：白名单拦下（防把构建参数加回
   }
 });
 
-test('app.lock.json 结构错：lock_version 不是 2 被拦下', () => {
+test('app.lock.json 结构错：未知字段被拦下', () => {
   const dir = tempRepo();
   try {
     editJson(dir, 'app.lock.json', (l) => { l.lock_version = 3; });
     const r = run(dir);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /lock_version 必须是 2/);
+    assert.match(r.stderr, /不接受字段 "lock_version"/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -170,25 +170,13 @@ test('settings 合法：theme preset + 空颜色通过', () => {
   }
 });
 
-test('app.lock.json 缺 renderer_version：构建失败', () => {
+test('app.lock.json template.sha 非法：构建失败', () => {
   const dir = tempRepo();
   try {
-    editJson(dir, 'app.lock.json', (l) => { delete l.renderer_version; });
+    editJson(dir, 'app.lock.json', (l) => { l.template = { version: 'main', sha: 'not-a-sha' }; });
     const r = run(dir);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /缺少 renderer_version/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('app.lock.json renderer_version 与 renderer 不一致：构建失败', () => {
-  const dir = tempRepo();
-  try {
-    editJson(dir, 'app.lock.json', (l) => { l.renderer_version = '1'; });
-    const r = run(dir);
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /renderer_version 是 1/);
+    assert.match(r.stderr, /template\.sha 必须是 40 位 commit sha/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

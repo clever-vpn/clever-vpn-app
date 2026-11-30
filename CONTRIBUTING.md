@@ -49,7 +49,7 @@ chore(kit): 升级 android-kit 到 2.1.4
 PR 必须通过 `validate` 工作流：
 
 - `app/settings.json` 必填字段齐全、白名单内、格式合法（`color` / `crm.base` / `crm.id`）
-- `app.lock.json` 结构合法（`lock_version` + 四端 `bundle_id`）
+- `app.lock.json` 结构合法（`template` + `studio` + 四端 `bundle_id` + `crm`）
 - `app/assets/icon.png` 为 1024×1024、无 alpha、≤ 1 MB
 - `app/web/index.html` 存在
 - `app/web/` 不得引用外部 http(s) 脚本/样式（必须自包含）
