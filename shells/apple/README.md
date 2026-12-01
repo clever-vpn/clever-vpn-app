@@ -10,8 +10,9 @@ CleverVpn/Assets.xcassets/  iOS AppIcon（单尺寸 1024，构建期生成；不
 CleverVpnExtension/   universal NE 应用扩展（iOS + macOS MAS）
 CleverVpnEx/          macOS 直发 App（Developer ID；含 ExtensionInstaller）
 CleverVpnEx.system/   macOS 系统扩展（直发版内嵌）
-ci/build.sh           统一入口：`macos`（DMG）| `ios`（IPA）
+ci/build.sh           统一入口：`macos`（DMG）| `macos-store`（pkg）| `ios`（IPA）
 ci/build-macos.sh     archive（CleverVpnEx）→ DMG → 公证
+ci/build-macos-store.sh  archive（CleverVpn 的 macOS 切片）→ 导出 .pkg（ASC）
 ci/build-ios.sh       archive（CleverVpn）→ 导出 .ipa
 ci/make-icon-macos.sh / ci/make-icon-ios.sh
 ci/project.sh         project.yml 的占位符替换 + xcodegen
@@ -37,8 +38,9 @@ project.yml           XcodeGen 定义（ci 先替换 __…__ 再生成 .xcodepro
 
 ```bash
 node scripts/build.mjs
-bash shells/apple/ci/build.sh macos   # 没配证书 ⇒ 未签名 DMG（只做构建/功能验收）
-bash shells/apple/ci/build.sh ios     # 没配证书 ⇒ 只做 unsigned archive，不出 IPA
+bash shells/apple/ci/build.sh macos         # 没配证书 ⇒ 未签名 DMG（只做构建/功能验收）
+bash shells/apple/ci/build.sh macos-store   # 没配证书 ⇒ 只做 unsigned archive，不出 pkg
+bash shells/apple/ci/build.sh ios           # 没配证书 ⇒ 只做 unsigned archive，不出 IPA
 ```
 
 - kit 版本：`shells/versions.json` 的 `apple`（iOS 与 macOS 共用同一个 Apple kit）。

@@ -44,3 +44,14 @@ test('iOS 只在签名材料齐了才进 all（不把别人的发布变红）', 
   assert.match(release, /want_ios/, '缺 want_ios');
   assert.ok(release.includes('APPLE_IOS_PROFILE_APP_BASE64'), '缺 iOS 扩展 profile 检查');
 });
+
+
+test('macOS 直发与 App Store 两种模式都在', () => {
+  assert.ok(existsSync(join(REPO, 'shells/apple/ci/build-macos-store.sh')), '缺 macos-store 脚本');
+  const build = readFileSync(join(REPO, 'shells/apple/ci/build.sh'), 'utf8');
+  assert.ok(build.includes('macos-store'), 'build.sh 没分发 macos-store');
+  const wf = readFileSync(join(REPO, '.github/workflows/_shell-macos.yml'), 'utf8');
+  assert.match(wf, /mode/, '_shell-macos.yml 缺 mode 输入');
+  assert.ok(wf.includes('APPLE_MAS_PROFILE_APP_BASE64'), '缺 MAS app profile secret');
+  assert.ok(wf.includes('APPLE_MAS_PROFILE_EXT_BASE64'), '缺 MAS 扩展 profile secret');
+});
