@@ -75,3 +75,37 @@ test('没有 index.json：只出 legacy，不报错', { skip: !hasTool }, () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const IOS_ICON = join(REPO, 'shells/ios/ci/make-icon.sh');
+
+test('iOS make-icon：单尺寸 Contents.json；有 dark/tinted 覆盖才写进 images', () => {
+  const dir = temp();
+  try {
+    const assets = join(dir, 'Assets.xcassets');
+    const contentsPath = join(assets, 'AppIcon.appiconset/Contents.json');
+
+    let r = spawnSync('bash', [IOS_ICON, ICON, assets], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    let contents = JSON.parse(readFileSync(contentsPath, 'utf8'));
+    assert.equal(contents.images.length, 1);
+    assert.equal(contents.images[0].filename, 'Icon-1024.png');
+    assert.equal(contents.images[0].platform, 'ios');
+    assert.ok(existsSync(join(assets, 'AppIcon.appiconset/Icon-1024.png')));
+
+    const dist = join(dir, 'dist');
+    mkdirSync(join(dist, 'icons/ios'), { recursive: true });
+    copyFileSync(ICON, join(dist, 'icons/ios/icon-dark.png'));
+    copyFileSync(ICON, join(dist, 'icons/ios/icon-tinted.png'));
+    r = spawnSync('bash', [IOS_ICON, ICON, assets, dist], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    contents = JSON.parse(readFileSync(contentsPath, 'utf8'));
+    assert.deepEqual(
+      contents.images.map((i) => (i.appearances ? i.appearances[0].value : 'light')),
+      ['light', 'dark', 'tinted'],
+    );
+    assert.ok(existsSync(join(assets, 'AppIcon.appiconset/Icon-1024-Dark.png')));
+    assert.ok(existsSync(join(assets, 'AppIcon.appiconset/Icon-1024-Tinted.png')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

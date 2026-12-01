@@ -26,7 +26,7 @@ packages:
     url: https://github.com/clever-vpn/clever-vpn-kit
     exactVersion: __KIT_VERSION__
   CleverVpnShellCore:
-    path: Core
+    path: ../core/Core
 
 targets:
   CleverVpn:
@@ -42,6 +42,8 @@ targets:
         type: folder
       - path: CleverVpn/Resources/manifest.json
       - path: CleverVpn/Resources/AppIcon.icns
+      - path: ../shared
+        name: shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)

@@ -119,7 +119,7 @@ open(os.environ["PROJECT_OUT"], "w", encoding="utf-8").write(src)
 PY
 
 log "SwiftPM 单测（Core）"
-swift test --package-path "$MACOS_DIR/Core"
+swift test --package-path "$ROOT/shells/core/Core"
 
 log "生成 Xcode 工程"
 (cd "$MACOS_DIR" && xcodegen generate --spec project.generated.yml)

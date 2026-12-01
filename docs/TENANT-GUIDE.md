@@ -230,10 +230,13 @@ dist/
 └── manifest.json   品牌 / 版本 / CRM 地址 / bundle_id / 构建时间（壳读 base 与包名）
 ```
 
-平台安装包由 `shells/` 的构建产出（Windows `msi`、macOS `dmg`、Android `apk`/`aab`），
+平台安装包由 `shells/` 的构建产出（Windows `msi`、macOS `dmg`、Android `apk`/`aab`、iOS `ipa`），
 **由 GitHub Actions 生成并在 Release 里提供下载**：Actions → `app-release` → Run workflow，
-`platform` 选 `android` / `apple` / `windows`（`all` = 所有已实现的平台）。
+`platform` 选 `android` / `apple` / `windows` / `ios`（`all` = 所有已实现的平台）。
 显式选一个还没落地的平台会**直接失败并告诉你缺什么**（不会建出没有资产的 release）。
+
+iOS **只有商店渠道**：产物是 `.ipa`，只能走 App Store Connect / TestFlight；没有 `APPLE_IOS_*`
+签名材料时构建只做 unsigned archive 验证编译，不出 IPA，`all` 也会跳过它。
 细节见 [`RELEASE.md`](RELEASE.md)。
 
 ## 七、发布前清单（上架商店那一次）

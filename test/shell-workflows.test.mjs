@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * 发布矩阵的一致性：每加一个平台，必须同时有
+ *   ① `shells/<dir>/ci/build.*`（产物入口）
+ *   ② `.github/workflows/_shell-<dir>.yml`（可复用工作流）
+ *   ③ `app-release.yml` 里的 `platform` 选项、`want_<platform>`、产物后缀与 `expect`
+ *
+ * 少了任何一项的表现是"选项在、跑起来什么都没出"——静默失败最难查，所以用测试钉住。
+ */
+const REPO = fileURLToPath(new URL('..', import.meta.url));
+const release = readFileSync(join(REPO, '.github/workflows/app-release.yml'), 'utf8');
+
+const PLATFORMS = [
+  { platform: 'android', dir: 'android', entry: 'shells/android/ci/build.sh', suffix: 'apk' },
+  { platform: 'apple', dir: 'macos', entry: 'shells/macos/ci/build.sh', suffix: 'dmg' },
+  { platform: 'windows', dir: 'windows', entry: 'shells/windows/ci/build.ps1', suffix: 'msi' },
+  { platform: 'ios', dir: 'ios', entry: 'shells/ios/ci/build.sh', suffix: 'ipa' },
+];
+
+for (const p of PLATFORMS) {
+  test(`${p.platform}：壳入口 + 工作流 + 发布矩阵齐全`, () => {
+    assert.ok(existsSync(join(REPO, p.entry)), `缺 ${p.entry}`);
+    assert.ok(
+      existsSync(join(REPO, `.github/workflows/_shell-${p.dir}.yml`)),
+      `缺 _shell-${p.dir}.yml`,
+    );
+    assert.match(release, new RegExp(`^\\s+- ${p.platform}$`, 'm'), `platform 选项缺 ${p.platform}`);
+    assert.ok(release.includes(`want_${p.platform}`), `缺 want_${p.platform}`);
+    assert.ok(release.includes(`-name '*.${p.suffix}'`), `release 不收集 .${p.suffix}`);
+    assert.ok(
+      release.includes(`expect "$WANT_${p.platform.toUpperCase()}"`),
+      `release 缺 expect ${p.platform}`,
+    );
+  });
+}
+
+test('iOS 只在签名材料齐了才进 all（不把别人的发布变红）', () => {
+  assert.match(release, /IOS_SECRETS_OK/, '缺签名材料探测');
+  assert.match(release, /want_ios/, '缺 want_ios');
+  assert.ok(release.includes('APPLE_IOS_PROFILE_APP_BASE64'), '缺 iOS 扩展 profile 检查');
+});
