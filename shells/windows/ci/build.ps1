@@ -53,8 +53,11 @@ if ([string]::IsNullOrWhiteSpace($kitVersion)) { throw 'shells/versions.json 里
 Write-Host "→ 版本 $tag · kit $kitVersion · 应用名 $appName"
 
 # 1) 图标：dist/icon.png → app.ico（csproj 的 ApplicationIcon + WiX 的 Icon 都用它）
+#    有平台源图覆盖（dist/icons/windows/icon.png）就优先用它
 $ico = Join-Path $WindowsDir 'src/CleverVpn.App/app.ico'
-& pwsh -NoProfile -File (Join-Path $CiDir 'make-icon.ps1') -Source (Join-Path $DistDir 'icon.png') -Dest $ico
+$iconSrc = Join-Path $DistDir 'icons/windows/icon.png'
+if (-not (Test-Path $iconSrc)) { $iconSrc = Join-Path $DistDir 'icon.png' }
+& pwsh -NoProfile -File (Join-Path $CiDir 'make-icon.ps1') -Source $iconSrc -Dest $ico
 
 # 2) 单元测试（纯 Core，不碰 WinUI）
 & dotnet test (Join-Path $WindowsDir 'tests/CleverVpn.Core.Tests/CleverVpn.Core.Tests.csproj') -c $Configuration --nologo

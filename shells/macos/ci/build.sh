@@ -44,7 +44,10 @@ RES="$MACOS_DIR/CleverVpn/Resources"
 rm -rf "$RES/web"
 cp -R "$DIST/web" "$RES/web"
 cp "$DIST/manifest.json" "$RES/manifest.json"
-"$CI_DIR/make-icon.sh" "$DIST/icon.png" "$RES/AppIcon.icns"
+# 有平台源图覆盖就用它，没有就用全局 icon
+ICON_SRC="$DIST/icon.png"
+[ -f "$DIST/icons/macos/icon.png" ] && ICON_SRC="$DIST/icons/macos/icon.png"
+"$CI_DIR/make-icon.sh" "$ICON_SRC" "$RES/AppIcon.icns"
 
 # ── 3) 签名材料（没有就出未签名包）───────────────────────
 SIGNED=0

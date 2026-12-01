@@ -17,7 +17,7 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LIMITS } from './lib/web-check.mjs';
+import { LIMITS, PLATFORM_SLOTS, platformAssetProblem } from './lib/web-check.mjs';
 import { appJs, brandPayload } from '../renderer/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -164,6 +164,13 @@ if (logoPath) {
   logoUrl = logoPath.startsWith('web/') ? logoPath.slice('web/'.length) : `_brand-logo${ext}`;
 }
 
+// ── 平台源图覆盖（app/assets/platform/**；有就用，没有就派生）──
+const platformAssets = Object.keys(PLATFORM_SLOTS).filter((p) => existsSync(join(APP, p)));
+for (const p of platformAssets) {
+  const problem = platformAssetProblem(p, readFileSync(join(APP, p)));
+  if (problem) errors.push(`app/${p}：${problem}`);
+}
+
 const crm = lock.crm ?? {};
 if (crm.base) {
   if (crm.base && (!httpsUrl.test(crm.base) || crm.base.endsWith('/'))) errors.push('app.lock.json: crm.base 必须是 https:// 开头且无尾斜杠（或留空）');
@@ -299,6 +306,41 @@ if (iconPath) {
   copyFileSync(join(APP, iconPath), join(dist, 'icon.png'));
   ok('拷贝图标 → dist/icon.png');
 }
+
+// 平台源图：拷进 dist/icons/ 并写 index.json；壳优先用它，没有就自己从 dist/icon.png 派生
+const PLATFORM_INDEX = {
+  'android/foreground.png': ['android', 'foreground'],
+  'android/background.png': ['android', 'background'],
+  'android/monochrome.png': ['android', 'monochrome'],
+  'ios/icon.png': ['ios', 'icon'],
+  'ios/icon-dark.png': ['ios', 'dark'],
+  'ios/icon-tinted.png': ['ios', 'tinted'],
+  'macos/icon.png': ['macos', 'icon'],
+  'windows/icon.png': ['windows', 'icon'],
+};
+const iconsIndex = {
+  base: 'icon.png',
+  color: app.color,
+  android: { foreground: null, background: null, monochrome: null },
+  ios: { icon: null, dark: null, tinted: null },
+  macos: { icon: null },
+  windows: { icon: null },
+};
+for (const p of platformAssets) {
+  const rel = p.slice('assets/platform/'.length);
+  const [platform, name] = PLATFORM_INDEX[rel];
+  const to = join(dist, 'icons', rel);
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(join(APP, p), to);
+  iconsIndex[platform][name] = `icons/${rel}`;
+}
+mkdirSync(join(dist, 'icons'), { recursive: true });
+writeFileSync(join(dist, 'icons/index.json'), JSON.stringify(iconsIndex, null, 2) + '\n');
+ok(
+  platformAssets.length
+    ? `平台源图：${platformAssets.length} 个覆盖（${platformAssets.join('、')}）`
+    : '平台源图：未提供，全部由 icon 派生',
+);
 
 const version = process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME || 'dev';
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify({

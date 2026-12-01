@@ -567,6 +567,68 @@ function checkLogo(ctx, files, app) {
   ctx.pass('app.logo', `${path}（${ext.slice(1).toUpperCase()} / ${(size / 1024).toFixed(0)} KB）`);
 }
 
+// ── app.platform-assets（app-json §3.3）──────────────────────────────────
+
+/**
+ * 平台源图槽位：路径固定、按存在与否生效（presence-based）。
+ *
+ * 没有覆盖时全部由 `icon` 派生，所以这里只在"文件存在"时判规格；
+ * 白名单之外的文件直接失败 —— 否则会变成"放了但没人读"的静默错误。
+ */
+export const PLATFORM_SLOTS = {
+  'assets/platform/android/foreground.png': { label: 'Android 前景', size: 432, alpha: 'allow' },
+  'assets/platform/android/background.png': { label: 'Android 背景', size: 432, alpha: 'allow' },
+  'assets/platform/android/monochrome.png': { label: 'Android 单色', size: 432, alpha: 'allow' },
+  'assets/platform/ios/icon.png': { label: 'iOS 图标', size: 1024, alpha: 'forbid' },
+  'assets/platform/ios/icon-dark.png': { label: 'iOS 深色', size: 1024, alpha: 'forbid' },
+  'assets/platform/ios/icon-tinted.png': { label: 'iOS 着色', size: 1024, alpha: 'forbid' },
+  'assets/platform/macos/icon.png': { label: 'macOS 图标', size: 1024, alpha: 'forbid' },
+  'assets/platform/windows/icon.png': { label: 'Windows 图标', size: 1024, alpha: 'forbid' },
+};
+
+/**
+ * 一张平台源图有什么问题（`null` = 合格）。
+ *
+ * 闸门与 `scripts/build.mjs` 都调它 —— 两边判同一套规则，避免"studio 能存、构建打回"。
+ * @param {string} path 闸门逻辑路径（`assets/platform/…`）
+ * @param {Uint8Array|Buffer} bytes
+ */
+export function platformAssetProblem(path, bytes) {
+  const slot = PLATFORM_SLOTS[path];
+  if (!slot) return `不在白名单（允许：${Object.keys(PLATFORM_SLOTS).join(' / ')}）`;
+  if (!bytes || bytes.length < 26) return '不是 PNG 文件（平台源图只收 PNG）';
+  const info = pngInfo(bytes);
+  if (!info) return '不是 PNG 文件（平台源图只收 PNG）';
+  if (info.width !== slot.size || info.height !== slot.size) {
+    return `${slot.label} 必须是 ${slot.size}×${slot.size}（当前 ${info.width}×${info.height}）`;
+  }
+  if (slot.alpha === 'forbid' && (info.colorType === 4 || info.colorType === 6)) {
+    return `${slot.label} 不能带透明通道`;
+  }
+  if (bytes.length > LIMITS.fileBytes) {
+    return `${slot.label} 不能超过 ${LIMITS.fileBytes / 1024}KB（当前 ${Math.round(bytes.length / 1024)}KB）`;
+  }
+  return null;
+}
+
+function checkPlatformAssets(ctx, list) {
+  const files = list.filter((f) => f.path.startsWith('assets/platform/'));
+  let ok = true;
+  for (const f of files) {
+    const problem = platformAssetProblem(f.path, f.bytes);
+    if (problem) {
+      ok = false;
+      ctx.fail('app.platform-assets', f.path, 0, problem);
+    }
+  }
+  if (ok) {
+    ctx.pass(
+      'app.platform-assets',
+      files.length === 0 ? '未提供平台源图（全部由 icon 派生）' : `${files.length} 个平台源图`,
+    );
+  }
+}
+
 // ── 对外 API ──────────────────────────────────────────────────────────────
 
 /**
@@ -603,6 +665,7 @@ export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
   checkAppConfig(ctx, app, error);
   checkIcon(ctx, list, app);
   checkLogo(ctx, list, app);
+  checkPlatformAssets(ctx, list);
 
   return finish(ctx);
 }

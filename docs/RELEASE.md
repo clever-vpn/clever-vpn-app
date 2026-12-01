@@ -51,7 +51,7 @@ Last updated: 2026-12-01
 
 脚本必须满足：
 
-1. **输入已就绪**：仓库根有 `dist/`（`web/` + `manifest.json` + `icon.png`）。脚本自己不要再跑 `build.mjs`。
+1. **输入已就绪**：仓库根有 `dist/`（`web/` + `manifest.json` + `icon.png`；有平台源图时还有 `icons/`）。脚本自己不要再跑 `build.mjs`。
 2. **环境变量**：`RELEASE_TAG`（含 `v` 前缀；版本号本身以 `dist/manifest.json` 的 `version` 为准）、
    以及 §4 的签名材料。**kit 版本由脚本自己从 `shells/versions.json` 读**，工作流不传。
 3. **非交互**：不弹提示；失败以非 0 退出。

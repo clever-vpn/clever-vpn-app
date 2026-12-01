@@ -140,6 +140,19 @@ vi app/web/welcome.html
 仓库自带的 `app/assets/icon.png` 是占位图：本地构建只警告，**正式出包会失败**。
 `logo` 不填就回落到 `icon`（只准备一张 PNG 也能跑）；彩色 PNG 也可以当 logo，但暗色下不会被反白。
 
+**各平台源图（可选）**：默认全部由 `icon` 派生。需要"每个平台不同图形"时，只放要覆盖的那几个；
+**放进去就生效，删掉就回到派生**，不改 `settings.json`：
+
+| 槽位 | 路径（相对 `app/`） | 规格 |
+|---|---|---|
+| Android 自适应 | `assets/platform/android/{foreground,background,monochrome}.png` | 432²、PNG（前景/单色可带 alpha；主体放中央 66.7%） |
+| iOS | `assets/platform/ios/{icon,icon-dark,icon-tinted}.png` | 1024²、PNG、无 alpha（dark/tinted 缺省由系统推导） |
+| macOS | `assets/platform/macos/icon.png` | 1024²、PNG、无 alpha |
+| Windows | `assets/platform/windows/icon.png` | 1024²、PNG、无 alpha |
+
+白名单之外的文件会让 `validate` 失败（`app.platform-assets`）；**整套 `AppIcon.appiconset` 不收**
+（Xcode 14+ 从单张 1024 自动生成全部尺寸）。
+
 ## 三、`app/web/` 里可以改什么
 
 | 可以改 ✓ | 不要改 ✗ |
@@ -166,6 +179,7 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 | `app.config` | `settings.json` 字段白名单、必填、`color #rrggbb`、`theme` 格式 |
 | `app.icon` | 图标 1024² PNG、无 alpha、≤1MB |
 | `app.logo` | logo 存在、PNG/SVG、≤256KB；PNG 正方形 |
+| `app.platform-assets` | 平台源图（可选）：路径白名单、PNG、尺寸 / alpha 按槽位规格 |
 | `web.limits` | 单文件 ≤1MB、总量 ≤8MB、≤200 文件、深度 ≤3、无 `.DS_Store` |
 | `web.index` | `web/index.html` 存在 |
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |

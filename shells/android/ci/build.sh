@@ -41,8 +41,8 @@ VERSION_CODE="$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))"
 
 log "版本 ${RELEASE_TAG}（${VERSION} / code ${VERSION_CODE}）· kit ${KIT_VERSION} · ${APP_NAME} (${APP_ID})"
 
-# 图标（生成到 res/mipmap-*，不入库）
-"$CI_DIR/make-icons.sh" "$DIST/icon.png" "$ANDROID_DIR/app/src/main/res"
+# 图标（生成到 res/mipmap-*，不入库；有平台源图覆盖时一并生成自适应图标）
+"$CI_DIR/make-icons.sh" "$DIST/icon.png" "$ANDROID_DIR/app/src/main/res" "$DIST"
 
 # 签名材料（没有就出未签名包）
 SIGN_ARGS=()
