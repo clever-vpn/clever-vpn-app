@@ -45,11 +45,19 @@ public sealed partial class MainWindow : Window
             _backend.StateChanged += OnBackendStateChanged;
 
             _web = new WebView2();
+            _web.CoreWebView2Initialized += (_, e) =>
+            {
+                if (e.Exception is not null) AppEnvironment.Log("WebView2", e.Exception);
+            };
             Root.Children.Clear();
             Root.Children.Add(_web);
-            await _web.EnsureCoreWebView2Async();
 
-            var core = _web.CoreWebView2;
+            // 显式指定可写的用户数据目录（Program Files 只读，默认位置会初始化失败）
+            var environment = await CoreWebView2Environment.CreateAsync(null, AppEnvironment.WebViewDataDir);
+            await _web.EnsureCoreWebView2Async(environment);
+
+            var core = _web.CoreWebView2 ?? throw new InvalidOperationException(
+                $"WebView2 初始化失败：CoreWebView2 为空（用户数据目录 {AppEnvironment.WebViewDataDir}）");
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -216,7 +224,7 @@ public sealed partial class MainWindow : Window
 
     private sealed class DelegateCommand(Action action) : System.Windows.Input.ICommand
     {
-        public event EventHandler? CanExecuteChanged;
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
         public bool CanExecute(object? parameter) => true;
         public void Execute(object? parameter) => action();
     }

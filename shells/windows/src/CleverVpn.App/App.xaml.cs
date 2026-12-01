@@ -16,6 +16,7 @@ public partial class App : Application
     {
         InitializeComponent();
         AppEnvironment.SetAppUserModelId();
+        AppEnvironment.PrepareWebView2();
 
         UnhandledException += (_, e) =>
         {
