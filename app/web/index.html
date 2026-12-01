@@ -206,6 +206,22 @@ UI.page(function () {
     }
   }
 
+  // 订阅信息按需拉取：正常使用 VPN 时不碰 CRM；只有连不上、要激活、要购买/看账号时才问。
+  var subLoaded = false;
+  function loadSub() {
+    if (!window.Api || !Api.available()) return Promise.resolve(null);
+    return Api.subscription().then(function (s) {
+      sub = s;
+      subLoaded = true;
+      paintSubbar();
+      paintNotice();
+      return s;
+    }).catch(function (e) {
+      if (e && e.status === 401) Api.clearToken();
+      return null;
+    });
+  }
+
   async function toggle() {
     if (busy) return;
     var st = state || { status: 'disconnected' };
@@ -224,11 +240,23 @@ UI.page(function () {
       // 线路归壳管：先把 UI 记着的那条交给壳，再激活/连接（顺序与 BRIDGE.md §1 一致）
       var chosen = selectedLine();
       if (!s.line && chosen && chosen.id) await bridge.setLine(chosen.id);
-      if (!s.activated && sub && sub.code) await bridge.activate(sub.code);  // code 不展示、不记录
+
+      // 已激活：直接连，不依赖 CRM；未激活才去要激活码（需要购买/开通，属于 CRM 场景）
+      if (!s.activated) {
+        if (!subLoaded) await loadSub();
+        if (sub && sub.status !== 'active') { location.href = 'plans.html'; return; }
+        if (sub && sub.code) await bridge.activate(sub.code);  // code 不展示、不记录
+      }
+
       await bridge.connect();
       paintState(await bridge.state());
     } catch (e) {
       connError = (e && e.code) || 'INTERNAL';
+      // 连不上时才问 CRM：是订阅过期/冻结，还是单纯网络问题
+      if (!subLoaded) await loadSub();
+      if (sub && sub.status && sub.status !== 'active') {
+        connError = sub.reason === 'frozen' ? 'FROZEN' : 'EXPIRED';
+      }
       paintState(await bridge.state().catch(function () { return st; }));
     } finally {
       busy = false;
@@ -253,20 +281,7 @@ UI.page(function () {
     $('recent').innerHTML = '<div class="empty"><b>线路加载失败</b>检查网络后重试。</div>';
   });
 
-  Api.subscription().then(function (s) {
-    sub = s;
-    paintSubbar();
-    paintNotice();
-  }).catch(function (e) {
-    if (e.status === 401) { location.replace('login.html'); return; }
-    // CRM 不可达：不挡已激活的隧道，只提示（契约 §6）
-    if (!connError) {
-      $('notice').innerHTML = '<div class="alert"><span>暂时无法加载订阅信息</span>' +
-        '<button class="act" type="button" id="reloadSub">重试</button></div>';
-      var b = document.getElementById('reloadSub');
-      if (b) b.onclick = function () { location.reload(); };
-    }
-  });
+  // 首屏不主动请求 CRM：已激活的隧道离线也能用；订阅信息在连接失败或需要激活时才拉取。
 });
 </script>
 </body>

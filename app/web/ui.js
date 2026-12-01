@@ -188,7 +188,10 @@
   function renderTabs() {
     var nav = document.querySelector('nav[data-tabs]');
     if (!nav) return;
-    if (!window.Api || !Api.hasToken()) {
+    // 已激活的隧道即使没有 CRM 会话（CRM 不可达 / 未登录）也要有导航：
+    // 导航是本地能力，不是 CRM 数据。
+    var authed = (window.Api && Api.hasToken()) || window.__activated === true;
+    if (!authed) {
       nav.remove();
       document.body.classList.add('no-tabs');
       return;
@@ -390,8 +393,11 @@
     if (auth === 'in' && window.Api && !Api.hasToken()) {
       // 已激活的隧道允许离线进主界面（契约 §6：CRM 不可达时照常连接）
       if (window.bridge) {
-        bridge.state().then(function (s) { if (s && s.activated) start(); else location.replace('welcome.html'); },
-          function () { location.replace('welcome.html'); });
+        bridge.state().then(function (s) {
+          window.__activated = !!(s && s.activated);
+          if (window.__activated) start();
+          else location.replace('welcome.html');
+        }, function () { location.replace('welcome.html'); });
         return;
       }
     }

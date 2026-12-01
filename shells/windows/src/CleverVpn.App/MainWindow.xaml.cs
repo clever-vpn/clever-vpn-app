@@ -3,9 +3,12 @@ using CleverVpn.App.Bridge;
 using CleverVpn.App.Kit;
 using CleverVpn.Core;
 using CleverVpn.Core.Bridge;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using H.NotifyIcon;
+using System.Runtime.InteropServices;
+using Windows.Graphics;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
@@ -18,6 +21,13 @@ namespace CleverVpn.App;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
+    // 页面按手机版式设计（app.css 的 --maxw: 480）：窗口取 420×800 DIP，
+    // 内容刚好铺满一屏，不出现页面级滚动条。
+    private const int DesignWidthDip = 420;
+    private const int DesignHeightDip = 800;
+    private const int MinWidthDip = 360;
+    private const int MinHeightDip = 600;
+
     private readonly AppManifest _manifest;
     private WebView2? _web;
     private KitBackend? _backend;
@@ -30,9 +40,55 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
+        try
+        {
+            ApplyWindowLayout();
+        }
+        catch (Exception ex)
+        {
+            // 尺寸调整失败不该挡住启动：退回系统默认窗口大小。
+            System.Diagnostics.Debug.WriteLine($"ApplyWindowLayout failed: {ex}");
+        }
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         CreateTray();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    /// <summary>
+    /// 让窗口贴合页面：客户区 = 设计尺寸（按当前 DPI 换算），窗口居中，
+    /// 并设最小尺寸，避免拖小后版式被压坏。
+    /// </summary>
+    private void ApplyWindowLayout()
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var dpi = GetDpiForWindow(hwnd);
+        var scale = dpi > 0 ? dpi / 96.0 : 1.0;
+
+        var appWindow = AppWindow;
+        var work = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+
+        // 屏幕放不下时按工作区收缩（预留标题栏与任务栏）
+        var maxClientW = Math.Max(MinWidthDip, (int)Math.Round(work.Width / scale) - 40);
+        var maxClientH = Math.Max(MinHeightDip, (int)Math.Round(work.Height / scale) - 80);
+
+        var clientW = (int)Math.Round(Math.Min(DesignWidthDip, maxClientW) * scale);
+        var clientH = (int)Math.Round(Math.Min(DesignHeightDip, maxClientH) * scale);
+        appWindow.ResizeClient(new SizeInt32(clientW, clientH));
+
+        appWindow.Move(new PointInt32(
+            work.X + Math.Max(0, (work.Width - appWindow.Size.Width) / 2),
+            work.Y + Math.Max(0, (work.Height - appWindow.Size.Height) / 2)));
+
+        if (appWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = (int)Math.Round(MinWidthDip * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Round(MinHeightDip * scale);
+            // 若要求窗口尺寸严格固定（永远等于页面、不可拖拽缩放），取消下一行注释：
+            // presenter.IsResizable = false;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
