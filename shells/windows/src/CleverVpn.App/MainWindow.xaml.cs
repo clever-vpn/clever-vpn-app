@@ -52,9 +52,9 @@ public sealed partial class MainWindow : Window
             Root.Children.Clear();
             Root.Children.Add(_web);
 
-            // 显式指定可写的用户数据目录（Program Files 只读，默认位置会初始化失败）
-            var environment = await CoreWebView2Environment.CreateAsync(null, AppEnvironment.WebViewDataDir, null);
-            await _web.EnsureCoreWebView2Async(environment);
+            // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
+            // WEBVIEW2_USER_DATA_FOLDER 指定（Program Files 只读，默认位置会初始化失败）
+            await _web.EnsureCoreWebView2Async();
 
             var core = _web.CoreWebView2 ?? throw new InvalidOperationException(
                 $"WebView2 初始化失败：CoreWebView2 为空（用户数据目录 {AppEnvironment.WebViewDataDir}）");
