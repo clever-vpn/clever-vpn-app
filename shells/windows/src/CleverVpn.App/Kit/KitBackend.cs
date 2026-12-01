@@ -45,15 +45,8 @@ public sealed class KitBackend : IShellBackend
         client.ConnectionStartTimeChanged += (_, _) => backend.RaiseStateChanged();
         client.TrafficChanged += (_, _) => backend.RaiseStateChanged();
 
-        try
-        {
-            await client.SetTrafficSubscriptionEnabled(true);
-        }
-        catch (Exception e)
-        {
-            Debug.WriteLine($"traffic subscription failed: {e.Message}");
-        }
-
+        // 原 Windows app 只在流量卡片可见时才开 traffic 订阅；壳不主动开，
+        // 避免启动/停止时 libbox 的订阅通道影响连接。
         return backend;
     }
 

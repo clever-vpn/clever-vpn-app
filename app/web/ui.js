@@ -192,10 +192,13 @@
     // 导航是本地能力，不是 CRM 数据。
     var authed = (window.Api && Api.hasToken()) || window.__activated === true;
     if (!authed) {
-      nav.remove();
+      // 可恢复地隐藏：登录/激活后刷新页面即可恢复，不把节点删掉。
+      nav.hidden = true;
+      nav.innerHTML = '';
       document.body.classList.add('no-tabs');
       return;
     }
+    nav.hidden = false;
     var active = nav.getAttribute('data-tabs');
     nav.className = 'tabs';
     nav.innerHTML = TABS.map(function (t) {
