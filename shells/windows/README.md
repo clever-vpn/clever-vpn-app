@@ -28,6 +28,7 @@ pwsh -File shells/windows/ci/build.ps1              # 未签名 MSI → shells/w
   - `clever-vpn-app-windows-setup-<tag>.exe`（Burn；按 `VersionNT64` / `VersionNTARM64` 选 MSI）
   安装目录固定 `%ProgramFiles%\CleverVpn`，exe 固定 `CleverVpn.exe`（kit 把它注册成 `CleverVpnBrokerService`）。
 - Setup.exe 的 MSI 下载地址来自 `WINDOWS_DOWNLOAD_BASE_URL`；没设就用 GitHub Release 资产地址。
+  Setup 的许可证链接来自 `WINDOWS_LICENSE_URL`（缺省 `https://www.clever-vpn.net/license`）。
 - 商店包：配了 `WINDOWS_STORE_IDENTITY_NAME` / `WINDOWS_STORE_PUBLISHER`（仓库变量）才构建；
   产物 `clever-vpn-app-windows-<tag>.msixbundle`（x64/x86/arm64 三个 MSIX 打包，不签名、由 Store 重签）。
   没配就跳过 MSIX，只出直发产物。

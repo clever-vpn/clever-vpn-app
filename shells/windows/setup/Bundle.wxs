@@ -10,7 +10,7 @@
           IconSourceFile="..\src\CleverVpn.App\app.ico"
           UpgradeCode="5E2A6C8F-3B7D-4A1E-9C4D-2F8B6A0D1C73">
     <BootstrapperApplication>
-      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" />
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="$(var.LicenseUrl)" />
     </BootstrapperApplication>
 
     <Chain>

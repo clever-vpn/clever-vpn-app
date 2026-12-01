@@ -85,6 +85,7 @@ test('Windows：三 arch MSI + Setup.exe', () => {
   assert.ok(existsSync(join(REPO, 'shells/windows/setup/Bundle.wxs')), '缺 Bundle.wxs');
   const bundle = readFileSync(join(REPO, 'shells/windows/setup/Bundle.wxs'), 'utf8');
   assert.equal((bundle.match(/<MsiPackage/g) ?? []).length, 3, 'Setup 必须链 3 个 MSI');
+  assert.ok(bundle.includes('LicenseUrl'), 'Setup 必须有 LicenseUrl（WiX 校验要求）');
   const wf = readFileSync(join(REPO, '.github/workflows/_shell-windows.yml'), 'utf8');
   assert.ok(wf.includes('WINDOWS_DOWNLOAD_BASE_URL'), '缺下载地址变量');
 });

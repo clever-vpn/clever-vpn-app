@@ -81,6 +81,8 @@ Last updated: 2026-12-01
 - Windows 的 `Setup.exe` 会按机器架构从 `WINDOWS_DOWNLOAD_BASE_URL` 取 MSI；没设这个变量时用
   `https://github.com/<owner>/<repo>/releases/download/<tag>`（发布后资产就在那里）。
   自己托管 CDN 时把 3 个 MSI 传到同一目录，再把变量设成那个目录（无尾斜杠）。
+- Windows 的 `Setup.exe` 会显示许可证链接，地址来自 `WINDOWS_LICENSE_URL`（缺省
+  `https://www.clever-vpn.net/license`）；白标租户可改成自己的条款页。
 - Windows 商店包需要 `WINDOWS_STORE_IDENTITY_NAME` / `WINDOWS_STORE_PUBLISHER`（Partner Center 的
   Identity Name / Publisher），缺了只跳过 MSIX，直发不受影响；商店包不签名（Store 重签）。
 - 签名材料**只**放 Secrets，不进仓库（本仓库是 public）。

@@ -9,12 +9,14 @@
     <MsiSourceRoot Condition="'$(MsiSourceRoot)' == ''">$(MSBuildProjectDirectory)\..\ci\out</MsiSourceRoot>
     <TagName Condition="'$(TagName)' == ''">v0.0.0</TagName>
     <SetupAppName Condition="'$(SetupAppName)' == ''">Clever VPN</SetupAppName>
+    <LicenseUrl Condition="'$(LicenseUrl)' == ''">https://www.clever-vpn.net/license</LicenseUrl>
     <DefineConstants>
       SetupVersion=$(SetupVersion);
       DownloadBaseUrl=$(DownloadBaseUrl);
       MsiSourceRoot=$(MsiSourceRoot);
       TagName=$(TagName);
       SetupAppName=$(SetupAppName);
+      LicenseUrl=$(LicenseUrl);
     </DefineConstants>
   </PropertyGroup>
   <ItemGroup>

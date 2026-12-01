@@ -84,6 +84,9 @@ if ([string]::IsNullOrWhiteSpace($downloadBase)) {
   }
 }
 Write-Host "→ Setup 下载地址：$downloadBase"
+$licenseUrl = $env:WINDOWS_LICENSE_URL
+if ([string]::IsNullOrWhiteSpace($licenseUrl)) { $licenseUrl = 'https://www.clever-vpn.net/license' }
+Write-Host "→ Setup 许可证地址：$licenseUrl"
 
 # 4) 签名材料（一次解出，逐文件签）
 $signtool = $null
@@ -187,6 +190,7 @@ $setupProps = @"
   <PropertyGroup>
     <SetupAppName>$(XmlEscape $appName)</SetupAppName>
     <SetupVersion>$setupVersion</SetupVersion>
+    <LicenseUrl>$(XmlEscape $licenseUrl)</LicenseUrl>
     <DownloadBaseUrl>$(XmlEscape $downloadBase)</DownloadBaseUrl>
     <MsiSourceRoot>$(XmlEscape $OutDir)</MsiSourceRoot>
     <TagName>$(XmlEscape $tag)</TagName>
