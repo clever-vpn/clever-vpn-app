@@ -55,3 +55,13 @@ test('macOS 直发与 App Store 两种模式都在', () => {
   assert.ok(wf.includes('APPLE_MAS_PROFILE_APP_BASE64'), '缺 MAS app profile secret');
   assert.ok(wf.includes('APPLE_MAS_PROFILE_EXT_BASE64'), '缺 MAS 扩展 profile secret');
 });
+
+test('project.yml 的占位符都能被 project.sh 替换', () => {
+  const proj = readFileSync(join(REPO, 'shells/apple/project.yml'), 'utf8');
+  const sh = readFileSync(join(REPO, 'shells/apple/ci/project.sh'), 'utf8');
+  const keys = [...new Set(proj.match(/__[A-Z0-9_]+__/g) ?? [])];
+  assert.ok(keys.length > 0, 'project.yml 没有占位符？');
+  for (const key of keys) {
+    assert.ok(sh.includes(`"${key}"`), `project.sh 缺 ${key}`);
+  }
+});

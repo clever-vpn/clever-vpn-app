@@ -215,11 +215,29 @@ if (!template || typeof template !== 'object' || Array.isArray(template)) {
 if (typeof lock.studio !== 'string' || !lock.studio.trim()) {
   warnings.push('app.lock.json: studio 为空（仅模板 seed 允许；Studio 产物必须写版本）');
 }
+// bundle_id：四端必填；macos_ex（macOS 直发）可选，缺省 = macos + ".ex"。
+// 直发与商店必须不同 id，否则同机不能并存（原 Apple app 也是分开的）。
+const bundleId = { ...(lock.bundle_id ?? {}) };
+if (!bundleId.macos_ex && typeof bundleId.macos === 'string' && bundleId.macos) {
+  bundleId.macos_ex = `${bundleId.macos}.ex`;
+}
 for (const p of ['android', 'ios', 'macos', 'windows']) {
-  const v = lock.bundle_id?.[p];
+  const v = bundleId[p];
   if (!v) errors.push(`app.lock.json: bundle_id.${p} 必填`);
   else if (!reverseDns.test(v)) errors.push(`app.lock.json: bundle_id.${p} 必须是反向域名格式（如 com.acme.vpn）`);
   else if (v.startsWith('com.example.')) warnings.push(`bundle_id.${p} 还是示例值（上架前必须改，且上架后不可再改）`);
+}
+if ('macos_ex' in (lock.bundle_id ?? {})) {
+  const v = bundleId.macos_ex;
+  if (!v) errors.push('app.lock.json: bundle_id.macos_ex 不能为空（不填就删掉这个键，默认 = macos + ".ex"）');
+  else if (!reverseDns.test(v)) errors.push('app.lock.json: bundle_id.macos_ex 必须是反向域名格式（如 com.acme.vpn.ex）');
+  else if (v === bundleId.macos) {
+    errors.push('app.lock.json: bundle_id.macos_ex 不能等于 macos（直发版与商店版同 id 就无法并存）');
+  } else if (['android', 'ios', 'windows'].some((k) => bundleId[k] === v)) {
+    errors.push('app.lock.json: bundle_id.macos_ex 不能与其它平台的 bundle_id 重复');
+  } else if (v.startsWith('com.example.')) {
+    warnings.push('bundle_id.macos_ex 还是示例值（上架前必须改）');
+  }
 }
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
@@ -347,7 +365,7 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
   name: brand.name,
   version,
   crm: brand.crm,
-  bundle_id: lock.bundle_id,
+  bundle_id: bundleId,
   template: lock.template ?? null,
   studio: lock.studio ?? null,
   built_at: new Date().toISOString(),

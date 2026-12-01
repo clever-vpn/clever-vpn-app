@@ -23,8 +23,8 @@ project.yml           XcodeGen 定义（ci 先替换 __…__ 再生成 .xcodepro
 |---|---|---|---|---|
 | `CleverVpn` | iOS + macOS | App Store / MAS | 内嵌 `CleverVpnExtension`（NE 应用扩展） | `bundle_id.ios` / `bundle_id.macos` |
 | `CleverVpnExtension` | iOS + macOS | 随 App | NE 应用扩展 | `<app>.network-extension` |
-| `CleverVpnEx` | macOS | Developer ID 直发 | 内嵌 `CleverVpnEx.system` | `bundle_id.macos` |
-| `CleverVpnEx.system` | macOS | 随 App | **系统扩展** | `<app>.system` |
+| `CleverVpnEx` | macOS | Developer ID 直发 | 内嵌 `CleverVpnEx.system` | `bundle_id.macos_ex`（缺省 `<macos>.ex`） |
+| `CleverVpnEx.system` | macOS | 随 App | **系统扩展** | `<macos_ex>.system` |
 
 - **为什么直接版必须单独 target**：macOS 直发只能装 system extension，而 MAS/iOS 只能用
   NE 应用扩展；两者不能是同一个 target（原项目也是这么拆的）。
@@ -32,7 +32,7 @@ project.yml           XcodeGen 定义（ci 先替换 __…__ 再生成 .xcodepro
   `ExtensionInstaller` 与 `installExtensionIfNeeded()`。
 - **两个平台的 bundle id / App Group / profile 不同**：工程里用 `[sdk=iphoneos*]` /
   `[sdk=macosx*]` 条件给值（iOS：`group.<id>`；macOS：`<TEAMID>.group.<id>`）。
-- 同一台机器不能同时装直发版与商店版（bundle id 相同）；要并存得给直发版换一个 bundle id。
+- 直发版与商店版用**不同 bundle id**（`bundle_id.macos_ex`，缺省 `<macos>.ex`），所以可以同机并存；App Group 也按 `macos_ex` 派生。
 
 本地（macOS，需 Xcode + `brew install xcodegen`）：
 

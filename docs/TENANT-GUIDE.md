@@ -123,7 +123,7 @@ vi app/web/welcome.html
 
 | 参数 | 在哪 | 谁来改 |
 |---|---|---|
-| `bundle_id.{android,ios,macos,windows}` | `app.lock.json` | 机器生成（Studio 首次发布时，**bundle_id 必须你确认**）；上架后不可改 |
+| `bundle_id.{android,ios,macos,macos_ex,windows}` | `app.lock.json` | 机器生成（Studio 首次发布时，**bundle_id 必须你确认**）；上架后不可改。`macos_ex` 是 macOS 直发版的包名，缺省 = `macos + ".ex"`（与商店版分开才能同机并存） |
 | 闭源核心版本 | 平台维护（不在你改的文件里） | **你不要动** |
 | cf-api 地址 | kit 内嵌 | —— |
 | bridge 版本 | `scripts/lib/web-check.mjs`（闸门） | 平台维护，不要动 |
@@ -245,6 +245,6 @@ iOS **只有商店渠道**：产物是 `.ipa`，只能走 App Store Connect / Te
 - [ ] `links.terms` 已填（有自动续订内购时必须）
 - [ ] `links.support` 已填（审核会点"需要帮助"）
 - [ ] `app/assets/icon.png` 是最终图标（无 alpha、1024²）
-- [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致
+- [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致；`macos_ex`（直发）默认 `macos + ".ex"`
 - [ ] `app.lock.json.crm` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`
 - [ ] 跑一遍 `node scripts/build.mjs --check`（`RELEASE_TAG=v1.0.0 node scripts/build.mjs --check` 会按出包口径卡）

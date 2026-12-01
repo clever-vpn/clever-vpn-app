@@ -31,6 +31,14 @@ VERSION="$(printf '%s' "$META" | sed -n '2p' | sed 's/^v//' | sed 's/-.*$//')"
 case "$VERSION" in '' | *[!0-9.]*) VERSION=0.0.0 ;; esac
 APP_BUNDLE_ID="$(printf '%s' "$META" | sed -n '3p')"
 [ -n "$APP_BUNDLE_ID" ] || die "dist/manifest.json 里没有 bundle_id.macos"
+# 直发版用独立 id：缺省 = macos + ".ex"（build.mjs 已写进 manifest）
+APP_BUNDLE_ID_EX="$(node -e '
+  const fs = require("fs");
+  const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const b = m.bundle_id || {};
+  process.stdout.write(b.macos_ex || (b.macos ? b.macos + ".ex" : ""));
+' "$DIST/manifest.json")"
+[ -n "$APP_BUNDLE_ID_EX" ] || die "dist/manifest.json 里没有 bundle_id.macos_ex（也没有 macos 可派生）"
 
 KIT_VERSION="$(plutil -extract apple raw -o - "$ROOT/shells/versions.json")"
 [ -n "$KIT_VERSION" ] || die "shells/versions.json 里没有 apple 版本"
@@ -87,15 +95,16 @@ fi
 
 # ── 4) 工程 ──────────────────────────────────────────────
 APP_GROUP_ID="$([ "$SIGNED" = 1 ] && echo "$APPLE_TEAM_ID.group.$APP_BUNDLE_ID" || echo "group.$APP_BUNDLE_ID")"
+EX_GROUP_ID="$([ "$SIGNED" = 1 ] && echo "$APPLE_TEAM_ID.group.$APP_BUNDLE_ID_EX" || echo "group.$APP_BUNDLE_ID_EX")"
 APP_BUILD="${GITHUB_RUN_NUMBER:-1}"
 
 command -v xcodegen >/dev/null 2>&1 || die "缺少 xcodegen：macOS runner 上 brew install xcodegen"
 
 export KIT_VERSION APPLE_TEAM_ID="${APPLE_TEAM_ID:-}" APP_VERSION="$VERSION" APP_BUILD
 export APP_DISPLAY_NAME
-export APP_BUNDLE_ID_MACOS="$APP_BUNDLE_ID" APP_BUNDLE_ID_IOS=""
-export APP_GROUP_ID_MACOS="$APP_GROUP_ID" APP_GROUP_ID_IOS=""
-export KEYCHAIN_GROUP_ID_MACOS="$APP_GROUP_ID" KEYCHAIN_GROUP_ID_IOS=""
+export APP_BUNDLE_ID_MACOS="$APP_BUNDLE_ID" APP_BUNDLE_ID_MACOS_EX="$APP_BUNDLE_ID_EX" APP_BUNDLE_ID_IOS=""
+export APP_GROUP_ID_MACOS="$APP_GROUP_ID" APP_GROUP_ID_MACOS_EX="$EX_GROUP_ID" APP_GROUP_ID_IOS=""
+export KEYCHAIN_GROUP_ID_MACOS="$APP_GROUP_ID" KEYCHAIN_GROUP_ID_MACOS_EX="$EX_GROUP_ID" KEYCHAIN_GROUP_ID_IOS=""
 export APP_PROFILE_DIRECT="$APP_PROFILE" APP_PROFILE_SYSEXT="$SYSEXT_PROFILE"
 export APP_PROFILE_IOS="" APP_PROFILE_EXT_IOS="" APP_PROFILE_MAS="" APP_PROFILE_MAS_EXT=""
 

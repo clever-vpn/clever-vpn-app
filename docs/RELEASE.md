@@ -85,6 +85,8 @@ Last updated: 2026-12-01
 - iOS **没有非商店渠道**：产物只能是 `.ipa`（App Store Connect / TestFlight）；没有签名材料时脚本
   只做 unsigned archive 验证编译，不出 IPA。
 - macOS 有两条渠道：直发（`mode=direct`）出 `.dmg`；App Store（`mode=store`）出 `.pkg`。
+  直发版用独立包名 `bundle_id.macos_ex`（缺省 `<macos>.ex`），系统扩展是 `<macos_ex>.system`，
+  App Group / keychain group 也从 `macos_ex` 派生；这样直发版与商店版可以同机并存。
   store 模式用 universal target 的 macOS 切片（沙盒 + NE 应用扩展），证书与 iOS 共用
   `APPLE_DIST_CERT_*`（p12 里最好同时含 Apple Distribution 与 Mac Installer Distribution）。
 - 免费账户的 fork：公开仓库的 Actions 分钟数免费，macOS runner 按 10 倍计（`apple` 最贵）。

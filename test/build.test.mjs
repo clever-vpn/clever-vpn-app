@@ -223,3 +223,44 @@ test('平台源图：尺寸不对被拦下', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('bundle_id.macos_ex：缺省 = macos + ".ex"（写进 manifest）', () => {
+  const dir = tempRepo();
+  try {
+    const r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const manifest = JSON.parse(readFileSync(join(dir, 'dist/manifest.json'), 'utf8'));
+    assert.equal(manifest.bundle_id.macos_ex, 'com.example.nextvpn.ex');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('bundle_id.macos_ex：显式给值就照用', () => {
+  const dir = tempRepo();
+  try {
+    editJson(dir, 'app.lock.json', (l) => {
+      l.bundle_id.macos_ex = 'com.acme.vpn.direct';
+    });
+    const r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const manifest = JSON.parse(readFileSync(join(dir, 'dist/manifest.json'), 'utf8'));
+    assert.equal(manifest.bundle_id.macos_ex, 'com.acme.vpn.direct');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('bundle_id.macos_ex：等于 macos 被拦下（否则直发与商店不能并存）', () => {
+  const dir = tempRepo();
+  try {
+    editJson(dir, 'app.lock.json', (l) => {
+      l.bundle_id.macos_ex = l.bundle_id.macos;
+    });
+    const r = run(dir);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /不能等于 macos/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

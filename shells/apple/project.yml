@@ -127,10 +127,11 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: CleverVpnEx/Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__"
-        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS__"
-        APP_GROUP_ID: "__APP_GROUP_ID_MACOS__"
-        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS__"
+        # 直发版与商店版必须是不同的 bundle id（同机可并存）；缺省 = macos + ".ex"
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS_EX__"
+        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS_EX__"
+        APP_GROUP_ID: "__APP_GROUP_ID_MACOS_EX__"
+        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS_EX__"
         CODE_SIGN_ENTITLEMENTS: CleverVpnEx/CleverVpn.entitlements
         CODE_SIGN_IDENTITY: "Developer ID Application"
         PROVISIONING_PROFILE_SPECIFIER: "__APP_PROFILE_DIRECT__"
@@ -152,10 +153,10 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: CleverVpnEx.system/Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__.system"
-        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS__"
-        APP_GROUP_ID: "__APP_GROUP_ID_MACOS__"
-        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS__"
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS_EX__.system"
+        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS_EX__"
+        APP_GROUP_ID: "__APP_GROUP_ID_MACOS_EX__"
+        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS_EX__"
         CODE_SIGN_ENTITLEMENTS: CleverVpnEx.system/CleverVpnExtension.entitlements
         CODE_SIGN_IDENTITY: "Developer ID Application"
         PROVISIONING_PROFILE_SPECIFIER: "__APP_PROFILE_SYSEXT__"
