@@ -47,6 +47,16 @@ android {
         }
     }
 
+    // 直发按 ABI 拆成两个 APK（与原 Android app 一致）；Play 渠道用 AAB（不受影响）。
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

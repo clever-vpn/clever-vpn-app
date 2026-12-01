@@ -76,20 +76,34 @@ log "单测 + 出包"
   :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease)
 
 mkdir -p "$OUT"
-APK="$(ls "$ANDROID_DIR"/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)"
+APKS=()
+while IFS= read -r f; do
+  [ -n "$f" ] && APKS+=("$f")
+done < <(ls "$ANDROID_DIR"/app/build/outputs/apk/release/*.apk 2>/dev/null || true)
 AAB="$(ls "$ANDROID_DIR"/app/build/outputs/bundle/release/*.aab 2>/dev/null | head -1 || true)"
-[ -n "$APK" ] || die "没有找到 release apk"
+[ ${#APKS[@]} -gt 0 ] || die "没有找到 release apk"
 [ -n "$AAB" ] || die "没有找到 release aab"
 
-cp "$APK" "$OUT/clever-vpn-app-android-$RELEASE_TAG.apk"
+# 按 ABI 命名：app-arm64-v8a-release.apk → clever-vpn-app-android-<tag>-arm64-v8a.apk
+for apk in "${APKS[@]}"; do
+  base="$(basename "$apk" .apk)"
+  abi="${base#app-}"
+  abi="${abi%-release}"
+  [ -n "$abi" ] || abi="universal"
+  cp "$apk" "$OUT/clever-vpn-app-android-$RELEASE_TAG-$abi.apk"
+done
 cp "$AAB" "$OUT/clever-vpn-app-android-$RELEASE_TAG.aab"
 
 # 签名自检（只有签名时才需要）
 if [ ${#SIGN_ARGS[@]} -gt 0 ]; then
   APKSIGNER="$(ls "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
   [ -n "$APKSIGNER" ] || die "找不到 apksigner"
-  "$APKSIGNER" verify --print-certs "$OUT/clever-vpn-app-android-$RELEASE_TAG.apk" >/dev/null
+  for apk in "$OUT"/clever-vpn-app-android-"$RELEASE_TAG"-*.apk; do
+    "$APKSIGNER" verify --print-certs "$apk" >/dev/null
+  done
   log "apksigner verify 通过"
+else
+  log "⚠ 未签名：AAB 不能上传 Play；要手工上传请先配 ANDROID_KEYSTORE_*"
 fi
 
 log "✓ 产物："

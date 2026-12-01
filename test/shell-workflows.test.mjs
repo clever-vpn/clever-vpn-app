@@ -65,3 +65,15 @@ test('project.yml 的占位符都能被 project.sh 替换', () => {
     assert.ok(sh.includes(`"${key}"`), `project.sh 缺 ${key}`);
   }
 });
+
+test('Android：split APK + Play 上传可选（未配置也能手工上传 AAB）', () => {
+  const gradle = readFileSync(join(REPO, 'shells/android/app/build.gradle.kts'), 'utf8');
+  assert.ok(gradle.includes('arm64-v8a') && gradle.includes('armeabi-v7a'), 'gradle 没拆 ABI');
+  const build = readFileSync(join(REPO, 'shells/android/ci/build.sh'), 'utf8');
+  assert.ok(build.includes('clever-vpn-app-android-$RELEASE_TAG-$abi.apk'), 'APK 命名没带 ABI');
+  assert.ok(build.includes('.aab'), '没产出 AAB');
+  const wf = readFileSync(join(REPO, '.github/workflows/_shell-android.yml'), 'utf8');
+  assert.ok(wf.includes('upload-google-play'), '缺可选上传步骤');
+  assert.ok(wf.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64'), '缺 Play service account 开关');
+  assert.ok(wf.includes('手工上传'), '缺手工上传提示');
+});

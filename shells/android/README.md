@@ -13,7 +13,7 @@ app/src/main/java/com/clevervpn/app/
   bridge/BridgeDispatcher.kt  14 方法 + 参数校验 + 错误信封
   kit/KitBackend.kt        用 VpnClient 实现能力面
 app/src/test/              纯 JVM 单测（不需模拟器）
-ci/build.sh                构建入口：dist → 单测 → 图标 → apk/aab → 签名 → ci/out/
+ci/build.sh                构建入口：dist → 单测 → 图标 → 2 个 ABI 的 apk + aab → 签名 → ci/out/
 ci/make-icons.sh           dist/icon.png → res/mipmap-*
 ```
 
@@ -29,5 +29,8 @@ gradle -PkitVersion=2.1.8 -PappId=com.example.nextvpn -PappName="Next VPN" \
 - kit 版本：`shells/versions.json` 的 `android`（Maven：`net.clever-vpn:clever-vpn-android-kit`）。
 - 包名：`dist/manifest.json` 的 `bundle_id.android`。
 - 签名 secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、
-  `ANDROID_KEY_PASSWORD`；没有就出未签名包（只做构建/功能验收）。
+  `ANDROID_KEY_PASSWORD`；没有就出未签名包（只做构建/功能验收，**不能上传 Play**）。
+- Play 上传**可选**：配了 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 就自动上传到
+  `GOOGLE_PLAY_TRACK`（默认 `internal`）；没配就只产出 `.aab`，租户在 Play Console 手工上传。
+- 产物：`clever-vpn-app-android-<tag>-arm64-v8a.apk` / `-armeabi-v7a.apk` / `.aab`。
 - CI：`.github/workflows/_shell-android.yml`（`app-release.yml` 调用，也可单独 dispatch）。
