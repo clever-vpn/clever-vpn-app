@@ -80,15 +80,22 @@ jobs:
           foreach ($f in $expected) { if (-not (Test-Path $f)) { throw "安装后缺文件：$f" } }
           (Get-Item "$root\CleverVpn.exe").VersionInfo | Format-List FileVersion, ProductVersion, FileDescription
 
-          # 启动冒烟：进程能起来并保持 8 秒；无桌面会话时 Start-Process 可能失败，只告警
+          # 启动冒烟：进程能起来并保持 8 秒；启动失败会把堆栈写到 startup.log
+          $startupLog = Join-Path $env:LOCALAPPDATA 'CleverVpn\startup.log'
+          if (Test-Path $startupLog) { Remove-Item $startupLog -Force }
           try {
             $proc = Start-Process "$root\CleverVpn.exe" -PassThru
             Start-Sleep -Seconds 8
             if ($proc.HasExited) { throw "应用启动后退出：ExitCode $($proc.ExitCode)" }
             Write-Host "✓ 应用进程存活（PID $($proc.Id)）"
-            Stop-Process -Id $proc.Id -Force
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           } catch {
             Write-Warning "启动检查未通过（可能是无桌面会话）：$_"
+          }
+          if (Test-Path $startupLog) {
+            Write-Host '--- startup.log ---'
+            Get-Content $startupLog -Raw
+            throw '应用启动失败（见 startup.log）'
           }
 
           $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$($msi.FullName)`"", '/qn', '/norestart') -Wait -PassThru

@@ -81,12 +81,25 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Root.Children.Clear();
-            Root.Children.Add(new TextBlock
+            // 把完整堆栈落盘 + 显示在窗口里：启动失败时用户能直接复制，CI 也能读日志复现。
+            var logPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpn", "startup.log");
+            try
             {
-                Text = $"启动失败：{ex.Message}",
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                File.WriteAllText(logPath, $"{DateTimeOffset.Now:O}\n{ex}\n");
+            }
+            catch { /* 日志写不进去也不能盖住原始错误 */ }
+
+            Root.Children.Clear();
+            Root.Children.Add(new TextBox
+            {
+                Text = $"启动失败：{ex.Message}\n\n{ex}",
+                IsReadOnly = true,
+                AcceptsReturn = true,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(24),
+                Margin = new Thickness(16),
+                FontSize = 12,
             });
         }
     }
