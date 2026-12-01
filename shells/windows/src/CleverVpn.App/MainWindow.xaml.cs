@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window
             Root.Children.Add(_web);
 
             // 显式指定可写的用户数据目录（Program Files 只读，默认位置会初始化失败）
-            var environment = await CoreWebView2Environment.CreateAsync(null, AppEnvironment.WebViewDataDir);
+            var environment = await CoreWebView2Environment.CreateAsync(null, AppEnvironment.WebViewDataDir, null);
             await _web.EnsureCoreWebView2Async(environment);
 
             var core = _web.CoreWebView2 ?? throw new InvalidOperationException(
