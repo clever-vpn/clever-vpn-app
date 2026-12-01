@@ -52,6 +52,7 @@ jobs:
       - name: 出包（MSI + 单测；有 PFX 就签名）
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          WINDOWS_DOWNLOAD_BASE_URL: ${{ vars.WINDOWS_DOWNLOAD_BASE_URL }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: pwsh -NoProfile -File shells/windows/ci/build.ps1

@@ -1,0 +1,36 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
+  <!--
+    直发安装器：按机器架构从下载地址取对应的 MSI 安装。
+    MSI 文件名与 Release 资产一致：clever-vpn-app-windows-<tag>-<arch>.msi
+  -->
+  <Bundle Name="$(var.SetupAppName)"
+          Manufacturer="$(var.SetupAppName)"
+          Version="$(var.SetupVersion)"
+          IconSourceFile="..\src\CleverVpn.App\app.ico"
+          UpgradeCode="5E2A6C8F-3B7D-4A1E-9C4D-2F8B6A0D1C73">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" />
+    </BootstrapperApplication>
+
+    <Chain>
+      <MsiPackage Id="MsiX86"
+                  SourceFile="$(var.MsiSourceRoot)\clever-vpn-app-windows-$(var.TagName)-x86.msi"
+                  DownloadUrl="$(var.DownloadBaseUrl)/clever-vpn-app-windows-$(var.TagName)-x86.msi"
+                  Compressed="no"
+                  InstallCondition="NOT VersionNT64" />
+
+      <MsiPackage Id="MsiX64"
+                  SourceFile="$(var.MsiSourceRoot)\clever-vpn-app-windows-$(var.TagName)-x64.msi"
+                  DownloadUrl="$(var.DownloadBaseUrl)/clever-vpn-app-windows-$(var.TagName)-x64.msi"
+                  Compressed="no"
+                  InstallCondition="VersionNT64 AND NOT VersionNTARM64" />
+
+      <MsiPackage Id="MsiArm64"
+                  SourceFile="$(var.MsiSourceRoot)\clever-vpn-app-windows-$(var.TagName)-arm64.msi"
+                  DownloadUrl="$(var.DownloadBaseUrl)/clever-vpn-app-windows-$(var.TagName)-arm64.msi"
+                  Compressed="no"
+                  InstallCondition="VersionNTARM64" />
+    </Chain>
+  </Bundle>
+</Wix>

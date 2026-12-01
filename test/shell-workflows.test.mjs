@@ -77,3 +77,14 @@ test('Android：split APK + Play 上传可选（未配置也能手工上传 AAB�
   assert.ok(wf.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64'), '缺 Play service account 开关');
   assert.ok(wf.includes('手工上传'), '缺手工上传提示');
 });
+
+test('Windows：三 arch MSI + Setup.exe', () => {
+  const ps = readFileSync(join(REPO, 'shells/windows/ci/build.ps1'), 'utf8');
+  assert.ok(ps.includes("'ARM64'") && ps.includes('win-arm64'), '缺 ARM64');
+  assert.ok(ps.includes('SetupInstaller.wixproj'), '缺 Setup 构建');
+  assert.ok(existsSync(join(REPO, 'shells/windows/setup/Bundle.wxs')), '缺 Bundle.wxs');
+  const bundle = readFileSync(join(REPO, 'shells/windows/setup/Bundle.wxs'), 'utf8');
+  assert.equal((bundle.match(/<MsiPackage/g) ?? []).length, 3, 'Setup 必须链 3 个 MSI');
+  const wf = readFileSync(join(REPO, '.github/workflows/_shell-windows.yml'), 'utf8');
+  assert.ok(wf.includes('WINDOWS_DOWNLOAD_BASE_URL'), '缺下载地址变量');
+});

@@ -29,7 +29,7 @@ Last updated: 2026-12-01
 |---|---|---|
 | `android` | `apk`（按 ABI 拆分）+ `aab` | 取决于 `shells/android/ci/build.sh` 是否存在；Play 上传可选（见 §4） |
 | `apple` | `dmg`（公证） | 取决于 `shells/apple/ci/build.sh` 是否存在（`macos` 模式）；App Store 的 `.pkg` 走 `_shell-macos.yml` 的 `mode=store` |
-| `windows` | `msi`（签名） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
+| `windows` | 3 个 arch 的 `msi` + `setup.exe`（签名） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
 | `ios` | `ipa` | 取决于 `shells/apple/ci/build.sh` 是否存在（`ios` 模式）；**必须有 `APPLE_DIST_CERT_*` + 两份 iOS profile**（iOS 只有商店渠道） |
 | `all` | 所有**已实现**的平台；未实现的打 warning 跳过；`ios` 只在签名材料齐了才带上 | ✅ |
 
@@ -71,13 +71,16 @@ Last updated: 2026-12-01
 |---|---|
 | android | `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；**可选** `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64`（自动上传 Play） |
 | apple | `APPLE_CERT_P12_BASE64`、`APPLE_CERT_PASSWORD`、`APPLE_TEAM_ID`、`APPLE_PROFILE_APP_BASE64`、`APPLE_PROFILE_SYSEXT_BASE64`、`APPLE_ASC_KEY_ID`、`APPLE_ASC_ISSUER_ID`、`APPLE_ASC_KEY_P8_BASE64` |
-| windows | `WINDOWS_PFX_BASE64`、`WINDOWS_PFX_PASSWORD` |
+| windows | `WINDOWS_PFX_BASE64`、`WINDOWS_PFX_PASSWORD`；**可选变量** `WINDOWS_DOWNLOAD_BASE_URL`（Setup.exe 里写死的 MSI 下载地址） |
 | ios | `APPLE_DIST_CERT_P12_BASE64`、`APPLE_DIST_CERT_PASSWORD`、`APPLE_TEAM_ID`、`APPLE_IOS_PROFILE_APP_BASE64`、`APPLE_IOS_PROFILE_EXT_BASE64` |
 | apple-store | 与 ios 共用 `APPLE_DIST_CERT_*` / `APPLE_TEAM_ID`，另加 `APPLE_MAS_PROFILE_APP_BASE64`、`APPLE_MAS_PROFILE_EXT_BASE64` |
 
 - Android 的 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 是**可选**的自动化开关：配了就上传到
   `GOOGLE_PLAY_TRACK`（默认 `internal`），没配就只产出 AAB，租户在 Play Console 手工上传。
   没有 keystore 时 AAB 未签名、**不能上传**（只用于构建验证）。
+- Windows 的 `Setup.exe` 会按机器架构从 `WINDOWS_DOWNLOAD_BASE_URL` 取 MSI；没设这个变量时用
+  `https://github.com/<owner>/<repo>/releases/download/<tag>`（发布后资产就在那里）。
+  自己托管 CDN 时把 3 个 MSI 传到同一目录，再把变量设成那个目录（无尾斜杠）。
 - 签名材料**只**放 Secrets，不进仓库（本仓库是 public）。
 - Apple 的两份 provisioning profile 要对应 `bundle_id.macos` 与 `<bundle_id.macos>.system`（kit 的 `AppConfiguration.systemExtensionBundleID` 固定拼 `.system`），
   能力：Network Extensions、System Extension、App Group。只出 macOS 直发（Developer ID + 公证）时，
@@ -113,7 +116,10 @@ clever-vpn-app-android-vX.Y.Z-armeabi-v7a.apk
 clever-vpn-app-android-vX.Y.Z.aab      Play 用（可手工上传）
 clever-vpn-app-macos-vX.Y.Z.dmg
 clever-vpn-app-macos-vX.Y.Z.pkg         App Store（mode=store，签名材料齐时）
-clever-vpn-app-windows-vX.Y.Z.msi
+clever-vpn-app-windows-vX.Y.Z-x64.msi
+clever-vpn-app-windows-vX.Y.Z-x86.msi
+clever-vpn-app-windows-vX.Y.Z-arm64.msi
+clever-vpn-app-windows-setup-vX.Y.Z.exe   Setup.exe（按架构下载并安装对应 MSI）
 clever-vpn-app-ios-vX.Y.Z.ipa          iOS 签名材料齐时
 ```
 

@@ -2,6 +2,10 @@
   <!-- ci/build.ps1 在构建前写这个文件：AppName / MsiVersion / PublishDir -->
   <Import Project="generated.props" Condition="Exists('generated.props')" />
   <PropertyGroup>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <InstallerPlatform Condition="'$(Platform)' == 'x86'">x86</InstallerPlatform>
+    <InstallerPlatform Condition="'$(Platform)' == 'x64'">x64</InstallerPlatform>
+    <InstallerPlatform Condition="'$(Platform)' == 'ARM64'">arm64</InstallerPlatform>
     <AppName Condition="'$(AppName)' == ''">Clever VPN</AppName>
     <MsiVersion Condition="'$(MsiVersion)' == ''">0.0.0.0</MsiVersion>
     <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildProjectDirectory)\..\src\CleverVpn.App\bin\publish</PublishDir>

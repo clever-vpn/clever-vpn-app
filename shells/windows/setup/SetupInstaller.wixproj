@@ -1,0 +1,23 @@
+<Project Sdk="WixToolset.Sdk/6.0.1">
+  <!-- ci/build.ps1 在构建前写这个文件（版本 / App 名 / 下载地址 / MSI 目录 / tag） -->
+  <Import Project="generated.props" Condition="Exists('generated.props')" />
+  <PropertyGroup>
+    <OutputType>Bundle</OutputType>
+    <OutputName>CleverVpn_Setup</OutputName>
+    <SetupVersion Condition="'$(SetupVersion)' == ''">0.0.0.0</SetupVersion>
+    <DownloadBaseUrl Condition="'$(DownloadBaseUrl)' == ''">https://download.clever-vpn.net/windows</DownloadBaseUrl>
+    <MsiSourceRoot Condition="'$(MsiSourceRoot)' == ''">$(MSBuildProjectDirectory)\..\ci\out</MsiSourceRoot>
+    <TagName Condition="'$(TagName)' == ''">v0.0.0</TagName>
+    <SetupAppName Condition="'$(SetupAppName)' == ''">Clever VPN</SetupAppName>
+    <DefineConstants>
+      SetupVersion=$(SetupVersion);
+      DownloadBaseUrl=$(DownloadBaseUrl);
+      MsiSourceRoot=$(MsiSourceRoot);
+      TagName=$(TagName);
+      SetupAppName=$(SetupAppName);
+    </DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Bal.wixext" Version="6.0.1" />
+  </ItemGroup>
+</Project>
