@@ -61,6 +61,28 @@ jobs:
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: pwsh -NoProfile -File shells/windows/ci/build.ps1
 
+      - name: 安装冒烟（x64 MSI 静默安装 → 校验文件 → 卸载）
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem shells/windows/ci/out/*-x64.msi | Select-Object -First 1
+          if (-not $msi) { throw '没有 x64 MSI' }
+          $log = Join-Path $env:RUNNER_TEMP 'msi-install.log'
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$($msi.FullName)`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "安装失败：$($install.ExitCode)" }
+
+          $root = 'C:\Program Files\CleverVpn'
+          $expected = @(
+            "$root\CleverVpn.exe",
+            "$root\web\index.html",
+            "$root\manifest.json",
+            "$root\Clever-Vpn-Windows-Kit.dll"
+          )
+          foreach ($f in $expected) { if (-not (Test-Path $f)) { throw "安装后缺文件：$f" } }
+          (Get-Item "$root\CleverVpn.exe").VersionInfo | Format-List FileVersion, ProductVersion, FileDescription
+
+          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$($msi.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { Write-Warning "卸载返回 $($uninstall.ExitCode)" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows-pkg
