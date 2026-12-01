@@ -28,6 +28,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250606001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- 托盘图标（原 Windows app 用的同一个库） -->
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.0" />
     <!-- 版本不写死：由 ci 从 shells/versions.json 读出后 -p:KitVersion 传入 -->
     <PackageReference Include="Clever-Vpn-Windows-Kit" Version="$(KitVersion)" />
   </ItemGroup>

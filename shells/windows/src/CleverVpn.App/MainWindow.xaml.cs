@@ -5,6 +5,8 @@ using CleverVpn.Core;
 using CleverVpn.Core.Bridge;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using H.NotifyIcon;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
 
@@ -20,6 +22,8 @@ public sealed partial class MainWindow : Window
     private WebView2? _web;
     private KitBackend? _backend;
     private BridgeDispatcher? _dispatcher;
+    private TaskbarIcon? _tray;
+    private bool _allowClose;
 
     public MainWindow()
     {
@@ -28,6 +32,7 @@ public sealed partial class MainWindow : Window
         Title = _manifest.Name;
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
+        CreateTray();
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -81,15 +86,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // 把完整堆栈落盘 + 显示在窗口里：启动失败时用户能直接复制，CI 也能读日志复现。
-            var logPath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpn", "startup.log");
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
-                File.WriteAllText(logPath, $"{DateTimeOffset.Now:O}\n{ex}\n");
-            }
-            catch { /* 日志写不进去也不能盖住原始错误 */ }
+            AppEnvironment.Log("MainWindow.OnLoaded", ex);
 
             Root.Children.Clear();
             Root.Children.Add(new TextBox
@@ -144,8 +141,77 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        if (!_allowClose)
+        {
+            // 和原 app 一致：点 X 只是收进托盘，不退出。
+            args.Handled = true;
+            AppWindow.Hide();
+            return;
+        }
+
         if (_backend is not null) _backend.StateChanged -= OnBackendStateChanged;
+        _tray?.Dispose();
         _web?.Close();
+    }
+
+    private void CreateTray()
+    {
+        try
+        {
+            _tray = new TaskbarIcon
+            {
+                ToolTipText = _manifest.Name,
+                NoLeftClickDelay = true,
+            };
+
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
+            if (File.Exists(iconPath))
+            {
+                _tray.IconSource = new BitmapImage(new Uri(iconPath));
+            }
+
+            var menu = new MenuFlyout();
+            var showHide = new MenuFlyoutItem { Text = "显示/隐藏窗口" };
+            showHide.Click += (_, _) => ToggleWindow();
+            var exit = new MenuFlyoutItem { Text = "退出" };
+            exit.Click += (_, _) => ExitFromTray();
+            menu.Items.Add(showHide);
+            menu.Items.Add(exit);
+            _tray.ContextFlyout = menu;
+
+            _tray.TrayLeftMouseUp += (_, _) => ToggleWindow();
+            _tray.ForceCreate();
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.Log("Tray", ex);
+        }
+    }
+
+    private void ToggleWindow()
+    {
+        if (AppWindow.IsVisible)
+        {
+            AppWindow.Hide();
+        }
+        else
+        {
+            ShowFromTray();
+        }
+    }
+
+    public void ShowFromTray()
+    {
+        AppWindow.Show();
+        Activate();
+    }
+
+    private void ExitFromTray()
+    {
+        _allowClose = true;
+        _tray?.Dispose();
+        Close();
+        Application.Current.Exit();
     }
 
 }

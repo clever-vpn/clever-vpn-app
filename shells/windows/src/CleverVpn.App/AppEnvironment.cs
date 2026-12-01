@@ -1,0 +1,83 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+namespace CleverVpn.App;
+
+/// <summary>
+/// 打包（MSIX/商店）与非打包（MSI 直发）的差异都收在这里，和原 Windows app 的实现对齐：
+///   · 包身份：<see cref="IsPackaged"/>（MSIX 里 Package.Current 可用）
+///   · 数据目录：打包版放 ApplicationData，直发版放 %LOCALAPPDATA%\CleverVpnData
+///   · 版本号：打包版用包版本，直发版用程序集版本
+///   · 非打包版要显式设 AUMID，AppInstance/通知/任务栏才认得它
+/// </summary>
+public static class AppEnvironment
+{
+    public const string AppUserModelId = "net.clever-vpn.window-app";
+    private const string LogDirName = "CleverVpn";
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string appUserModelId);
+
+    public static bool IsPackaged()
+    {
+        try
+        {
+            // 只有打包应用里 Package.Current.Id 不为 null
+            return Windows.ApplicationModel.Package.Current.Id is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string AppVersion
+    {
+        get
+        {
+            if (IsPackaged())
+            {
+                var v = Windows.ApplicationModel.Package.Current.Id.Version;
+                return $"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+            }
+
+            var assembly = Assembly.GetExecutingAssembly().GetName().Version;
+            return assembly?.ToString() ?? "0.0.0.0";
+        }
+    }
+
+    public static string DataDir => IsPackaged()
+        ? Path.Combine(Windows.Storage.ApplicationData.Current.LocalFolder.Path, "CleverVpnData")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpnData");
+
+    /// <summary>启动/崩溃日志固定放这里（打包与非打包一致），用户与 CI 都按这个路径找。</summary>
+    public static string StartupLogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LogDirName, "startup.log");
+
+    public static void SetAppUserModelId()
+    {
+        if (IsPackaged()) return;
+        try
+        {
+            SetCurrentProcessExplicitAppUserModelID(AppUserModelId);
+        }
+        catch
+        {
+            // 设不上不影响主流程；只是通知/单实例会退化
+        }
+    }
+
+    public static void Log(string source, Exception? ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StartupLogPath)!);
+            File.AppendAllText(StartupLogPath,
+                $"[{DateTimeOffset.Now:O}] [{source}] {ex?.GetType().Name}: {ex?.Message}\n{ex}\n");
+        }
+        catch
+        {
+            // 日志失败不能盖住原始错误
+        }
+    }
+}
