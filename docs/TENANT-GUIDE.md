@@ -240,7 +240,8 @@ iOS **只有商店渠道**：产物是 `.ipa`，只能走 App Store Connect / Te
 
 Windows 的产物是 **3 个架构的 MSI**（x64 / x86 / ARM64）+ 一个 `Setup.exe`；`Setup.exe` 会按机器架构
 下载并安装对应的 MSI。自动更新/自己托管 CDN 时，把 3 个 MSI 传到同一目录并把
-`WINDOWS_DOWNLOAD_BASE_URL` 设成那个目录。
+`WINDOWS_DOWNLOAD_BASE_URL` 设成那个目录。上架 Microsoft Store 还需要 Partner Center 的
+Identity Name / Publisher（配成 `WINDOWS_STORE_*` 变量），才会额外产出 `.msixbundle`。
 
 Android 的产物是**两个 ABI 的 APK**（arm64-v8a / armeabi-v7a）+ 一个 `.aab`。Play 上传是**可选**的：
 配了 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 就自动传到 Play（默认 `internal` 轨道）；

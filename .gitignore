@@ -29,6 +29,9 @@ shells/windows/installer/bin/
 shells/windows/installer/obj/
 shells/windows/installer/generated.props
 shells/windows/setup/generated.props
+shells/windows/build/
+shells/windows/src/CleverVpn.App/Package.appxmanifest
+shells/windows/src/CleverVpn.App/Assets/
 shells/windows/src/CleverVpn.App/app.ico
 shells/core/Core/.build/
 shells/core/Core/.swiftpm/

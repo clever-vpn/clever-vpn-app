@@ -207,5 +207,71 @@ Sign-File $setupAsset
 
 if ($pfxPath) { Remove-Item $pfxPath -Force }
 
+# 8) MSIX 商店包（可选：需要 Partner Center 的 Identity/Publisher）
+$storeName = $env:WINDOWS_STORE_IDENTITY_NAME
+$storePublisher = $env:WINDOWS_STORE_PUBLISHER
+if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($storePublisher)) {
+  Write-Host '⚠ 没有 WINDOWS_STORE_IDENTITY_NAME / WINDOWS_STORE_PUBLISHER：跳过 MSIX（商店包）'
+} else {
+  $storeDisplay = $env:WINDOWS_STORE_PUBLISHER_DISPLAY_NAME
+  if ([string]::IsNullOrWhiteSpace($storeDisplay)) { $storeDisplay = $appName }
+
+  Write-Host "→ [$storeName] 生成 Package.appxmanifest + 图标资产"
+  $template = Join-Path $WindowsDir 'src/CleverVpn.App/Package.appxmanifest.template'
+  $manifestOut = Join-Path $WindowsDir 'src/CleverVpn.App/Package.appxmanifest'
+  $text = Get-Content $template -Raw
+  $text = $text.Replace('__STORE_IDENTITY_NAME__', $storeName)
+  $text = $text.Replace('__STORE_PUBLISHER__', $storePublisher)
+  $text = $text.Replace('__STORE_PUBLISHER_DISPLAY_NAME__', $storeDisplay)
+  $text = $text.Replace('__APP_DISPLAY_NAME__', $appName)
+  $text = $text.Replace('__APPX_VERSION__', $setupVersion)
+  Set-Content -Path $manifestOut -Value $text -Encoding UTF8
+
+  & pwsh -NoProfile -File (Join-Path $CiDir 'make-msix-assets.ps1') `
+    -Source $iconSrc -Dest (Join-Path $WindowsDir 'src/CleverVpn.App/Assets')
+
+  $msixWork = Join-Path $WindowsDir 'build/msix'
+  if (Test-Path $msixWork) { Remove-Item $msixWork -Recurse -Force }
+  New-Item -ItemType Directory -Path $msixWork -Force | Out-Null
+
+  foreach ($arch in $Archs) {
+    Write-Host "→ [$($arch.Platform)] MSIX"
+    & dotnet build $AppProject -c $Configuration `
+      -p:Platform=$($arch.Platform) `
+      -p:WindowsPackageType=MSIX `
+      -p:GenerateAppxPackageOnBuild=true `
+      -p:AppxBundle=Never `
+      -p:AppxPackageSigningEnabled=false `
+      "-p:AppxPackageVersion=$setupVersion" `
+      "-p:AppxPackageDir=$msixWork\$($arch.FileArch)\" `
+      "-p:KitVersion=$kitVersion" `
+      "-p:Version=$version" `
+      "-p:FileVersion=$version.0" `
+      "-p:AssemblyVersion=$version.0" `
+      --nologo
+    if ($LASTEXITCODE -ne 0) { throw "MSIX 构建失败（$($arch.Platform)）" }
+  }
+
+  $msixFiles = @(Get-ChildItem $msixWork -Recurse -Filter '*.msix')
+  if ($msixFiles.Count -lt 1) { throw 'MSIX 构建成功但没找到 .msix' }
+
+  $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+    Sort-Object FullName -Descending | Select-Object -First 1
+  if (-not $makeappx) { throw '找不到 makeappx.exe（需要 Windows SDK）' }
+
+  $map = Join-Path $msixWork 'bundle.map'
+  $lines = @('[Files]')
+  foreach ($f in $msixFiles) { $lines += "`"$($f.FullName)`" `"$($f.Name)`"" }
+  Set-Content -Path $map -Value $lines -Encoding UTF8
+
+  $bundlePath = Join-Path $msixWork "CleverVpn_$tag.msixbundle"
+  & $makeappx.FullName bundle /f $map /p $bundlePath
+  if ($LASTEXITCODE -ne 0) { throw 'makeappx bundle 失败' }
+
+  $bundleAsset = Join-Path $OutDir "clever-vpn-app-windows-$tag.msixbundle"
+  Copy-Item $bundlePath $bundleAsset -Force
+  Write-Host "✓ $bundleAsset"
+}
+
 Write-Host "✓ 产物（$OutDir）："
 Get-ChildItem $OutDir | Format-Table Name, Length

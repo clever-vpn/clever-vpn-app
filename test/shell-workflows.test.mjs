@@ -88,3 +88,15 @@ test('Windows：三 arch MSI + Setup.exe', () => {
   const wf = readFileSync(join(REPO, '.github/workflows/_shell-windows.yml'), 'utf8');
   assert.ok(wf.includes('WINDOWS_DOWNLOAD_BASE_URL'), '缺下载地址变量');
 });
+
+test('Windows MSIX：清单模板 + 资产脚本 + 可选的 Store 身份', () => {
+  assert.ok(existsSync(join(REPO, 'shells/windows/src/CleverVpn.App/Package.appxmanifest.template')));
+  assert.ok(existsSync(join(REPO, 'shells/windows/ci/make-msix-assets.ps1')));
+  const tpl = readFileSync(join(REPO, 'shells/windows/src/CleverVpn.App/Package.appxmanifest.template'), 'utf8');
+  assert.ok(tpl.includes('runFullTrust') && tpl.includes('$targetnametoken$'));
+  const ps = readFileSync(join(REPO, 'shells/windows/ci/build.ps1'), 'utf8');
+  assert.ok(ps.includes('msixbundle'), '缺 msixbundle');
+  assert.ok(ps.includes('WindowsPackageType=MSIX'));
+  const wf = readFileSync(join(REPO, '.github/workflows/_shell-windows.yml'), 'utf8');
+  assert.ok(wf.includes('WINDOWS_STORE_IDENTITY_NAME'), '缺 Store identity 变量');
+});

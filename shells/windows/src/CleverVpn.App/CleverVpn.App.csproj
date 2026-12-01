@@ -47,6 +47,11 @@
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- MSIX（商店包）才带上清单引用的图标资产；直发（WindowsPackageType=None）不受影响 -->
+  <ItemGroup Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <Content Include="Assets\**\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <Target Name="RequireKitVersion" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(KitVersion)' == ''"
            Text="KitVersion 未设置：用 shells/windows/ci/build.ps1 构建，或 dotnet build -p:KitVersion=x.y.z（版本见 shells/versions.json）" />
