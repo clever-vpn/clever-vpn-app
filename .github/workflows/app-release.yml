@@ -1,11 +1,13 @@
-# App 发布：手选平台出包（web / android / apple / windows）→ 在 build commit 上建 v* tag + Release
+# App 发布：手选平台出包（android / apple / windows）→ 在 build commit 上建 v* tag + Release
 #
 # 只允许 studio/build/* 分支；租户发布 tag 为 vX.Y.Z。
 # 输入（Actions → app-release → Run workflow）：
 #   platform  all = 构建所有「已实现」的平台（未实现的告警并跳过）；
-#             web / android / apple / windows = 只构建该平台，
+#             android / apple / windows = 只构建该平台，
 #             显式选了尚未实现的平台会直接失败（不产出半成品 release）。
 #   tag       留空 = 在最新租户 v* tag 上 patch+1；统一 v 前缀；template-v* 不参与。
+#
+# `web` 不是平台：`dist/` 是三个壳的共同输入，由 job `web` 无条件先跑（不单独出 zip）。
 #
 # 原生壳的构建入口是各目录下的 ci 脚本（壳落地时补上，契约见 docs/RELEASE.md）：
 #   shells/android/ci/build.sh   → 产物写入 shells/android/ci/out/
@@ -20,13 +22,12 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: '平台：all（所有已实现的）/ web / android / apple / windows'
+        description: '平台：all（所有已实现的）/ android / apple / windows'
         type: choice
         required: true
         default: all
         options:
           - all
-          - web
           - android
           - apple
           - windows
@@ -109,8 +110,8 @@ jobs:
           set -euo pipefail
 
           case "$PLATFORM" in
-            all | web | android | apple | windows) ;;
-            *) echo "::error::未知平台 ${PLATFORM}（可选 all / web / android / apple / windows）"; exit 1 ;;
+            all | android | apple | windows) ;;
+            *) echo "::error::未知平台 ${PLATFORM}（可选 all / android / apple / windows）"; exit 1 ;;
           esac
 
           entry_for() {
@@ -123,7 +124,6 @@ jobs:
 
           case "$PLATFORM" in
             all) REQ="android apple windows" ;;
-            web) REQ="" ;;
             *)   REQ="$PLATFORM" ;;
           esac
 
@@ -139,7 +139,7 @@ jobs:
             elif [ "$PLATFORM" = all ]; then
               echo "::warning::跳过 ${p}：缺少 ${entry}，原生壳尚未实现"
             else
-              echo "::error::无法构建 ${p}：缺少 ${entry}。改用 platform=web，或先落地壳。"
+              echo "::error::无法构建 ${p}：缺少 ${entry}。改用 platform=all（缺失的壳会自动跳过），或先落地壳。"
               blocked=1
             fi
           done
@@ -155,8 +155,9 @@ jobs:
             exit 1
           fi
 
-  # web 包永远构建：它既是独立产物，也是所有原生包内嵌的 UI（dist/）
+  # 共享构建：dist/（web + manifest + icon）是三个壳的共同输入，无条件先跑；不单独出 zip。
   web:
+    name: 共享构建（dist）
     needs: plan
     runs-on: ubuntu-latest
     steps:
@@ -168,23 +169,11 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: node scripts/build.mjs
-      - name: 打包 web zip
-        env:
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          cd dist && zip -qr "../clever-vpn-app-web-${RELEASE_TAG}.zip" . && cd ..
-          ls -l "clever-vpn-app-web-${RELEASE_TAG}.zip"
       # 给原生壳用：解压到 dist/ 就是 web/ + manifest.json + icon.png
       - uses: actions/upload-artifact@v4
         with:
           name: web-dist
           path: dist
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-zip
-          path: clever-vpn-app-web-*.zip
-          if-no-files-found: error
           retention-days: 7
 
   android:
@@ -240,10 +229,14 @@ jobs:
           set -euo pipefail
           mkdir -p out
           find artifacts -type f \
-            \( -name '*.zip' -o -name '*.apk' -o -name '*.aab' -o -name '*.dmg' -o -name '*.pkg' \
+            \( -name '*.apk' -o -name '*.aab' -o -name '*.dmg' -o -name '*.pkg' \
                -o -name '*.msix' -o -name '*.msixbundle' -o -name '*.msi' -o -name '*.exe' \) \
             -exec cp {} out/ \;
           ls -l out
+          if [ -z "$(ls -A out)" ]; then
+            echo "::error::没有任何产物可发布：所选平台都没有构建成功，或仓库里一个壳都没落地"
+            exit 1
+          fi
 
           expect() { # $1=want 标记 $2=平台名 $3=后缀正则
             [ "$1" = true ] || return 0
@@ -259,10 +252,6 @@ jobs:
           expect "$WANT_ANDROID" android '\.(apk|aab)$'
           expect "$WANT_APPLE" apple '\.(dmg|pkg)$'
           expect "$WANT_WINDOWS" windows '\.(msix|msixbundle|msi|exe)$'
-
-          has_zip=0
-          for f in out/*.zip; do if [ -e "$f" ]; then has_zip=1; fi; done
-          if [ "$has_zip" = 0 ]; then echo "::error::缺少 web zip"; exit 1; fi
       - name: 创建 tag + release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

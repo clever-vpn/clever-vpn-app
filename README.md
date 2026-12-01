@@ -91,7 +91,7 @@ bridge.on('state', s => {})        // 状态变化事件
 - 提交信息用 Conventional Commits（中文描述），例如：
   `feat(web): 线路列表支持搜索` / `fix(bridge): 连接超时重试`
 - 发布走 Actions → `app-release`（`workflow_dispatch`，只接受 `studio/build/*`）：先选 `platform`
-  （`all` / `web` / `android` / `apple` / `windows`），`tag` 留空则自动 `patch+1`，统一 `v` 前缀。
+  （`all` / `android` / `apple` / `windows`），`tag` 留空则自动 `patch+1`，统一 `v` 前缀。
   细节见 [`docs/RELEASE.md`](docs/RELEASE.md)。
 
 ## 文档

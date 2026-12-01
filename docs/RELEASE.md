@@ -1,6 +1,6 @@
 # 发布（出包）
 
-Last updated: 2026-11-28
+Last updated: 2026-12-01
 
 > 唯一路径是 **GitHub Actions → `app-release` → Run workflow**（只接受 `studio/build/*`）。
 > 本地 `node scripts/build.mjs` 只用于预览与排障，产出的包不算发布。
@@ -20,14 +20,13 @@ Last updated: 2026-11-28
 
 | 输入 | 说明 |
 |---|---|
-| `platform` | `all` / `web` / `android` / `apple` / `windows`。见 §2 |
+| `platform` | `all` / `android` / `apple` / `windows`。见 §2 |
 | `tag` | 留空 = 在最新**租户** `v*` tag 上 `patch+1`（首次 `v0.1.0`）；也可写 `1.2.3` 或 `v1.2.3`。`template-v*` 是上游模板版本，不参与 bump |
 
 ## 2. 平台语义
 
 | `platform` | 构建什么 | 当前 |
 |---|---|---|
-| `web` | 只出 web 包（`dist/web` + `manifest.json`）| ✅ |
 | `android` | `apk` / `aab` | 取决于 `shells/android/ci/build.sh` 是否存在 |
 | `apple` | `dmg`（公证） | 取决于 `shells/macos/ci/build.sh` 是否存在 |
 | `windows` | `msi`（签名） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
@@ -35,7 +34,8 @@ Last updated: 2026-11-28
 
 三条口径：
 
-1. **`web` 永远先构建。** 原生包内嵌同一份 `dist/`（web + manifest + icon），所以每次 release 都有 web zip。
+1. **共享构建永远先跑，但它不是一个平台。** `dist/`（web + manifest + icon）是各原生壳的共同输入；
+   它不作为可选 `platform` 暴露，也不再单独打 web zip。
 2. **「已实现」只看一件事**：该平台的 `ci` 入口存在（见 §3）。显式选未实现的平台 ⇒ 直接失败，不建 release。
 3. **不建空 release**：所有被选中的平台都成功后才建 `v*` tag + release；tag 指向 build commit，不可移动。
 
@@ -91,7 +91,6 @@ Last updated: 2026-11-28
 ## 6. Release 里有什么
 
 ```
-clever-vpn-app-web-vX.Y.Z.zip          始终存在
 clever-vpn-app-android-vX.Y.Z.apk|aab  壳已落地时
 clever-vpn-app-macos-vX.Y.Z.dmg
 clever-vpn-app-windows-vX.Y.Z.msi

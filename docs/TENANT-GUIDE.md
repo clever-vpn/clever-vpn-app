@@ -219,8 +219,8 @@ dist/
 平台安装包由 `shells/` 的构建产出（Windows `msi`、macOS `dmg`、Android `apk`/`aab`），
 **由 GitHub Actions 生成并在 Release 里提供下载**：Actions → `app-release` → Run workflow，
 `platform` 选 `android` / `apple` / `windows`（`all` = 所有已实现的平台）。
-壳落地前选这三项会**直接失败并告诉你缺什么**（不会建出没有资产的 release），
-现阶段只有 `web` 能出包。细节见 [`RELEASE.md`](RELEASE.md)。
+显式选一个还没落地的平台会**直接失败并告诉你缺什么**（不会建出没有资产的 release）。
+细节见 [`RELEASE.md`](RELEASE.md)。
 
 ## 七、发布前清单（上架商店那一次）
 
