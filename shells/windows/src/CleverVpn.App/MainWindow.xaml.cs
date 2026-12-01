@@ -179,7 +179,7 @@ public sealed partial class MainWindow : Window
             menu.Items.Add(exit);
             _tray.ContextFlyout = menu;
 
-            _tray.TrayLeftMouseUp += (_, _) => ToggleWindow();
+            _tray.LeftClickCommand = new DelegateCommand(ToggleWindow);
             _tray.ForceCreate();
         }
         catch (Exception ex)
@@ -212,6 +212,13 @@ public sealed partial class MainWindow : Window
         _tray?.Dispose();
         Close();
         Application.Current.Exit();
+    }
+
+    private sealed class DelegateCommand(Action action) : System.Windows.Input.ICommand
+    {
+        public event EventHandler? CanExecuteChanged;
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => action();
     }
 
 }
