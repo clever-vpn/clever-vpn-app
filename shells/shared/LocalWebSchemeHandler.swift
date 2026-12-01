@@ -1,3 +1,5 @@
+import Foundation
+import WebKit
 
 /// `clevervpn://local/<path>` → bundle 里的 `web/<path>`。
 final class LocalWebSchemeHandler: NSObject, WKURLSchemeHandler {

@@ -22,8 +22,7 @@ scripts/check-web.mjs      闸门 CLI
 scripts/check-paths.mjs    分支前缀 ↔ 允许路径
 shells/mock/bridge.js      模拟壳（Studio 预览与 CI 冒烟共用的那份「壳」）
 shells/windows/     WinUI 3 + WebView2
-shells/macos/       SwiftUI + WKWebView + NetworkExtension 系统扩展
-shells/ios/         SwiftUI + WKWebView + NetworkExtension 应用扩展
+shells/apple/       一个工程四个 target：iOS/MAS 通用 App + NE 应用扩展 + macOS 直发 + 系统扩展
 shells/android/     Kotlin + WebView + VpnService
 shells/versions.json  kit 版本矩阵（平台维护）
 docs/               架构、bridge 契约、UI 原则、租户指南

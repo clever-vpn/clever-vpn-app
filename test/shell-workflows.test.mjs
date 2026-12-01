@@ -17,9 +17,9 @@ const release = readFileSync(join(REPO, '.github/workflows/app-release.yml'), 'u
 
 const PLATFORMS = [
   { platform: 'android', dir: 'android', entry: 'shells/android/ci/build.sh', suffix: 'apk' },
-  { platform: 'apple', dir: 'macos', entry: 'shells/macos/ci/build.sh', suffix: 'dmg' },
+  { platform: 'apple', dir: 'macos', entry: 'shells/apple/ci/build.sh', suffix: 'dmg' },
   { platform: 'windows', dir: 'windows', entry: 'shells/windows/ci/build.ps1', suffix: 'msi' },
-  { platform: 'ios', dir: 'ios', entry: 'shells/ios/ci/build.sh', suffix: 'ipa' },
+  { platform: 'ios', dir: 'ios', entry: 'shells/apple/ci/build.sh', suffix: 'ipa' },
 ];
 
 for (const p of PLATFORMS) {

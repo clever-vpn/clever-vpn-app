@@ -9,8 +9,8 @@ shells/
   core/Core/         共享 SwiftPM 包（bridge 分发器 / 类型 / manifest，macOS + iOS）
   shared/            macOS 与 iOS 共用的 Swift（bridge shim / scheme handler / kit 适配）
   windows/           WinUI 3 + WebView2            ci/build.ps1
-  macos/             SwiftUI + WKWebView + NE 扩展  ci/build.sh
-  ios/               SwiftUI + WKWebView + NE 应用扩展  ci/build.sh
+  apple/             一个工程四个 target（iOS/MAS 通用 App + NE 应用扩展 + macOS 直发 + 系统扩展）
+                     ci/build.sh macos | ios
   android/           Kotlin + WebView + VpnService  ci/build.sh
 ```
 

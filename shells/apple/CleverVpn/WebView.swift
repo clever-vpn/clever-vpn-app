@@ -1,18 +1,39 @@
-import AppKit
 import CleverVpnShellCore
 import SwiftUI
 import WebKit
+#if os(iOS)
+    import UIKit
+#else
+    import AppKit
+#endif
 
-/// SwiftUI 的容器：窗口里只有一个 WKWebView，承载 bundle 里的 `web/`。
-struct WebViewContainer: NSViewControllerRepresentable {
-    func makeNSViewController(context: Context) -> WebViewController {
-        WebViewController()
+// 一个 WKWebView 容器，两个平台各一个 representable；控制器的公共逻辑只有一份。
+
+#if os(iOS)
+    struct WebViewContainer: UIViewControllerRepresentable {
+        func makeUIViewController(context: Context) -> WebViewController {
+            WebViewController()
+        }
+
+        func updateUIViewController(_ controller: WebViewController, context: Context) {}
     }
+#else
+    struct WebViewContainer: NSViewControllerRepresentable {
+        func makeNSViewController(context: Context) -> WebViewController {
+            WebViewController()
+        }
 
-    func updateNSViewController(_ nsViewController: WebViewController, context: Context) {}
-}
+        func updateNSViewController(_ controller: WebViewController, context: Context) {}
+    }
+#endif
 
-final class WebViewController: NSViewController, WKScriptMessageHandler, WKNavigationDelegate {
+#if os(iOS)
+    typealias PlatformViewController = UIViewController
+#else
+    typealias PlatformViewController = NSViewController
+#endif
+
+final class WebViewController: PlatformViewController, WKScriptMessageHandler, WKNavigationDelegate {
     private var webView: WKWebView!
     private var dispatcher: BridgeDispatcher?
     private var backend: KitBackend?
@@ -54,10 +75,26 @@ final class WebViewController: NSViewController, WKScriptMessageHandler, WKNavig
     }
 
     private func presentStartupError(_ error: Error) {
-        let alert = NSAlert()
-        alert.messageText = "启动失败"
-        alert.informativeText = error.localizedDescription
-        alert.runModal()
+        #if os(iOS)
+            let alert = UIAlertController(title: "启动失败", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "好", style: .default))
+            DispatchQueue.main.async { [weak self] in
+                self?.present(alert, animated: true)
+            }
+        #else
+            let alert = NSAlert()
+            alert.messageText = "启动失败"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        #endif
+    }
+
+    private func openExternal(_ url: URL) {
+        #if os(iOS)
+            UIApplication.shared.open(url)
+        #else
+            NSWorkspace.shared.open(url)
+        #endif
     }
 
     // MARK: - WKScriptMessageHandler
@@ -86,14 +123,14 @@ final class WebViewController: NSViewController, WKScriptMessageHandler, WKNavig
             return
         }
         if url.scheme == "https" || url.scheme == "http" {
-            NSWorkspace.shared.open(url)
+            openExternal(url)
         }
         decisionHandler(.cancel)
     }
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url, url.scheme == "https" {
-            NSWorkspace.shared.open(url)
+            openExternal(url)
         }
         return nil
     }

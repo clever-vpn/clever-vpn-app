@@ -76,7 +76,7 @@ test('没有 index.json：只出 legacy，不报错', { skip: !hasTool }, () => 
   }
 });
 
-const IOS_ICON = join(REPO, 'shells/ios/ci/make-icon.sh');
+const IOS_ICON = join(REPO, 'shells/apple/ci/make-icon-ios.sh');
 
 test('iOS make-icon：单尺寸 Contents.json；有 dark/tinted 覆盖才写进 images', () => {
   const dir = temp();

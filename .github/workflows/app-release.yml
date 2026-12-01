@@ -11,9 +11,10 @@
 # `ios` 只有商店渠道，且必须有 APPLE_IOS_* 签名材料（否则出不了 .ipa）。
 #
 # 原生壳的构建入口是各目录下的 ci 脚本（壳落地时补上，契约见 docs/RELEASE.md）：
-#   shells/android/ci/build.sh   → 产物写入 shells/android/ci/out/
-#   shells/macos/ci/build.sh     → 产物写入 shells/macos/ci/out/
-#   shells/windows/ci/build.ps1  → 产物写入 shells/windows/ci/out/
+#   shells/android/ci/build.sh       → 产物写入 shells/android/ci/out/
+#   shells/apple/ci/build.sh macos   → macOS 直发 DMG（shells/apple/ci/out/）
+#   shells/apple/ci/build.sh ios     → iOS 商店 IPA（shells/apple/ci/out/）
+#   shells/windows/ci/build.ps1      → 产物写入 shells/windows/ci/out/
 #
 # kit 版本不在这条工作流里：各壳的 ci 脚本自己读 shells/versions.json。
 # 与 clever-vpn-cf-api 的发布口径保持一致：统一 v 前缀，成功后创建 tag 与 release。
@@ -121,9 +122,9 @@ jobs:
           entry_for() {
             case "$1" in
               android) echo "shells/android/ci/build.sh" ;;
-              apple)   echo "shells/macos/ci/build.sh" ;;
+              apple)   echo "shells/apple/ci/build.sh" ;;
               windows) echo "shells/windows/ci/build.ps1" ;;
-              ios)     echo "shells/ios/ci/build.sh" ;;
+              ios)     echo "shells/apple/ci/build.sh" ;;
             esac
           }
 

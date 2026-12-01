@@ -354,4 +354,4 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
 }, null, 2) + '\n');
 
 ok(`产物输出到 dist/（版本 ${version}）`);
-console.log('\n下一步：在 shells/windows / shells/macos / shells/android 中把 dist/web 打进安装包。');
+console.log('\n下一步：在 shells/windows / shells/apple / shells/android 中把 dist/web 打进安装包。');

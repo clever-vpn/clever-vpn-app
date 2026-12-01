@@ -1,0 +1,182 @@
+# XcodeGen 工程定义：**一个工程、四个 target**（不提交 .xcodeproj；ci 先替换 __…__ 再生成）。
+#
+#   CleverVpn             universal app：iOS（App Store）+ macOS（Mac App Store）
+#   CleverVpnExtension    universal NE 应用扩展（iOS + macOS MAS）
+#   CleverVpnEx           macOS only：Developer ID 直发
+#   CleverVpnEx.system    macOS only：系统扩展（直发版内嵌；MAS/iOS 不允许 system extension）
+#
+# 两个平台的 bundle id / App Group / profile 都不同：用 `[sdk=…]` 条件各自给值，
+# 一个 target 出两个平台（`SUPPORTED_PLATFORMS` 等价物是 supportedDestinations）。
+name: CleverVpnApple
+options:
+  deploymentTarget:
+    iOS: "15.0"
+    macOS: "13.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: "__APPLE_TEAM_ID__"
+    MARKETING_VERSION: "__APP_VERSION__"
+    CURRENT_PROJECT_VERSION: "__APP_BUILD__"
+    APP_DISPLAY_NAME: "__APP_DISPLAY_NAME__"
+
+packages:
+  CleverVpnKit:
+    url: https://github.com/clever-vpn/clever-vpn-kit
+    exactVersion: __KIT_VERSION__
+  CleverVpnShellCore:
+    path: ../core/Core
+
+targets:
+  CleverVpn:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: CleverVpn
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "Resources"
+      - path: CleverVpn/Resources/web
+        type: folder
+        optional: true
+      - path: CleverVpn/Resources/manifest.json
+        optional: true
+      - path: CleverVpn/Resources/AppIcon.icns
+        optional: true
+      - path: ../shared
+        name: shared
+    settings:
+      base:
+        INFOPLIST_FILE: CleverVpn/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__"
+        "PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]": "__APP_BUNDLE_ID_IOS__"
+        "APP_BUNDLE_ID[sdk=iphoneos*]": "__APP_BUNDLE_ID_IOS__"
+        "APP_BUNDLE_ID[sdk=macosx*]": "__APP_BUNDLE_ID_MACOS__"
+        "APP_GROUP_ID[sdk=iphoneos*]": "__APP_GROUP_ID_IOS__"
+        "APP_GROUP_ID[sdk=macosx*]": "__APP_GROUP_ID_MACOS__"
+        "KEYCHAIN_GROUP_ID[sdk=iphoneos*]": "__KEYCHAIN_GROUP_ID_IOS__"
+        "KEYCHAIN_GROUP_ID[sdk=macosx*]": "__KEYCHAIN_GROUP_ID_MACOS__"
+        CODE_SIGN_IDENTITY: "Apple Distribution"
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "__APP_PROFILE_IOS__"
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]": "__APP_PROFILE_MAS__"
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "CleverVpn/CleverVpn-iOS.entitlements"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "CleverVpn/CleverVpn-macOS.entitlements"
+        "ASSETCATALOG_COMPILER_APPICON_NAME[sdk=iphoneos*]": AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: CleverVpnKit
+      - package: CleverVpnShellCore
+      - target: CleverVpnExtension
+        embed: true
+
+  CleverVpnExtension:
+    type: app-extension
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: CleverVpnExtension
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        INFOPLIST_FILE: CleverVpnExtension/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__.network-extension"
+        "PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]": "__APP_BUNDLE_ID_IOS__.network-extension"
+        "APP_BUNDLE_ID[sdk=iphoneos*]": "__APP_BUNDLE_ID_IOS__"
+        "APP_BUNDLE_ID[sdk=macosx*]": "__APP_BUNDLE_ID_MACOS__"
+        "APP_GROUP_ID[sdk=iphoneos*]": "__APP_GROUP_ID_IOS__"
+        "APP_GROUP_ID[sdk=macosx*]": "__APP_GROUP_ID_MACOS__"
+        "KEYCHAIN_GROUP_ID[sdk=iphoneos*]": "__KEYCHAIN_GROUP_ID_IOS__"
+        "KEYCHAIN_GROUP_ID[sdk=macosx*]": "__KEYCHAIN_GROUP_ID_MACOS__"
+        CODE_SIGN_IDENTITY: "Apple Distribution"
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]": "__APP_PROFILE_EXT_IOS__"
+        "PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]": "__APP_PROFILE_MAS_EXT__"
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "CleverVpnExtension/CleverVpnExtension-iOS.entitlements"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "CleverVpnExtension/CleverVpnExtension-macOS.entitlements"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: CleverVpnKit
+
+  CleverVpnEx:
+    type: application
+    platform: macOS
+    sources:
+      - path: CleverVpn
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+          - "Resources"
+          - "Assets.xcassets"
+      - path: CleverVpn/Resources/web
+        type: folder
+        optional: true
+      - path: CleverVpn/Resources/manifest.json
+        optional: true
+      - path: CleverVpn/Resources/AppIcon.icns
+        optional: true
+      - path: CleverVpnEx
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+      - path: ../shared
+        name: shared
+    settings:
+      base:
+        INFOPLIST_FILE: CleverVpnEx/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__"
+        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS__"
+        APP_GROUP_ID: "__APP_GROUP_ID_MACOS__"
+        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS__"
+        CODE_SIGN_ENTITLEMENTS: CleverVpnEx/CleverVpn.entitlements
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        PROVISIONING_PROFILE_SPECIFIER: "__APP_PROFILE_DIRECT__"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DIRECT"
+    dependencies:
+      - package: CleverVpnKit
+      - package: CleverVpnShellCore
+      - target: CleverVpnExSystem
+        embed: true
+
+  CleverVpnExSystem:
+    type: system-extension
+    platform: macOS
+    sources:
+      - path: CleverVpnEx.system
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    settings:
+      base:
+        INFOPLIST_FILE: CleverVpnEx.system/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS__.system"
+        APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS__"
+        APP_GROUP_ID: "__APP_GROUP_ID_MACOS__"
+        KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS__"
+        CODE_SIGN_ENTITLEMENTS: CleverVpnEx.system/CleverVpnExtension.entitlements
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        PROVISIONING_PROFILE_SPECIFIER: "__APP_PROFILE_SYSEXT__"
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: CleverVpnKit
+
+schemes:
+  CleverVpn:
+    build:
+      targets:
+        CleverVpn: all
+    run:
+      config: Release
+    archive:
+      config: Release
+  CleverVpnEx:
+    build:
+      targets:
+        CleverVpnEx: all
+    run:
+      config: Release
+    archive:
+      config: Release

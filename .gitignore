@@ -17,8 +17,6 @@ app/web/_brand.js
 # 平台构建产物
 shells/windows/bin/
 shells/windows/obj/
-shells/macos/build/
-shells/macos/DerivedData/
 shells/android/build/
 shells/android/.gradle/
 shells/android/local.properties
@@ -36,12 +34,10 @@ shells/core/Core/.swiftpm/
 shells/android/app/build/
 shells/android/app/src/main/res/mipmap-*/
 shells/*/ci/out/
-shells/macos/CleverVpn/Resources/manifest.json
-shells/macos/CleverVpn/Resources/AppIcon.icns
-shells/macos/CleverVpn/Resources/web/*
-shells/ios/build/
-shells/ios/*.xcodeproj/
-shells/ios/project.generated.yml
-shells/ios/CleverVpn/Resources/manifest.json
-shells/ios/CleverVpn/Resources/web/*
-shells/ios/CleverVpn/Assets.xcassets/AppIcon.appiconset/
+shells/apple/build/
+shells/apple/*.xcodeproj/
+shells/apple/project.generated.yml
+shells/apple/CleverVpn/Resources/manifest.json
+shells/apple/CleverVpn/Resources/web/*
+shells/apple/CleverVpn/Resources/AppIcon.icns
+shells/apple/CleverVpn/Assets.xcassets/AppIcon.appiconset/

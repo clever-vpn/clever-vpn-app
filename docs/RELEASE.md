@@ -28,9 +28,9 @@ Last updated: 2026-12-01
 | `platform` | 构建什么 | 当前 |
 |---|---|---|
 | `android` | `apk` / `aab` | 取决于 `shells/android/ci/build.sh` 是否存在 |
-| `apple` | `dmg`（公证） | 取决于 `shells/macos/ci/build.sh` 是否存在 |
+| `apple` | `dmg`（公证） | 取决于 `shells/apple/ci/build.sh` 是否存在（`macos` 模式） |
 | `windows` | `msi`（签名） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
-| `ios` | `ipa` | 取决于 `shells/ios/ci/build.sh` 是否存在；**必须有 `APPLE_IOS_*` 签名材料**（iOS 只有商店渠道） |
+| `ios` | `ipa` | 取决于 `shells/apple/ci/build.sh` 是否存在（`ios` 模式）；**必须有 `APPLE_DIST_CERT_*` + 两份 iOS profile**（iOS 只有商店渠道） |
 | `all` | 所有**已实现**的平台；未实现的打 warning 跳过；`ios` 只在签名材料齐了才带上 | ✅ |
 
 三条口径：
@@ -47,9 +47,9 @@ Last updated: 2026-12-01
 | 平台 | 入口 | runner | kit 版本 | 产物目录 |
 |---|---|---|---|---|
 | android | `shells/android/ci/build.sh` | `ubuntu-latest` | `shells/versions.json` 的 `android` | `shells/android/ci/out/` |
-| apple | `shells/macos/ci/build.sh` | `macos-15` | `shells/versions.json` 的 `apple` | `shells/macos/ci/out/` |
+| apple | `shells/apple/ci/build.sh macos` | `macos-15` | `shells/versions.json` 的 `apple` | `shells/apple/ci/out/` |
 | windows | `shells/windows/ci/build.ps1` | `windows-2022`（WinUI 1.7 需要 VS2022 的 PRI/MSIX 任务；`windows-latest` 已是 VS2026） | `shells/versions.json` 的 `windows` | `shells/windows/ci/out/` |
-| ios | `shells/ios/ci/build.sh` | `macos-15` | `shells/versions.json` 的 `apple`（同一个 Apple kit） | `shells/ios/ci/out/` |
+| ios | `shells/apple/ci/build.sh ios` | `macos-15` | `shells/versions.json` 的 `apple`（同一个 Apple kit） | `shells/apple/ci/out/` |
 
 脚本必须满足：
 
