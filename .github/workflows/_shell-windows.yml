@@ -107,3 +107,34 @@ jobs:
           path: shells/windows/ci/out/
           if-no-files-found: error
           retention-days: 7
+
+  # 手动 dispatch 做功能验收时，直接把 Windows 产物挂到 v0.0.0-dev 预发布，
+  # 不再需要本机下载 180MB artifact 再 gh release upload。
+  # workflow_call（app-release）不跑这个 job，正式发布仍由 app-release 的 release job 管。
+  prerelease:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.tag == 'v0.0.0-dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-pkg
+          path: pkg
+
+      - name: 预发布 v0.0.0-dev（Windows 资产）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG='v0.0.0-dev'
+          find pkg -maxdepth 2 -type f -printf '%P\n' | sort
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --prerelease
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
+              --title "$TAG（多端测试包）" \
+              --notes "测试构建（均未正式签名）。"
+          fi
+          gh release upload "$TAG" $(find pkg -maxdepth 2 -type f) --clobber
