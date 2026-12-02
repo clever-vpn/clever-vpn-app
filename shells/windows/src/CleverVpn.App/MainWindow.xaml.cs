@@ -164,13 +164,16 @@ public sealed partial class MainWindow : Window
 
         if (_web is not null)
         {
-            _web.CoreWebView2Initialized -= OnWebViewInitialized;
             _web.Close();
             _web = null;
         }
 
         _web = new WebView2();
-        _web.CoreWebView2Initialized += OnWebViewInitialized;
+        // 用 lambda 让编译器推断事件参数类型（WinUI 的 WebView2 包装类型与 Core 的类型名不同）
+        _web.CoreWebView2Initialized += (_, args) =>
+        {
+            if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
+        };
         Root.Children.Clear();
         Root.Children.Add(_web);
 
@@ -216,11 +219,6 @@ public sealed partial class MainWindow : Window
         core.WebMessageReceived += OnWebMessageReceived;
 
         core.Navigate($"https://{VirtualHost}/index.html");
-    }
-
-    private void OnWebViewInitialized(WebView2 sender, CoreWebView2InitializationCompletedEventArgs args)
-    {
-        if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
     }
 
     private bool TryResetWebViewData()
