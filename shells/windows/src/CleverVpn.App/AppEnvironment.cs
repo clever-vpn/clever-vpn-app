@@ -56,9 +56,13 @@ public static class AppEnvironment
     /// </summary>
     public static string WebViewDataDir => Path.Combine(DataDir, "WebView2");
 
-    /// <summary>启动/崩溃日志固定放这里（打包与非打包一致），用户与 CI 都按这个路径找。</summary>
+    /// <summary>启动/崩溃错误固定放这里（打包与非打包一致），用户与 CI 都按这个路径找。</summary>
     public static string StartupLogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LogDirName, "startup.log");
+
+    /// <summary>诊断信息（WebView2 版本/UDF 等）单独放，不能混进 startup.log，否则冒烟会把信息当失败。</summary>
+    public static string DiagnosticsLogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), LogDirName, "webview2.log");
 
     /// <summary>必须在创建任何 WebView2 之前调用：环境变量 + 目录一起准备好。</summary>
     public static void PrepareWebView2()
@@ -84,8 +88,8 @@ public static class AppEnvironment
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(StartupLogPath)!);
-            File.AppendAllText(StartupLogPath, $"[{DateTimeOffset.Now:O}] [{source}] {text}\n");
+            Directory.CreateDirectory(Path.GetDirectoryName(DiagnosticsLogPath)!);
+            File.AppendAllText(DiagnosticsLogPath, $"[{DateTimeOffset.Now:O}] [{source}] {text}\n");
         }
         catch
         {
