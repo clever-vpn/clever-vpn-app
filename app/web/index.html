@@ -22,6 +22,13 @@
     </a>
   </header>
 
+  <!-- 加载提示 + 刷新入口：所有网络数据页统一这个位置，不占 topbar 动作位。 -->
+  <div class="sync" id="sync" data-state="loading" role="status" aria-live="polite" data-studio-id="index.sync">
+    <span class="spin" aria-hidden="true"></span>
+    <span class="sync-text" data-sync-text>正在加载…</span>
+    <button class="link-btn" type="button" data-sync-refresh>刷新</button>
+  </div>
+
   <div id="subbar" aria-live="polite"></div>
   <div id="notice"></div>
 
@@ -59,7 +66,11 @@
   </section>
 
   <div class="sec">最近使用</div>
-  <div class="list" id="recent" role="radiogroup" aria-label="最近使用" data-studio-id="index.recent"></div>
+  <div class="list" id="recent" role="radiogroup" aria-label="最近使用" aria-busy="true" data-studio-id="index.recent">
+    <div class="sk-row"><span class="sk-dot"></span><span class="grow"><span class="sk-line w60"></span></span></div>
+    <div class="sk-row"><span class="sk-dot"></span><span class="grow"><span class="sk-line w40"></span></span></div>
+    <div class="sk-row"><span class="sk-dot"></span><span class="grow"><span class="sk-line w80"></span></span></div>
+  </div>
 </div>
 <nav data-tabs="connect"></nav>
 
@@ -67,15 +78,26 @@
 UI.page(function () {
   var $ = function (id) { return document.getElementById(id); };
   var state = null;
-  var sub = null;
+  var lastStable = null;
+  var lastStateKey = '';
+  var sub = null;          // 展示用（可能来自本地缓存；不含 code）
+  var subLoaded = false;   // 是否用原始 /subscription 取过（连接时需要 code）
   var lines = [];
-  var connError = null;   // { code, message }：连接失败的原始信息
-  var attempted = false;  // 用户点过连接才显示失败横幅，避免启动时展示上次的旧错误
+  var lastLinesKey = '';
+  var linesFailed = false;
+  var subSyncing = false;
+  var connError = null;    // { code, message }：本次连接失败的原始信息
+  var attempted = false;   // 用户点过连接才显示失败横幅，避免启动时展示上次的旧错误
   var tick = null;
+  var clockSince = null;
   var busy = false;
 
+  var sync = UI.syncBar('#sync', refreshAll);
+
   function lineById(id) { return lines.filter(function (l) { return l.id === id; })[0]; }
-  function savedLineId() { return Number(localStorage.getItem('app.line')) || 0; }
+  function savedLineId() {
+    try { return Number(localStorage.getItem('app.line')) || 0; } catch (e) { return 0; }
+  }
   function selectedLine() {
     if (state && state.line) return lineById(state.line.id) || { id: state.line.id, label: state.line.label, icon: null };
     return lineById(savedLineId()) || lines.filter(function (l) { return l.isDefault; })[0] || lines[0];
@@ -83,84 +105,167 @@ UI.page(function () {
 
   function paintSubbar() {
     var bar = $('subbar');
-    if (!sub || !sub.tag) { bar.innerHTML = ''; return; }
+    // 只有生效中的订阅在首页露一条状态；未生效/到期/冻结统一由下面的 notice 带动作呈现。
+    if (!sub || sub.status !== 'active' || !sub.tag) { bar.innerHTML = ''; return; }
     var tone = sub.tag_tone === 'warn' ? ' warn' : sub.tag_tone === 'success' ? ' ok'
       : sub.tag_tone === 'info' ? ' on' : sub.tag_tone === 'muted' ? '' : '';
     bar.innerHTML = '<div class="alert" style="margin-top:12px"><span class="pill small' + tone + '">' +
       UI.esc(sub.tag) + '</span><span class="note">' + UI.esc(sub.status_text || '') + '</span></div>';
   }
 
-  function noticeAction(copy) {
-    if (copy.href) return '<a class="act" href="' + copy.href + '">' + UI.esc(copy.action) + '</a>';
-    if (copy.support) return '<button class="act" type="button" data-act="support">' + UI.esc(copy.action) + '</button>';
-    if (copy.retry) return '<button class="act" type="button" data-act="retry">' + UI.esc(copy.action) + '</button>';
-    return '';
+  function noticeModel() {
+    if (connError) {
+      var copy = UI.classifyError({ code: connError.code, message: connError.message, sub: sub });
+      var actions = [];
+      if (copy.href) actions.push({ label: copy.action, href: copy.href });
+      if (copy.retry) actions.push({ label: '重试', act: 'retry' });
+      if (copy.support && UI.brand.links.support) actions.push({ label: copy.action, act: 'support' });
+      if (!actions.length) actions.push({ label: '查看账户', href: 'account.html' });
+      return {
+        sig: 'conn|' + (connError.code || '') + '|' + (connError.message || '') + '|' +
+          (sub && sub.status) + '|' + (sub && sub.status_text),
+        tone: copy.kind === 'user' ? 'warn' : 'bad',
+        title: copy.title,
+        text: copy.text,
+        detail: copy.detail,
+        actions: actions,
+        role: 'alert',
+      };
+    }
+
+    if (!sub) return null;
+    if (sub.status === 'active') return null;
+
+    if (sub.status === 'provisioning') {
+      return {
+        sig: 'sub|provisioning|' + (sub.tag || '') + '|' + (sub.status_text || ''),
+        tone: '',
+        title: sub.tag || '正在开通',
+        text: sub.status_text || '正在开通',
+        actions: [{ label: '查看进度', href: 'account.html' }],
+        role: 'status',
+      };
+    }
+    if (sub.status === 'none') {
+      return {
+        sig: 'sub|none|' + (sub.status_text || ''),
+        tone: '',
+        title: '订阅',
+        text: sub.status_text || '订阅后即可连接',
+        actions: [{ label: '选择套餐', href: 'plans.html' }],
+        role: 'status',
+      };
+    }
+
+    var acts = [];
+    if (sub.reason === 'frozen') {
+      if (UI.brand.links.support) acts.push({ label: '联系客服', act: 'support' });
+      else acts.push({ label: '查看账户', href: 'account.html' });
+    } else {
+      acts.push({ label: sub.reason === 'exhausted' ? '加流量' : '续费', href: 'plans.html' });
+    }
+    return {
+      sig: 'sub|inactive|' + (sub.reason || '') + '|' + (sub.tag || '') + '|' + (sub.status_text || ''),
+      tone: 'warn',
+      title: sub.tag || '订阅不可用',
+      text: sub.status_text || '',
+      actions: acts,
+      role: 'status',
+    };
   }
 
   function paintNotice() {
-    var box = $('notice');
-    if (connError) {
-      var copy = UI.classifyError({ code: connError.code, message: connError.message, sub: sub });
-      var detail = copy.detail
-        ? '<details class="err-detail"><summary>详情</summary><code>' + UI.esc(copy.detail) + '</code></details>'
-        : '';
-      box.innerHTML = '<div class="alert bad" role="alert"><span><b>' + UI.esc(copy.title) + '</b> ' +
-        UI.esc(copy.text) + '</span>' + detail + noticeAction(copy) + '</div>';
-    } else if (!sub) {
-      box.innerHTML = '';
-    } else if (sub.status === 'active') {
-      box.innerHTML = '';
-    } else if (sub.status === 'provisioning') {
-      // 服务端已经给了"正在开通"的文案；这里只补一个刷新入口，不自己编等待时长
-      box.innerHTML = '<div class="alert"><span>' + UI.esc(sub.status_text || '正在开通') +
-        '</span><a class="act" href="account.html">查看进度</a></div>';
-    } else if (sub.status === 'none') {
-      box.innerHTML = '<div class="alert"><span>订阅后即可连接</span><a class="act" href="plans.html">选择套餐</a></div>';
-    } else {
-      var acts = sub.reason === 'frozen'
-        ? (UI.brand.links.support ? '<button class="act" type="button" data-act="support">联系客服</button>' : '')
-        : '<a class="act" href="plans.html">' + (sub.reason === 'exhausted' ? '加流量' : '续费') + '</a>';
-      box.innerHTML = '<div class="alert warn" role="status"><span>' + UI.esc(sub.status_text || '订阅不可用') +
-        '</span>' + acts + '</div>';
-    }
-    box.querySelectorAll('[data-act]').forEach(function (b) {
-      b.onclick = function () {
-        var act = b.getAttribute('data-act');
-        if (act === 'retry') toggle();
-        if (act === 'support') UI.openLink(UI.brand.links.support);
-      };
-    });
+    var m = noticeModel();
+    if (!m) { UI.alert($('notice'), { title: '', text: '' }); return; }
+    m.onAction = function (act) {
+      if (act === 'retry') toggle();
+      if (act === 'support') UI.openLink(UI.brand.links.support);
+    };
+    UI.alert($('notice'), m);
   }
 
-  function stopClock() { if (tick) { clearInterval(tick); tick = null; } }
+  function stopClock() {
+    if (tick) { clearInterval(tick); tick = null; }
+    clockSince = null;
+  }
   function startClock(since) {
-    stopClock();
     var from = since || Date.now();
+    if (tick && clockSince === from) return;
+    stopClock();
+    clockSince = from;
     var paint = function () { $('time').textContent = UI.duration((Date.now() - from) / 1000); };
     paint();
     tick = setInterval(paint, 1000);
   }
 
+  function stateKeyOf(s) {
+    return [
+      s.status,
+      s.error && s.error.code,
+      s.error && s.error.message,
+      s.since,
+      s.line && s.line.id,
+      s.line && s.line.label,
+      s.activated,
+    ].join('|');
+  }
+
+  // 日志/流量订阅通道失败不是“连接失败”。Windows 壳会把 kit 的 LastError
+  // 映射成 status:error；有 since/line 说明隧道仍在，就继续显示已连接。
+  function effectiveState(s) {
+    if (!s) return { status: 'disconnected', error: null, since: null, line: null, bytesIn: 0, bytesOut: 0, activated: false };
+    if (s.status === 'error' && s.error && UI.isNoiseError(s.error)) {
+      var status = (s.since && s.line) ? 'connected' : (lastStable || 'disconnected');
+      var base = (status === 'connected' && !s.since && state && state.status === 'connected') ? state : s;
+      return Object.assign({}, base, { status: status, error: null });
+    }
+    if (s.status !== 'error') lastStable = s.status;
+    return s;
+  }
+
   function paintState(s, fromEvent) {
-    state = s;
-    var connected = s.status === 'connected';
-    $('pwr').setAttribute('data-s', s.status === 'error' ? 'disconnected' : s.status);
+    if (!s) return;
+    var raw = s;
+    var eff = effectiveState(raw);
+    var key = stateKeyOf(eff);
+    var changed = key !== lastStateKey;
+    lastStateKey = key;
+    state = eff;
+
+    var connected = eff.status === 'connected';
+    $('pwr').setAttribute('data-s', eff.status === 'error' ? 'disconnected' : eff.status);
     $('pwr').setAttribute('aria-pressed', String(connected));
     $('pwr').setAttribute('aria-label', connected ? '断开连接' : '连接');
     $('time').hidden = !connected;
-    $('stats').hidden = !connected || (!s.bytesIn && !s.bytesOut);
-    $('down').textContent = UI.bytes(s.bytesIn);
-    $('up').textContent = UI.bytes(s.bytesOut);
-    if (connected) { $('label').textContent = '已连接'; startClock(s.since); }
-    else if (s.status === 'connecting') { $('label').textContent = '连接中…'; stopClock(); }
+    $('stats').hidden = !connected || (!eff.bytesIn && !eff.bytesOut);
+    $('down').textContent = UI.bytes(eff.bytesIn);
+    $('up').textContent = UI.bytes(eff.bytesOut);
+
+    if (connected) { $('label').textContent = '已连接'; startClock(eff.since); }
+    else if (eff.status === 'connecting') { $('label').textContent = '连接中…'; stopClock(); }
     else { $('label').textContent = '未连接'; stopClock(); }
-    // 只有用户主动点过连接，才把状态里的 error 当"本次失败"展示；
-    // 启动时 kit 可能带着上次的 LastError（例如日志订阅），不要一进页面就红条。
-    if (s.status === 'error' && s.error && (attempted || fromEvent)) {
-      connError = { code: s.error.code, message: s.error.message || '' };
-    } else if (s.status === 'connected') {
+
+    if (eff.status === 'error' && eff.error && (attempted || fromEvent)) {
+      connError = { code: eff.error.code, message: eff.error.message || '' };
+    } else if (connected) {
       connError = null;
+      UI.clearDismissed();
     }
+
+    if (!changed) return;
+
+    if (raw.status === 'error' && raw.error && UI.isNoiseError(raw.error)) {
+      UI.log('debug', '已忽略日志订阅错误：' + (raw.error.message || ''));
+    } else if (eff.status === 'connected') {
+      UI.log('info', '连接状态：已连接');
+    } else if (eff.status === 'connecting') {
+      UI.log('info', '连接状态：连接中');
+    } else if (eff.status === 'error' && eff.error) {
+      UI.log('error', '连接错误 ' + (eff.error.code || '') + '：' + (eff.error.message || ''));
+    } else if (eff.status === 'disconnected') {
+      UI.log('info', '连接状态：未连接');
+    }
+
     paintNotice();
     paintQuick();
     renderRecent();
@@ -173,8 +278,15 @@ UI.page(function () {
   }
 
   function renderRecent() {
-    var line = selectedLine();
-    if (!line || !lines.length) { $('recent').innerHTML = '<div class="empty">线路加载中…</div>'; return; }
+    var line = selectedLine() || lines[0];
+    if (!line || !lines.length) {
+      $('recent').innerHTML = '<div class="empty"><b>暂无可用线路</b>点刷新重试，或联系客服。' +
+        '<div style="margin-top:16px"><button class="btn plain" id="retryLines" type="button">刷新</button></div></div>';
+      $('recent').setAttribute('aria-busy', 'false');
+      var rb = document.getElementById('retryLines');
+      if (rb) rb.onclick = function () { if (sync) sync.run(); };
+      return;
+    }
     var ordered = [line].concat(lines.filter(function (l) { return l.id !== line.id; })).slice(0, 3);
     $('recent').innerHTML = ordered.map(function (l, i) {
       var on = i === 0;
@@ -184,15 +296,45 @@ UI.page(function () {
         (on ? '<span class="chk"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.check + '</svg></span>' : '') +
         '</button>';
     }).join('');
+    $('recent').setAttribute('aria-busy', 'false');
     $('recent').querySelectorAll('[data-pick]').forEach(function (b) {
       b.onclick = function () { pick(Number(b.getAttribute('data-pick'))); };
     });
   }
 
+  function applyLines(res) {
+    var next = (res && res.lines) || [];
+    var key = JSON.stringify(next);
+    if (key === lastLinesKey) {
+      $('recent').setAttribute('aria-busy', 'false');
+      return;
+    }
+    lastLinesKey = key;
+    lines = next;
+    linesFailed = false;
+    $('recent').setAttribute('aria-busy', 'false');
+    if (lines.length) UI.log('info', '线路已就绪：' + lines.length + ' 条');
+    paintQuick();
+    renderRecent();
+  }
+
+  function paintLinesError() {
+    linesFailed = true;
+    lines = [];
+    lastLinesKey = 'error';
+    $('recent').innerHTML = '<div class="empty"><b>线路加载失败</b>检查网络后重试。' +
+      '<div style="margin-top:16px"><button class="btn plain" id="retryLines" type="button">重试</button></div></div>';
+    $('recent').setAttribute('aria-busy', 'false');
+    var b = document.getElementById('retryLines');
+    if (b) b.onclick = function () { if (sync) sync.run(); };
+    paintQuick();
+    if (!(sub && sub.status === 'active')) sync.error('线路加载失败，点刷新重试');
+  }
+
   async function setLine(id) {
     try {
       await bridge.setLine(id);
-      localStorage.setItem('app.line', String(id));
+      try { localStorage.setItem('app.line', String(id)); } catch (e) { /* 忽略 */ }
       paintQuick();
       renderRecent();
     } catch (e) {
@@ -218,19 +360,84 @@ UI.page(function () {
     }
   }
 
-  // 订阅信息按需拉取：正常使用 VPN 时不碰 CRM；只有连不上、要激活、要购买/看账号时才问。
-  var subLoaded = false;
+  // 原始 /subscription：含 code，只用于激活/分类；展示走 Api.cached。
   function loadSub() {
     if (!window.Api || !Api.available()) return Promise.resolve(null);
     return Api.subscription().then(function (s) {
       sub = s;
       subLoaded = true;
+      Api.cached.remember('subscription', s);   // 去 code 后落本地
       paintSubbar();
       paintNotice();
       return s;
     }).catch(function (e) {
-      if (e && e.status === 401) { Api.clearToken(); location.replace('welcome.html'); }
+      if (e && e.status === 401) { Api.clearToken(); UI.go('welcome.html'); return null; }
+      UI.log('warn', '订阅同步失败：' + ((e && e.message) || '未知错误'));
       return null;
+    });
+  }
+
+  // 展示副本：先读本地；dirty/force 才联网；失败有缓存回退 offline。
+  function syncSub(force) {
+    if (!window.Api || !Api.available()) return Promise.resolve(null);
+    if (sync) sync.loading('正在同步订阅…');
+    return Api.cached.load('subscription', { force: !!force }).then(function (r) {
+      if (r && r.data) {
+        sub = r.data;
+        paintSubbar();
+        paintNotice();
+      }
+      if (r && r.error) {
+        if (sync) sync.offline(r.at);
+        UI.log('warn', '订阅同步失败：' + ((r.error && r.error.message) || '未知错误'));
+      } else if (r && r.stale) {
+        if (sync) sync.stale(r.at);
+      } else if (r) {
+        if (sync) sync.fresh(r.at);
+      }
+      return r;
+    }).catch(function (e) {
+      if (e && e.status === 401) { Api.clearToken(); UI.go('welcome.html'); return null; }
+      if (sync) sync.error('订阅同步失败，点刷新重试');
+      UI.log('warn', '订阅同步失败：' + ((e && e.message) || '未知错误'));
+      return null;
+    });
+  }
+
+  function refreshAll() {
+    var linesAt = Date.now();
+    var jobs = [];
+
+    jobs.push(bridge.state().then(function (s) { paintState(s, true); }).catch(function (e) {
+      UI.log('warn', '状态刷新失败：' + ((e && e.message) || '未知错误'));
+    }));
+
+    jobs.push(bridge.lines({ refresh: true }).then(function (res) {
+      applyLines(res);
+      try { localStorage.setItem('app.lines.at', String(linesAt)); } catch (e) { /* 忽略 */ }
+    }).catch(function (e) {
+      UI.log('warn', '线路刷新失败：' + ((e && e.message) || '未知错误'));
+      throw e;
+    }));
+
+    if (window.Api && Api.available()) {
+      jobs.push(Api.cached.load('subscription', { force: true }).then(function (r) {
+        if (r && r.data) {
+          sub = r.data;
+          paintSubbar();
+          paintNotice();
+        }
+        if (r && r.error) throw r.error;
+      }).catch(function (e) {
+        if (e && e.status === 401) { Api.clearToken(); UI.go('welcome.html'); return; }
+        throw e;
+      }));
+    }
+
+    return Promise.all(jobs).then(function () {
+      return { state: 'fresh', message: '已刷新' };
+    }).catch(function (e) {
+      return { state: 'offline', message: '刷新失败 · ' + ((e && e.message) || '稍后重试') };
     });
   }
 
@@ -243,10 +450,14 @@ UI.page(function () {
       busy = false;
       return;
     }
+
     busy = true;
     attempted = true;
     connError = null;
+    UI.clearDismissed();
     paintNotice();
+    $('label').textContent = '连接中…';
+
     try {
       var s = await bridge.state();
       // 线路归壳管：先把 UI 记着的那条交给壳，再激活/连接（顺序与 BRIDGE.md §1 一致）
@@ -254,29 +465,39 @@ UI.page(function () {
       if (!s.line && chosen && chosen.id) await bridge.setLine(chosen.id);
 
       // 已激活：直接连，不依赖 CRM（正常使用不碰 CRM）。
-      // 未激活：必须先从订阅拿激活码，这一步本来就需要 CRM。
+      // 未激活：必须先从订阅拿激活码；这条路径永远走原始 /subscription，不读展示缓存。
       if (!s.activated) {
-        if (!subLoaded) await loadSub();
-        if (!sub) {
+        var fresh = await loadSub();
+        if (!fresh) {
           connError = { code: 'NETWORK', message: '无法获取订阅信息（CRM 不可达）' };
+          UI.log('warn', '连接前取订阅失败');
+          paintNotice();
           paintState(await bridge.state().catch(function () { return st; }));
           return;
         }
-        if (sub.status === 'none') { location.href = 'plans.html'; return; }
-        if (sub.status !== 'active') {
+        if (fresh.status === 'none') { location.href = 'plans.html'; return; }
+        if (fresh.status !== 'active') {
           // 开通中 / 到期 / 冻结：只提示，不跳转、不连接
+          paintNotice();
           paintState(await bridge.state().catch(function () { return st; }));
           return;
         }
-        if (sub.code) await bridge.activate(sub.code);  // code 不展示、不记录
+        if (fresh.code) await bridge.activate(fresh.code);  // code 不展示、不落盘
       }
 
       await bridge.connect();
       paintState(await bridge.state());
     } catch (e) {
-      connError = { code: (e && e.code) || 'INTERNAL', message: (e && e.message) || '' };
+      if (UI.isNoiseError(e)) {
+        UI.log('debug', '已忽略日志订阅错误：' + ((e && e.message) || ''));
+        connError = null;
+      } else {
+        connError = { code: (e && e.code) || 'INTERNAL', message: (e && e.message) || '' };
+        UI.log('error', '连接错误 ' + connError.code + '：' + connError.message);
+      }
       // 连不上时才问 CRM：是订阅过期/冻结，还是单纯网络问题
       if (!subLoaded) await loadSub();
+      paintNotice();
       paintState(await bridge.state().catch(function () { return st; }));
     } finally {
       busy = false;
@@ -284,24 +505,57 @@ UI.page(function () {
   }
 
   $('pwr').onclick = toggle;
-
   bridge.on('state', function (s) { paintState(s, true); });
 
-  bridge.state().then(paintState).catch(function () { paintNotice(); });
+  // 启动：先画本地缓存；缺失/dirty/手动才联网。首次无缓存不主动请求 CRM。
+  var cachedSub = null;
+  try { cachedSub = (window.Api && Api.available()) ? Api.cached.read('subscription') : null; } catch (e) { cachedSub = null; }
+  if (cachedSub && cachedSub.data) {
+    sub = cachedSub.data;
+    paintSubbar();
+    paintNotice();
+  }
 
-  bridge.lines().then(function (res) {
-    lines = (res && res.lines) || [];
-    if (!lines.length) {
-      $('recent').innerHTML = '<div class="empty"><b>暂无可用线路</b>稍后刷新，或联系客服。</div>';
+  var bootPending = 2;
+  function bootDone() {
+    bootPending -= 1;
+    if (bootPending > 0) return;
+    // dirty 时由 syncSub 自己维护同步条，避免 bootDone 把“正在同步/离线”覆盖成旧时间。
+    if (cachedSub && cachedSub.dirty) return;
+    if (subSyncing) return;
+    var now = null;
+    try { now = (window.Api && Api.available()) ? Api.cached.read('subscription') : null; } catch (e) { now = null; }
+    if (now) {
+      if (now.stale) sync.stale(now.at);
+      else sync.fresh(now.at);
       return;
     }
-    paintQuick();
-    renderRecent();
-  }).catch(function () {
-    $('recent').innerHTML = '<div class="empty"><b>线路加载失败</b>检查网络后重试。</div>';
+    if (linesFailed) { sync.error('线路加载失败，点刷新重试'); return; }
+    var linesAt = 0;
+    try { linesAt = Number(localStorage.getItem('app.lines.at')) || 0; } catch (e) { linesAt = 0; }
+    if (lines.length) {
+      if (linesAt) sync.fresh(linesAt);
+      else sync.fresh(0, '线路来自本机 · 可刷新');
+      return;
+    }
+    sync.fresh(0, '可刷新线路与订阅');
+  }
+
+  bridge.state().then(function (s) { paintState(s); bootDone(); }).catch(function (e) {
+    UI.log('warn', '状态获取失败：' + ((e && e.message) || '未知错误'));
+    bootDone();
   });
 
-  // 首屏不主动请求 CRM：已激活的隧道离线也能用；订阅信息在连接失败或需要激活时才拉取。
+  bridge.lines().then(function (res) { applyLines(res); bootDone(); }).catch(function (e) {
+    UI.log('warn', '线路加载失败：' + ((e && e.message) || '未知错误'));
+    paintLinesError();
+    bootDone();
+  });
+
+  if (cachedSub && cachedSub.dirty) {
+    subSyncing = true;
+    syncSub().then(function () { subSyncing = false; }, function () { subSyncing = false; });
+  }
 });
 </script>
 </body>

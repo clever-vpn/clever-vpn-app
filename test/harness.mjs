@@ -402,6 +402,13 @@ export async function openPage(page, path, opts = {}) {
     await page.route('**/api/app/v1/**', (route) => route.abort());
   } else {
     await mockCrm(page, opts.scenario || createScenario());
+    if (opts.delayMs) {
+      // 后注册的路由先匹配：先等 delayMs，再 fallback 给假 CRM。
+      await page.route('**/api/app/v1/**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
+        await route.fallback();
+      });
+    }
   }
   await useBrand(page, opts.brand || BRAND, opts.settings || null);
 

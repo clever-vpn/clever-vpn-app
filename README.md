@@ -13,7 +13,7 @@
 app/                租户面（Studio 唯一可写）——fork 后只改这里
   settings.json            这个 App 是什么：名称 / 副标题 / 主色 / 图标与标记 / CRM / 链接
   assets/             图标源图（icon，1024×1024 PNG 无 alpha）与界面标记（logo，PNG/SVG）
-  web/                界面：10 页 HTML + app.css + ui/api/bridge/icons.js
+  web/                界面：11 页 HTML + app.css + ui/api/bridge/icons.js
 app.lock.json       包名 + 血缘（机器生成，手改无效）
 app/web/bridge.js   无壳时的最小 fallback（真实壳在 shells/）
 scripts/build.mjs   构建：校验 → 注入 window.BRAND → 生成 dist/
@@ -37,22 +37,29 @@ docs/               架构、bridge 契约、UI 原则、租户指南
 > 包名**不在**你改的文件里：它在 `app.lock.json`（机器生成）；核心版本由平台维护。
 > 不需要安装 Xcode / Android Studio / Visual Studio —— 构建在 GitHub Actions 上完成。
 
-## 十个页面
+## 十一个页面
 
 | 文件 | 屏 |
 |---|---|
 | `app/web/welcome.html` | 欢迎（品牌标记 / 名称 / 副标题 / 开始使用） |
 | `app/web/login.html` | 邮箱验证码（发码 → 验证码 → 重发冷却 → 换邮箱） |
 | `app/web/index.html` | 连接主界面（大圆钮 / 状态 / 计时 / 流量 / 当前线路） |
-| `app/web/lines.html` | 线路（搜索 / 流量系数 / 选中即生效） |
+| `app/web/lines.html` | 线路（搜索 / 流量系数 / 选中即生效 / 手动刷新） |
 | `app/web/plans.html` | 套餐（服务端视图模型驱动 / 网页收银台） |
-| `app/web/account.html` | 账户（订阅 / 订单 / 退出） |
-| `app/web/settings.html` | 设置（协议 / 分流入口 / 连接信息 / 主题 / 关于） |
+| `app/web/account.html` | 账户（订阅 / 订单 / 诊断 / 最近日志 / 退出） |
+| `app/web/settings.html` | 设置（协议 / 分流入口 / 连接信息 / 主题 / 诊断日志 / 关于） |
 | `app/web/split.html` | 分流（区域 / IP / 域名 / 正则） |
 | `app/web/region.html` | 地区（可搜索 + 选中即生效） |
 | `app/web/redeem.html` | 兑换 / 礼包 / 奖励卡 |
+| `app/web/logs.html` | 诊断日志（账户/设置进入；本机页面与连接事件） |
 
 多页是刻意的：一屏一文件、每屏不会长到 AI 改不动；代价是导航会重载，所以每屏都有骨架/稳定布局。
+
+### app 本地缓存与刷新
+
+- `api.js` 缓存的是 **app 的本地展示数据**（localStorage，跨页面/重启），不是页面临时缓存。
+- 页面先读缓存；只有缓存缺失、业务标记失效（登录/登出/401/支付/领取/兑换/连接失败/激活）或用户点刷新才联网。
+- **不按时间过期**；时间只用来提示“上次同步/可能不是最新”。激活、报价、下单、支付轮询、领取/兑换、登录永远走原始接口。
 
 ## Bridge 契约（壳与 UI 的唯一接口）
 
@@ -77,7 +84,7 @@ bridge.on('state', s => {})        // 状态变化事件
 |---|---|
 | `validate` | `node scripts/build.mjs --check`（settings.json / 图标 / logo / app.lock.json） |
 | `web-contract` | `node scripts/check-web.mjs`（14 条静态约束，与 Studio 的 `check_draft` 同一份实现） |
-| `web-smoke` | Playwright：10 页 × 视口 × 主题截图、点击流、错误码、品牌替换、无 console error |
+| `web-smoke` | Playwright：页面 × 视口 × 主题截图、点击流、错误码、品牌替换、缓存/刷新/诊断日志、无 console error |
 | `path-whitelist` | 按 ref 判允许路径（`studio/app` 设计、`studio/build/*` 构建），越界即失败 |
 
 本地跑同一套：`npm ci && node scripts/build.mjs && node --test && npx playwright test`。

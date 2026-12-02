@@ -12,6 +12,31 @@
   var API = '/api/app/v1';
   var TIMEOUT = 15000;
 
+  // ── app 本地缓存 ─────────────────────────────────────────────
+  // 定位：这是 app 的本地数据，不是页面临时缓存。跨页面/重启保留；
+  // 不按时间过期。只有业务标记失效（invalidate）或用户手动刷新（force）
+  // 才重新同步；时间只用于 UI 提示“可能不是最新”。
+  // 写入前递归删除 code / session_token / turnstile_token。
+  var CACHE_PREFIX = 'app.crm.v1.';
+  var CACHE_HINT_AFTER = {
+    meta: 7 * 24 * 60 * 60 * 1000,
+    me: 7 * 24 * 60 * 60 * 1000,
+    subscription: 15 * 60 * 1000,
+    plans: 24 * 60 * 60 * 1000,
+    orders: 60 * 60 * 1000,
+    gifts: 60 * 60 * 1000,
+  };
+  // 只包展示读取。真值/命令（/quote、/orders 创建、/orders/{code}、claim、redeem、
+  // 登录）一律走 Api 的原始方法；不要按 GET/POST 推断能不能缓存。
+  var CACHE_READS = {
+    meta: { path: '/meta', auth: false, hintAfter: CACHE_HINT_AFTER.meta },
+    me: { path: '/me', hintAfter: CACHE_HINT_AFTER.me },
+    subscription: { path: '/subscription', hintAfter: CACHE_HINT_AFTER.subscription },
+    plans: { path: '/plans', hintAfter: CACHE_HINT_AFTER.plans },
+    orders: { path: '/orders?limit=20', hintAfter: CACHE_HINT_AFTER.orders },
+    gifts: { path: '/me/gifts', hintAfter: CACHE_HINT_AFTER.gifts },
+  };
+
   var token = null;
   try { token = localStorage.getItem(KEY) || null; } catch (e) { token = null; }
 
@@ -27,8 +52,12 @@
   function hasToken() { return !!token; }
 
   function setToken(t) {
-    token = t || null;
+    var next = t || null;
+    var changed = next !== token;
+    token = next;
     try { token ? localStorage.setItem(KEY, token) : localStorage.removeItem(KEY); } catch (e) { /* 隐私模式下忽略 */ }
+    // 换身份 = 旧缓存不再属于当前用户；只在这个安全边界删数据。
+    if (changed) clearCache();
   }
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -133,6 +162,165 @@
     }
   }
 
+  // ── 缓存实现 ────────────────────────────────────────────────
+  var cacheInflight = {};
+
+  function hashString(s) {
+    var h = 5381;
+    s = String(s || '');
+    for (var i = 0; i < s.length; i += 1) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (h >>> 0).toString(36);
+  }
+
+  function cacheScope() {
+    var who = token ? 'u' + hashString(token) : 'anon';
+    return CACHE_PREFIX + hashString(base() || '-') + '.' + who + '.';
+  }
+
+  function cacheKey(name) { return cacheScope() + name; }
+
+  // 只保留展示字段：激活码/会话 token 不落盘，嵌套的旧 /me.subscription 也清掉。
+  function cleanValue(value) {
+    if (Array.isArray(value)) return value.map(cleanValue);
+    if (value && typeof value === 'object') {
+      var out = {};
+      Object.keys(value).forEach(function (k) {
+        if (k === 'code' || k === 'session_token' || k === 'turnstile_token') return;
+        out[k] = cleanValue(value[k]);
+      });
+      return out;
+    }
+    return value;
+  }
+
+  function readCache(name) {
+    var def = CACHE_READS[name];
+    if (!def) return null;
+    try {
+      var raw = localStorage.getItem(cacheKey(name));
+      if (!raw) return null;
+      var entry = JSON.parse(raw);
+      if (!entry || typeof entry !== 'object' || entry.data == null || typeof entry.at !== 'number') {
+        localStorage.removeItem(cacheKey(name));
+        return null;
+      }
+      var age = Math.max(0, Date.now() - entry.at);
+      return {
+        data: entry.data,
+        at: entry.at,
+        age: age,
+        dirty: !!entry.dirty,
+        stale: !!entry.dirty || (def.hintAfter > 0 && age > def.hintAfter),
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function writeCache(name, data, dirty, at) {
+    try {
+      localStorage.setItem(cacheKey(name), JSON.stringify({
+        at: typeof at === 'number' ? at : Date.now(),
+        dirty: !!dirty,
+        data: cleanValue(data),
+      }));
+    } catch (e) { /* 隐私模式 / 配额满：降级纯网络 */ }
+  }
+
+  function clearCache() {
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i += 1) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(CACHE_PREFIX) === 0) keys.push(k);
+      }
+      keys.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) { /* 忽略 */ }
+  }
+
+  // 读展示缓存：同步、不联网。页面先画它，再按 missing/dirty/force 决定是否 load。
+  function readCached(name) {
+    if (!available()) return null;
+    return readCache(name);
+  }
+
+  /**
+   * 取展示数据。
+   * - 缓存存在且未被业务失效、不是 force ⇒ 直接返回缓存，不联网；
+   * - 缓存缺失 / dirty / force ⇒ GET；
+   * - 失败但有缓存 ⇒ 返回旧数据 + error，不抛（页面显示 offline）；
+   * - 失败且无缓存 ⇒ 抛（页面显示错误块）。
+   * 返回 {data, at, age, dirty, stale, fromCache, changed, error?}
+   */
+  function loadCached(name, opts) {
+    var def = CACHE_READS[name];
+    if (!def) return Promise.reject({ code: 'invalid_request', message: '未知缓存资源：' + name, status: 0 });
+    if (!available()) {
+      return Promise.reject({ code: 'service_unavailable', message: '当前版本未开通在线服务', status: 0 });
+    }
+
+    var o = opts || {};
+    var hit = readCache(name);
+    if (hit && !hit.dirty && !o.force) {
+      return Promise.resolve({
+        data: hit.data,
+        at: hit.at,
+        age: hit.age,
+        dirty: false,
+        stale: hit.stale,
+        fromCache: true,
+        changed: false,
+      });
+    }
+    if (cacheInflight[name]) return cacheInflight[name];
+
+    var p = call('GET', def.path, undefined, { auth: def.auth !== false, retry: false })
+      .then(function (data) {
+        var cleaned = cleanValue(data);
+        var changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(cleaned);
+        writeCache(name, cleaned, false);
+        return {
+          data: cleaned,
+          at: Date.now(),
+          age: 0,
+          dirty: false,
+          stale: false,
+          fromCache: false,
+          changed: changed,
+        };
+      })
+      .catch(function (err) {
+        // 401 已在 call() 里清 token/缓存；这里只把错误交回页面。
+        if (err && err.status === 401) throw err;
+        if (hit) {
+          return {
+            data: hit.data,
+            at: hit.at,
+            age: hit.age,
+            dirty: hit.dirty,
+            stale: true,
+            fromCache: true,
+            changed: false,
+            error: err,
+          };
+        }
+        throw err;
+      });
+
+    cacheInflight[name] = p;
+    p.then(function () { delete cacheInflight[name]; }, function () { delete cacheInflight[name]; });
+    return p;
+  }
+
+  function invalidateCache() {
+    var names = Array.prototype.slice.call(arguments);
+    names.forEach(function (name) {
+      if (!CACHE_READS[name]) return;
+      var hit = readCache(name);
+      if (hit) writeCache(name, hit.data, true, hit.at); // 保留 at，不假装刚同步过
+    });
+  }
+
   var qs = function (o) {
     var parts = Object.keys(o || {})
       .filter(function (k) { return o[k] !== undefined && o[k] !== null && o[k] !== ''; })
@@ -147,6 +335,22 @@
     clearToken: function () { setToken(null); },
     base: base,
 
+    // app 本地展示缓存（见文件顶部策略）。真值/命令不要走这里：
+    //   subscription() 原始接口含 code，激活必须用它；
+    //   order(code) 是支付轮询；quote/createOrder/claim/redeem 是命令/真值。
+    cached: {
+      read: readCached,
+      load: loadCached,
+      refresh: function (name) { return loadCached(name, { force: true }); },
+      invalidate: invalidateCache,
+      remember: function (name, data) {
+        if (!CACHE_READS[name] || data == null || !available()) return;
+        writeCache(name, cleanValue(data), false);
+      },
+      clear: clearCache,
+      resources: Object.keys(CACHE_READS),
+    },
+
     meta: function () { return call('GET', '/meta', undefined, { auth: false }); },
 
     // F1 身份
@@ -160,6 +364,7 @@
 
     // F2 身份与权益
     me: function () { return call('GET', '/me'); },
+    // 原始订阅：含 code，只用于激活/连接失败分类；绝不写入缓存/日志。
     subscription: function () { return call('GET', '/subscription'); },
 
     // F3 目录 / 报价 / 订单
@@ -171,6 +376,7 @@
     },
     orders: function (limit, cursor) { return call('GET', '/orders' + qs({ limit: limit, cursor: cursor })); },
     createOrder: function (payload) { return call('POST', '/orders', payload, { retry: false }); },
+    // 单笔订单：支付轮询必须每次走这里，不能读展示缓存。
     order: function (code) { return call('GET', '/orders/' + encodeURIComponent(code)); },
 
     // F5 促销与领取（三个入口同形）

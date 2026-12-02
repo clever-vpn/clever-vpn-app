@@ -4,8 +4,8 @@
 
 ```
 ┌───────────── app/（开源，租户改这里）─────────────┐
-│  10 页：欢迎 / 登录 / 连接 / 线路 / 套餐 / 账户   │
-│        / 设置 / 分流 / 地区 / 兑换                │
+│  11 页：欢迎 / 登录 / 连接 / 线路 / 套餐 / 账户   │
+│        / 设置 / 分流 / 地区 / 兑换 / 诊断日志      │
 │  纯 HTML/CSS/JS，单一来源，三端共用               │
 │  依赖只有三个：window.BRAND、bridge@3、CRM 契约   │
 └───────────────┬──────────────────────────────────┘
@@ -37,6 +37,19 @@
 
 约束：`app/web/index.html` 必须存在、`app.css` 必须定义 8 个品牌变量、页面里不得出现硬编码 `#rrggbb`。
 机器判定见 `scripts/lib/web-check.mjs`。
+
+## app 本地缓存（显示层）
+
+`app/web/api.js` 的 `Api.cached` 只包**展示读取**：`/meta`、`/me`、`/subscription`（去 code 的副本）、
+`/plans`、`/orders`（列表）、`/me/gifts`。
+
+- 页面先同步读 localStorage 并立即渲染；缓存缺失、被业务 `invalidate`（登录/支付/领取/兑换/连接失败等）
+  或用户手动 `force` 时才联网。
+- **不按时间过期**；`age` 只用于提示“上次同步/可能不是最新”，不自动清、不自动拉。
+- `invalidate` 标 dirty 并保留旧数据；`clear` 只在登出/401/token 变化时删除。
+- 真值/命令（`/subscription` 激活取 code、`/quote`、创建订单、`/orders/{code}` 轮询、claim、redeem、登录）
+  永远走原始接口；缓存不是授权/连接依据。
+- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`。
 
 ## 为什么 UI 用 Web 技术
 
