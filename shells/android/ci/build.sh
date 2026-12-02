@@ -88,8 +88,16 @@ AAB="$(ls "$ANDROID_DIR"/app/build/outputs/bundle/release/*.aab 2>/dev/null | he
 for apk in "${APKS[@]}"; do
   base="$(basename "$apk" .apk)"
   abi="${base#app-}"
-  abi="${abi%-release}"
-  [ -n "$abi" ] || abi="universal"
+  # AGP 会拼上 build type 与签名后缀：app-arm64-v8a-release-unsigned.apk
+  abi="${abi%-unsigned}"
+  abi="${abi%-signed}"
+  case "$abi" in
+    *-release) abi="${abi%-release}" ;;
+    *-debug) abi="${abi%-debug}" ;;
+  esac
+  case "$abi" in
+    '' | release | debug) abi="universal" ;;
+  esac
   cp "$apk" "$OUT/clever-vpn-app-android-$RELEASE_TAG-$abi.apk"
 done
 cp "$AAB" "$OUT/clever-vpn-app-android-$RELEASE_TAG.aab"
