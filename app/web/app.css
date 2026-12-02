@@ -498,3 +498,15 @@ input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1); }
   .plans-grid .card.plan { margin-bottom: 0; }
   body { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
+
+/* 连接失败的原始错误（默认折叠，排障用；不展示激活码） */
+.err-detail { margin-top: 6px; width: 100%; }
+.err-detail summary { cursor: pointer; color: var(--dim); font-size: var(--fs-note); }
+.err-detail code {
+  display: block;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: var(--fs-note);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

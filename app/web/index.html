@@ -69,7 +69,8 @@ UI.page(function () {
   var state = null;
   var sub = null;
   var lines = [];
-  var connError = null;
+  var connError = null;   // { code, message }：连接失败的原始信息
+  var attempted = false;  // 用户点过连接才显示失败横幅，避免启动时展示上次的旧错误
   var tick = null;
   var busy = false;
 
@@ -92,21 +93,27 @@ UI.page(function () {
   function noticeAction(copy) {
     if (copy.href) return '<a class="act" href="' + copy.href + '">' + UI.esc(copy.action) + '</a>';
     if (copy.support) return '<button class="act" type="button" data-act="support">' + UI.esc(copy.action) + '</button>';
-    return '<button class="act" type="button" data-act="retry">' + UI.esc(copy.action) + '</button>';
+    if (copy.retry) return '<button class="act" type="button" data-act="retry">' + UI.esc(copy.action) + '</button>';
+    return '';
   }
 
   function paintNotice() {
     var box = $('notice');
     if (connError) {
-      var copy = UI.errorCopy(connError);
+      var copy = UI.classifyError({ code: connError.code, message: connError.message, sub: sub });
+      var detail = copy.detail
+        ? '<details class="err-detail"><summary>详情</summary><code>' + UI.esc(copy.detail) + '</code></details>'
+        : '';
       box.innerHTML = '<div class="alert bad" role="alert"><span><b>' + UI.esc(copy.title) + '</b> ' +
-        UI.esc(copy.text) + '</span>' + noticeAction(copy) + '</div>';
+        UI.esc(copy.text) + '</span>' + detail + noticeAction(copy) + '</div>';
     } else if (!sub) {
       box.innerHTML = '';
     } else if (sub.status === 'active') {
       box.innerHTML = '';
     } else if (sub.status === 'provisioning') {
-      box.innerHTML = '<div class="alert"><span>' + UI.esc(sub.status_text || '正在开通') + '</span></div>';
+      // 服务端已经给了"正在开通"的文案；这里只补一个刷新入口，不自己编等待时长
+      box.innerHTML = '<div class="alert"><span>' + UI.esc(sub.status_text || '正在开通') +
+        '</span><a class="act" href="account.html">查看进度</a></div>';
     } else if (sub.status === 'none') {
       box.innerHTML = '<div class="alert"><span>订阅后即可连接</span><a class="act" href="plans.html">选择套餐</a></div>';
     } else {
@@ -134,7 +141,7 @@ UI.page(function () {
     tick = setInterval(paint, 1000);
   }
 
-  function paintState(s) {
+  function paintState(s, fromEvent) {
     state = s;
     var connected = s.status === 'connected';
     $('pwr').setAttribute('data-s', s.status === 'error' ? 'disconnected' : s.status);
@@ -147,8 +154,13 @@ UI.page(function () {
     if (connected) { $('label').textContent = '已连接'; startClock(s.since); }
     else if (s.status === 'connecting') { $('label').textContent = '连接中…'; stopClock(); }
     else { $('label').textContent = '未连接'; stopClock(); }
-    if (s.status === 'error' && s.error) connError = s.error.code;
-    else if (s.status !== 'error') connError = connError && s.status === 'connected' ? null : connError;
+    // 只有用户主动点过连接，才把状态里的 error 当"本次失败"展示；
+    // 启动时 kit 可能带着上次的 LastError（例如日志订阅），不要一进页面就红条。
+    if (s.status === 'error' && s.error && (attempted || fromEvent)) {
+      connError = { code: s.error.code, message: s.error.message || '' };
+    } else if (s.status === 'connected') {
+      connError = null;
+    }
     paintNotice();
     paintQuick();
     renderRecent();
@@ -217,7 +229,7 @@ UI.page(function () {
       paintNotice();
       return s;
     }).catch(function (e) {
-      if (e && e.status === 401) Api.clearToken();
+      if (e && e.status === 401) { Api.clearToken(); location.replace('welcome.html'); }
       return null;
     });
   }
@@ -231,8 +243,8 @@ UI.page(function () {
       busy = false;
       return;
     }
-    if (sub && sub.status !== 'active') { location.href = 'plans.html'; return; }
     busy = true;
+    attempted = true;
     connError = null;
     paintNotice();
     try {
@@ -241,22 +253,30 @@ UI.page(function () {
       var chosen = selectedLine();
       if (!s.line && chosen && chosen.id) await bridge.setLine(chosen.id);
 
-      // 已激活：直接连，不依赖 CRM；未激活才去要激活码（需要购买/开通，属于 CRM 场景）
+      // 已激活：直接连，不依赖 CRM（正常使用不碰 CRM）。
+      // 未激活：必须先从订阅拿激活码，这一步本来就需要 CRM。
       if (!s.activated) {
         if (!subLoaded) await loadSub();
-        if (sub && sub.status !== 'active') { location.href = 'plans.html'; return; }
-        if (sub && sub.code) await bridge.activate(sub.code);  // code 不展示、不记录
+        if (!sub) {
+          connError = { code: 'NETWORK', message: '无法获取订阅信息（CRM 不可达）' };
+          paintState(await bridge.state().catch(function () { return st; }));
+          return;
+        }
+        if (sub.status === 'none') { location.href = 'plans.html'; return; }
+        if (sub.status !== 'active') {
+          // 开通中 / 到期 / 冻结：只提示，不跳转、不连接
+          paintState(await bridge.state().catch(function () { return st; }));
+          return;
+        }
+        if (sub.code) await bridge.activate(sub.code);  // code 不展示、不记录
       }
 
       await bridge.connect();
       paintState(await bridge.state());
     } catch (e) {
-      connError = (e && e.code) || 'INTERNAL';
+      connError = { code: (e && e.code) || 'INTERNAL', message: (e && e.message) || '' };
       // 连不上时才问 CRM：是订阅过期/冻结，还是单纯网络问题
       if (!subLoaded) await loadSub();
-      if (sub && sub.status && sub.status !== 'active') {
-        connError = sub.reason === 'frozen' ? 'FROZEN' : 'EXPIRED';
-      }
       paintState(await bridge.state().catch(function () { return st; }));
     } finally {
       busy = false;
@@ -265,7 +285,7 @@ UI.page(function () {
 
   $('pwr').onclick = toggle;
 
-  bridge.on('state', paintState);
+  bridge.on('state', function (s) { paintState(s, true); });
 
   bridge.state().then(paintState).catch(function () { paintNotice(); });
 

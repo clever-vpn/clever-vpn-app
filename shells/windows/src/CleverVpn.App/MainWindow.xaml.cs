@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using H.NotifyIcon;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : Window
     private const int DesignHeightDip = 800;
     private const int MinWidthDip = 360;
     private const int MinHeightDip = 600;
+    private const string VirtualHost = "appassets.example";
 
     private readonly AppManifest _manifest;
     private WebView2? _web;
@@ -91,7 +93,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object sender, RoutedEventArgs e) => await StartAsync();
+
+    private async Task StartAsync()
     {
         try
         {
@@ -99,70 +103,174 @@ public sealed partial class MainWindow : Window
             _backend = await KitBackend.CreateAsync(_manifest);
             _dispatcher = new BridgeDispatcher(_backend);
             _backend.StateChanged += OnBackendStateChanged;
-
-            _web = new WebView2();
-            _web.CoreWebView2Initialized += (_, e) =>
-            {
-                if (e.Exception is not null) AppEnvironment.Log("WebView2", e.Exception);
-            };
-            Root.Children.Clear();
-            Root.Children.Add(_web);
-
-            // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
-            // WEBVIEW2_USER_DATA_FOLDER 指定（Program Files 只读，默认位置会初始化失败）
-            await _web.EnsureCoreWebView2Async();
-
-            var core = _web.CoreWebView2 ?? throw new InvalidOperationException(
-                $"WebView2 初始化失败：CoreWebView2 为空（用户数据目录 {AppEnvironment.WebViewDataDir}）");
-            core.Settings.AreDevToolsEnabled = false;
-            core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.IsStatusBarEnabled = false;
-
-            var webDir = Path.Combine(AppContext.BaseDirectory, "web");
-            core.SetVirtualHostNameToFolderMapping(
-                "appassets.local",
-                webDir,
-                CoreWebView2HostResourceAccessKind.DenyCors);
-
-            await core.AddScriptToExecuteOnDocumentCreatedAsync(JavascriptShim.Source);
-
-            // 内部导航锁：页面之间只允许相对路径；外部链接一律交给系统浏览器。
-            core.NavigationStarting += (_, args) =>
-            {
-                var internalUri = args.Uri.StartsWith("https://appassets.local/", StringComparison.OrdinalIgnoreCase)
-                                  || string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase);
-                if (!internalUri)
-                {
-                    args.Cancel = true;
-                }
-            };
-            core.NewWindowRequested += (s, args) =>
-            {
-                args.Handled = true;
-                if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-                {
-                    _ = Launcher.LaunchUriAsync(uri);
-                }
-            };
-            core.WebMessageReceived += OnWebMessageReceived;
-
-            core.Navigate("https://appassets.local/index.html");
         }
         catch (Exception ex)
         {
-            AppEnvironment.Log("MainWindow.OnLoaded", ex);
-
-            Root.Children.Clear();
-            Root.Children.Add(new TextBox
-            {
-                Text = $"启动失败：{ex.Message}\n\n{ex}",
-                IsReadOnly = true,
-                AcceptsReturn = true,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16),
-                FontSize = 12,
-            });
+            ShowStartupError("核心初始化失败", ex, retry: null);
+            return;
         }
+
+        await InitWebViewWithRetryAsync();
+    }
+
+    private async Task InitWebViewWithRetryAsync()
+    {
+        try
+        {
+            await InitWebViewAsync();
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.Log("WebView2.Init", ex);
+            // UDF 半初始化是最常见的失败：清掉 EBWebView 再试一次
+            if (TryResetWebViewData())
+            {
+                try
+                {
+                    await InitWebViewAsync();
+                    return;
+                }
+                catch (Exception retryEx)
+                {
+                    ShowStartupError("WebView2 初始化失败（已清理用户数据重试）", retryEx,
+                        () => _ = InitWebViewWithRetryAsync());
+                    return;
+                }
+            }
+
+            ShowStartupError("WebView2 初始化失败", ex, () => _ = InitWebViewWithRetryAsync());
+        }
+    }
+
+    private async Task InitWebViewAsync()
+    {
+        var version = "unknown";
+        try
+        {
+            version = CoreWebView2Environment.GetAvailableBrowserVersionString() ?? "unknown";
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.Log("WebView2.Version", ex);
+        }
+
+        // 用户数据目录必须可写：直发版装在 Program Files，默认位置会初始化失败
+        var udf = AppEnvironment.WebViewDataDir;
+        Directory.CreateDirectory(udf);
+        var probe = Path.Combine(udf, ".write-probe");
+        File.WriteAllText(probe, DateTimeOffset.Now.ToString("O"));
+        File.Delete(probe);
+        AppEnvironment.LogText("WebView2", $"runtime={version}; udf={udf}");
+
+        if (_web is not null)
+        {
+            _web.CoreWebView2Initialized -= OnWebViewInitialized;
+            _web.Close();
+            _web = null;
+        }
+
+        _web = new WebView2();
+        _web.CoreWebView2Initialized += OnWebViewInitialized;
+        Root.Children.Clear();
+        Root.Children.Add(_web);
+
+        // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
+        // WEBVIEW2_USER_DATA_FOLDER 指定
+        await _web.EnsureCoreWebView2Async();
+
+        var core = _web.CoreWebView2;
+        if (core is null)
+        {
+            throw new InvalidOperationException(
+                $"CoreWebView2 为空（WebView2 运行时 {version}，用户数据目录 {udf}）");
+        }
+        AppEnvironment.LogText("WebView2", $"core ready; runtime={version}");
+
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.AreDefaultContextMenusEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+
+        var webDir = Path.Combine(AppContext.BaseDirectory, "web");
+        core.SetVirtualHostNameToFolderMapping(VirtualHost, webDir, CoreWebView2HostResourceAccessKind.DenyCors);
+
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(JavascriptShim.Source);
+
+        // 内部导航锁：页面之间只允许相对路径；外部链接一律交给系统浏览器。
+        core.NavigationStarting += (_, args) =>
+        {
+            var internalUri = args.Uri.StartsWith($"https://{VirtualHost}/", StringComparison.OrdinalIgnoreCase)
+                              || string.Equals(args.Uri, "about:blank", StringComparison.OrdinalIgnoreCase);
+            if (!internalUri)
+            {
+                args.Cancel = true;
+            }
+        };
+        core.NewWindowRequested += (s, args) =>
+        {
+            args.Handled = true;
+            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+            {
+                _ = Launcher.LaunchUriAsync(uri);
+            }
+        };
+        core.WebMessageReceived += OnWebMessageReceived;
+
+        core.Navigate($"https://{VirtualHost}/index.html");
+    }
+
+    private void OnWebViewInitialized(WebView2 sender, CoreWebView2InitializationCompletedEventArgs args)
+    {
+        if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
+    }
+
+    private bool TryResetWebViewData()
+    {
+        try
+        {
+            var eb = Path.Combine(AppEnvironment.WebViewDataDir, "EBWebView");
+            if (Directory.Exists(eb)) Directory.Delete(eb, recursive: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.Log("WebView2.ResetData", ex);
+            return false;
+        }
+    }
+
+    private void ShowStartupError(string title, Exception ex, Action? retry)
+    {
+        AppEnvironment.Log(title, ex);
+        Root.Children.Clear();
+        var panel = new StackPanel { Margin = new Thickness(16), Spacing = 12 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = ex.Message,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+        });
+        if (retry is not null)
+        {
+            var button = new Button { Content = "重试" };
+            button.Click += (_, _) => retry();
+            panel.Children.Add(button);
+        }
+        panel.Children.Add(new TextBox
+        {
+            Text = ex.ToString(),
+            IsReadOnly = true,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Height = 220,
+        });
+        Root.Children.Add(new ScrollViewer { Content = panel });
     }
 
     private async void OnWebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
@@ -234,11 +342,19 @@ public sealed partial class MainWindow : Window
                 _tray.IconSource = new BitmapImage(new Uri(iconPath));
             }
 
+            // H.NotifyIcon 默认 ContextMenuMode=PopupMenu 会把 MenuFlyout 转成 Win32 菜单，
+            // 激活时只执行 Command、不触发 Click；所以这里必须用 Command。
             var menu = new MenuFlyout();
-            var showHide = new MenuFlyoutItem { Text = "显示/隐藏窗口" };
-            showHide.Click += (_, _) => ToggleWindow();
-            var exit = new MenuFlyoutItem { Text = "退出" };
-            exit.Click += (_, _) => ExitFromTray();
+            var showHide = new MenuFlyoutItem
+            {
+                Text = "显示/隐藏窗口",
+                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ToggleWindow)),
+            };
+            var exit = new MenuFlyoutItem
+            {
+                Text = "退出",
+                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ExitFromTray)),
+            };
             menu.Items.Add(showHide);
             menu.Items.Add(exit);
             _tray.ContextFlyout = menu;

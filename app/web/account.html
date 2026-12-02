@@ -25,6 +25,15 @@
     <div class="row"><span class="grow">邮箱<div class="sub" id="email">—</div></span></div>
   </div>
 
+  <div class="list" style="margin-top:8px">
+    <button class="row" id="refreshSub" type="button" data-studio-id="account.refresh">
+      <span class="grow">刷新订阅</span><span class="chev">›</span>
+    </button>
+  </div>
+
+  <div class="sec">诊断</div>
+  <div class="list" id="diag" data-studio-id="account.diag"></div>
+
   <div class="sec">订单</div>
   <div class="list" id="orders" data-studio-id="account.orders">
     <div class="row"><span class="grow skeleton" style="height:16px">&nbsp;</span></div>
@@ -49,6 +58,7 @@
 UI.page(function () {
   var $ = function (id) { return document.getElementById(id); };
   var sub = null;
+  var me = null;
 
   function toneClass(tone) {
     if (tone === 'success') return ' ok';
@@ -60,6 +70,7 @@ UI.page(function () {
 
   function paintSub(s) {
     sub = s;
+    if (typeof paintDiag === 'function' && document.getElementById('diag')) paintDiag();
     var box = $('sub');
     var cta = $('cta');
     if (s && s.status === 'active') {
@@ -95,6 +106,28 @@ UI.page(function () {
       '</div>';
   }
 
+  // 诊断只用服务端字段推导，不展示激活码：
+  //   status 非 none/provisioning ⇒ code 一定存在（cf-api 客户已创建）
+  function paintDiag() {
+    var rows = [];
+    if (me && me.user) {
+      if (me.user.id != null) rows.push(['用户 ID', String(me.user.id)]);
+      if (me.user.uuid) rows.push(['支持编号', me.user.uuid]);
+    }
+    if (sub) {
+      rows.push(['订阅状态', sub.status_text || sub.status || '—']);
+      var codeState = sub.status === 'none' ? '—'
+        : sub.status === 'provisioning' ? '未生成（开通中）' : '已生成';
+      rows.push(['激活码', codeState]);
+      if (sub.next_reset_at) rows.push(['下次重置', UI.date(sub.next_reset_at)]);
+    } else {
+      rows.push(['订阅状态', '—']);
+    }
+    $('diag').innerHTML = rows.map(function (r) {
+      return '<div class="row"><span class="grow">' + UI.esc(r[0]) + '</span><span class="val">' + UI.esc(r[1]) + '</span></div>';
+    }).join('');
+  }
+
   function paintOrders(list) {
     if (!list.length) {
       $('orders').innerHTML = '<div class="row"><span class="grow note">还没有订单</span></div>';
@@ -109,13 +142,15 @@ UI.page(function () {
     }).join('');
   }
 
-  Api.me().then(function (me) {
-    if (me && me.user && me.user.email) $('email').textContent = me.user.email;
+  Api.me().then(function (res) {
+    me = res;
+    if (res && res.user && res.user.email) $('email').textContent = res.user.email;
+    paintDiag();
   }).catch(function (e) {
     if (e && e.status === 401) location.replace('login.html');
   });
 
-  Api.subscription().then(paintSub).catch(function (e) {
+  Api.subscription().then(function (s) { paintSub(s); paintDiag(); }).catch(function (e) {
     if (e && e.status === 401) { location.replace('login.html'); return; }
     $('sub').innerHTML = '<div class="alert" style="margin-top:12px"><span>订阅信息暂时加载失败</span>' +
       '<button class="act" type="button" id="retrySub">重试</button></div>';
@@ -134,6 +169,33 @@ UI.page(function () {
   Api.gifts().then(function (res) {
     if (res && res.available_count > 0) $('giftDot').innerHTML = '<span class="pill on small">' + res.available_count + '</span>';
   }).catch(function () { /* 红点不是关键路径 */ });
+
+  var refreshing = false;
+  $('refreshSub').onclick = async function () {
+    if (refreshing) return;
+    refreshing = true;
+    $('refreshSub').disabled = true;
+    try {
+      var s = await Api.subscription();
+      paintSub(s);
+      paintDiag();
+      // 有 code 且还没激活 → 顺手同步给壳（已连接先断开，避免激活报错）
+      if (s && s.code) {
+        var st = await bridge.state().catch(function () { return null; });
+        if (st && (st.status === 'connected' || st.status === 'connecting')) {
+          try { await bridge.disconnect(); } catch (e) { /* 继续 */ }
+        }
+        try { await bridge.activate(s.code); } catch (e) { /* 激活失败不挡刷新 */ }
+      }
+      UI.toast('已刷新', 'ok');
+    } catch (e) {
+      if (e && e.status === 401) { location.replace('login.html'); return; }
+      UI.toast(UI.errText(e, '刷新失败，请稍后再试'), 'bad');
+    } finally {
+      refreshing = false;
+      setTimeout(function () { $('refreshSub').disabled = false; }, 5000);
+    }
+  };
 
   $('logout').onclick = async function () {
     var yes = await UI.confirm({ title: '退出登录', message: '退出后需要重新验证邮箱。', ok: '退出' });

@@ -114,7 +114,20 @@
   var listeners = [];
   var timer = null;
   var reconnectTimer = null;
-  var activated = cfg.activated !== false;
+  // 激活状态落盘：真壳的 kit 状态跨重启保留，mock 也保持一致（Studio 预览/冒烟可复现）
+  var ACTIVE_KEY = 'app.activated';
+  function readStore(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw === null ? fallback : JSON.parse(raw);
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writeStore(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式忽略 */ }
+  }
+  var activated = readStore(ACTIVE_KEY, cfg.activated !== false);
   var protocol = PROTOCOLS.indexOf(cfg.protocol) >= 0 ? cfg.protocol : 'auto';
   var split = splitOf(cfg.split);
   var lineId = 1;
@@ -245,7 +258,7 @@
     }
     emit();
   };
-  window.__activate = function () { activated = true; emit(); };
+  window.__activate = function () { activated = true; writeStore(ACTIVE_KEY, true); emit(); };
 
   /* 面板对照用：这条分支让租户自带的 app/web/bridge.js 接管（无壳对照） */
   if (cfg.shell === false) return;
@@ -264,6 +277,7 @@
       record('activate', key ? { key: key } : null);
       if (!key) return reject('INTERNAL', '缺少激活码');
       activated = true;
+      writeStore(ACTIVE_KEY, true);
       emit();
       return Promise.resolve();
     },
@@ -271,6 +285,7 @@
     deactivate: function () {
       record('deactivate');
       activated = false;
+      writeStore(ACTIVE_KEY, false);
       clearReconnect();
       stopClock();
       state.status = 'disconnected';

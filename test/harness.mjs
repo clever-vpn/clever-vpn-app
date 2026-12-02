@@ -381,7 +381,7 @@ export async function openPage(page, path, opts = {}) {
     if (r.status() >= 400 && u.startsWith(ORIGIN)) errors.push(`http ${r.status()} ${u}`);
   });
 
-  await page.addInitScript((cfg) => { window.__MOCK_SHELL_CONFIG = cfg; }, MOCK_SHELL_CONFIG);
+  await page.addInitScript((cfg) => { window.__MOCK_SHELL_CONFIG = cfg; }, opts.shell || MOCK_SHELL_CONFIG);
   await page.addInitScript(MOCK_SHELL);
   if (opts.auth !== false) {
     // 只种一次：登出后应用会清 token，后续导航不能再被测试塞回去

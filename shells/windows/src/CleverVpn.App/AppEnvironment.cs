@@ -80,6 +80,19 @@ public static class AppEnvironment
         }
     }
 
+    public static void LogText(string source, string text)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StartupLogPath)!);
+            File.AppendAllText(StartupLogPath, $"[{DateTimeOffset.Now:O}] [{source}] {text}\n");
+        }
+        catch
+        {
+            // 日志失败不能盖住原始错误
+        }
+    }
+
     public static void Log(string source, Exception? ex)
     {
         try

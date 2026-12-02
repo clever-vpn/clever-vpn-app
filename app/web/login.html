@@ -148,6 +148,12 @@ UI.page(function () {
       if (referral) payload.referral_code = referral;
       var res = await Api.verify(payload);
       Api.setToken(res.session_token);
+      // 同步订阅并激活，但最多等 5 秒：CRM 慢不能把登录卡住；没完成的话
+      // 主界面首次连接时还会再取一次订阅并激活。
+      await Promise.race([
+        syncActivation(),
+        new Promise(function (resolve) { setTimeout(resolve, 5000); }),
+      ]);
       var next = new URLSearchParams(location.search).get('next');
       location.replace(next === 'plans.html' ? 'plans.html' : 'index.html');
     } catch (e) {
@@ -156,6 +162,21 @@ UI.page(function () {
       $('btnVerify').disabled = false;
       $('btnVerify').textContent = '登录';
     }
+  }
+
+  // 登录成功后同步订阅→激活：有 active 订阅且带 code 就交给壳（重复调用是幂等的）。
+  // 订阅接口失败（CRM 不可达）不阻塞登录。
+  async function syncActivation() {
+    if (!window.bridge) return;
+    try {
+      var s = await Api.subscription();
+      if (!s || s.status !== 'active' || !s.code) return;
+      var st = await bridge.state().catch(function () { return null; });
+      if (st && (st.status === 'connected' || st.status === 'connecting')) {
+        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续尝试激活 */ }
+      }
+      try { await bridge.activate(s.code); } catch (e) { /* 激活失败不挡登录 */ }
+    } catch (e) { /* CRM 不可达：登录照常完成 */ }
   }
 
   $('btnSend').onclick = send;

@@ -56,6 +56,75 @@
     INTERNAL: { title: '连接失败', text: '稍后再试一次。', action: '重试', retry: true },
   };
 
+  // 连接失败的分类：读取服务端字段（订阅状态）+ kit 错误码/原始 message。
+  // 返回 user / provider / network 三类，页面只渲染这里给的标题与出口。
+  function classifyError(input) {
+    var code = input && input.code;
+    var message = (input && input.message) || '';
+    var sub = input && input.sub;
+    var detail = message ? String(message) : '';
+
+    // 订阅状态优先：到期/用完 → 买套餐；冻结 → 账户/客服
+    if (sub && sub.status === 'inactive') {
+      if (sub.reason === 'frozen') {
+        return {
+          kind: 'user',
+          title: sub.tag || '账号暂时不可用',
+          text: sub.status_text || '请联系服务商处理。',
+          action: '查看账户',
+          href: 'account.html',
+          detail: detail,
+        };
+      }
+      return {
+        kind: 'user',
+        title: sub.tag || '订阅不可用',
+        text: sub.status_text || '续费后可继续使用。',
+        action: '去续费',
+        href: 'plans.html',
+        detail: detail,
+      };
+    }
+
+    if (code === 'EXPIRED') return merge(ERROR_COPY.EXPIRED, 'user', detail);
+    if (code === 'FROZEN' || code === 'DEVICE_LIMIT') return merge(ERROR_COPY[code], 'user', detail);
+    if (code === 'NETWORK') {
+      // 本地服务/线路不可用：不是用户的网络问题，也不是订阅问题
+      if (/log subscription|invalid argument|libbox|broker|no\s+.*server|没有.*服务器/i.test(message)) {
+        return {
+          kind: 'provider',
+          title: '服务暂时不可用',
+          text: '这不是你的网络问题，请联系服务商处理。',
+          action: '联系服务商',
+          support: true,
+          detail: detail,
+        };
+      }
+      return merge(ERROR_COPY.NETWORK, 'network', detail);
+    }
+    return {
+      kind: 'provider',
+      title: '连接失败',
+      text: '请联系服务商处理，或稍后再试。',
+      action: '联系服务商',
+      support: true,
+      detail: detail,
+    };
+  }
+
+  function merge(copy, kind, detail) {
+    return {
+      kind: kind,
+      title: copy.title,
+      text: copy.text,
+      action: copy.action,
+      href: copy.href,
+      support: copy.support,
+      retry: copy.retry,
+      detail: detail,
+    };
+  }
+
   // 国家和地区（分流 → 地区）。客户端只负责呈现与搜索；选中值进 bridge 的 split.region.code。
   var REGIONS = [
     { code: 'CN', name: '中国' }, { code: 'HK', name: '中国香港' },
@@ -188,9 +257,8 @@
   function renderTabs() {
     var nav = document.querySelector('nav[data-tabs]');
     if (!nav) return;
-    // 已激活的隧道即使没有 CRM 会话（CRM 不可达 / 未登录）也要有导航：
-    // 导航是本地能力，不是 CRM 数据。
-    var authed = (window.Api && Api.hasToken()) || window.__activated === true;
+    // 登录是外层门禁：没有会话就不进主界面，导航自然也不渲染。
+    var authed = !!(window.Api && Api.hasToken());
     if (!authed) {
       // 可恢复地隐藏：登录/激活后刷新页面即可恢复，不把节点删掉。
       nav.hidden = true;
@@ -393,16 +461,10 @@
       location.replace('index.html');
       return;
     }
-    if (auth === 'in' && window.Api && !Api.hasToken()) {
-      // 已激活的隧道允许离线进主界面（契约 §6：CRM 不可达时照常连接）
-      if (window.bridge) {
-        bridge.state().then(function (s) {
-          window.__activated = !!(s && s.activated);
-          if (window.__activated) start();
-          else location.replace('welcome.html');
-        }, function () { location.replace('welcome.html'); });
-        return;
-      }
+    if (auth === 'in' && (!window.Api || !Api.hasToken())) {
+      // 登录是外层状态：没有会话只能回欢迎/登录页，和是否已激活无关。
+      location.replace('welcome.html');
+      return;
     }
     start();
   }
@@ -425,6 +487,7 @@
     theme: theme,
     setTheme: setTheme,
     errorCopy: function (code) { return ERROR_COPY[code] || ERROR_COPY.INTERNAL; },
+    classifyError: classifyError,
     page: function (fn) {
       if (started) fn();
       else pages.push(fn);

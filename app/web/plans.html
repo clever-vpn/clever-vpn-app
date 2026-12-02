@@ -100,8 +100,47 @@ UI.page(function () {
 
   function successPanel() {
     payPanel('<div class="state-label" style="font-size:var(--fs-body)">支付成功</div>' +
-      '<p class="note" style="margin-top:4px">订阅已生效。</p>' +
-      '<a class="btn primary" href="index.html" style="margin-top:12px">去连接</a>');
+      '<p class="note" style="margin-top:4px">正在为你开通订阅…</p>');
+    syncAfterPaid(0);
+  }
+
+  // 支付成功后：轮询 /subscription，拿到 active+code 就同步给壳。
+  // 正常是秒级；仍 provisioning 时只用 CRM 的 status_text，不自己编等待时长。
+  async function syncAfterPaid(tries) {
+    var s = null;
+    try {
+      s = await Api.subscription();
+      if (s && s.status === 'active' && s.code) {
+        await activateCurrent(s.code);
+        payPanel('<div class="state-label" style="font-size:var(--fs-body)">订阅已生效</div>' +
+          '<p class="note" style="margin-top:4px">' + UI.esc(s.status_text || '可以连接了。') + '</p>' +
+          '<a class="btn primary" href="index.html" style="margin-top:12px">去连接</a>');
+        return;
+      }
+    } catch (e) {
+      if (e && e.status === 401) { location.replace('login.html'); return; }
+    }
+    if (tries >= 30) {
+      payPanel('<div class="state-label" style="font-size:var(--fs-body)">正在开通</div>' +
+        '<p class="note" style="margin-top:4px">' +
+        UI.esc((s && s.status_text) || '开通后即可连接；也可以到账户页刷新。') + '</p>' +
+        '<a class="btn plain" href="account.html" style="margin-top:12px">到账户刷新</a>');
+      return;
+    }
+    setTimeout(function () { syncAfterPaid(tries + 1); }, 2000);
+  }
+
+  async function activateCurrent(code) {
+    if (!window.bridge || !code) return;
+    try {
+      var st = await bridge.state();
+      if (st && (st.status === 'connected' || st.status === 'connecting')) {
+        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续激活 */ }
+      }
+      await bridge.activate(code);
+    } catch (e) {
+      UI.toast(UI.errText(e, '激活失败，请到账户页刷新重试'), 'bad');
+    }
   }
 
   async function pollOrder(code, tries) {

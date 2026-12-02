@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { FROZEN_BANNED, openPage, createScenario, mockCrm, useBrand, BRAND, BRAND_ALT } from './harness.mjs';
+import { FROZEN_BANNED, MOCK_SHELL_CONFIG, openPage, createScenario, mockCrm, useBrand, BRAND, BRAND_ALT } from './harness.mjs';
 
 /**
  * web/ 的行为门禁：假壳 + 假 CRM + 真 Chromium。
@@ -110,10 +110,10 @@ test('登录：错误码整句来自服务端信封', async ({ page }) => {
 
 test('连接：激活 → 连接 → 已连接 → 断开；激活码不进 DOM', async ({ page }) => {
   const errors = await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#subbar')).toContainText('已订阅');
   await expect(page.locator('#pwr')).toHaveAttribute('data-s', 'disconnected');
 
   await page.click('#pwr');
+  await expect(page.locator('#subbar')).toContainText('已订阅');
   await expect(page.locator('#label')).toHaveText('已连接');
   await expect(page.locator('#time')).toBeVisible();
   await expect(page.locator('#stats')).toBeVisible();
@@ -139,7 +139,6 @@ for (const [code, title] of [
 ]) {
   test(`错误码 ${code}：有文案与出口`, async ({ page }) => {
     await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-    await expect(page.locator('#subbar')).toContainText('已订阅');
     await page.evaluate((c) => window.__setShell({ status: 'error', error: { code: c, message: 'x' } }), code);
     const notice = page.locator('#notice');
     await expect(notice).toContainText(title);
@@ -149,13 +148,53 @@ for (const [code, title] of [
   });
 }
 
-test('离线启动：CRM 不可达时页面照常开，已激活的隧道能连上', async ({ page }) => {
+test('离线启动：已登录 + CRM 不可达时页面照常开，已激活的隧道能连上', async ({ page }) => {
   const errors = await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }), offline: true });
-  await expect(page.locator('#notice')).toContainText('暂时无法加载订阅信息');
   await page.evaluate(() => window.__activate());
   await page.click('#pwr');
   await expect(page.locator('#label')).toHaveText('已连接');
   expect(errors.filter((e) => !e.includes('net::ERR_FAILED'))).toEqual([]);
+});
+
+test('登录门禁：无 token 访问主界面 → 欢迎页（即使隧道已激活）', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    auth: false,
+    shell: { ...MOCK_SHELL_CONFIG, activated: true },
+    scenario: createScenario({ session: 'active' }),
+  });
+  await expect(page).toHaveURL(/welcome\.html/);
+});
+
+test('无订阅点连接 → 去套餐页', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'none' }) });
+  await page.click('#pwr');
+  await expect(page).toHaveURL(/plans\.html/);
+});
+
+test('开通中点连接 → 显示正在开通，不去套餐页', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'provisioning' }) });
+  await page.click('#pwr');
+  await expect(page.locator('#notice')).toContainText('正在开通');
+  expect(page.url()).toContain('index.html');
+});
+
+test('账户页：诊断不出现激活码，刷新按钮可用', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#diag')).toContainText('已生成');
+  expect(await page.content()).not.toContain('ACT-KEY-MUST-NOT-RENDER');
+  await page.click('#refreshSub');
+  await expect(page.locator('.toast').last()).toContainText('已刷新');
+});
+
+test('登录后同步订阅并激活', async ({ page }) => {
+  await openPage(page, '/login.html', { auth: false, scenario: createScenario({ session: 'active' }) });
+  await page.fill('#email', 'user@example.test');
+  await page.click('#btnSend');
+  await page.fill('#code', '123456');
+  await page.click('#btnVerify');
+  await expect(page).toHaveURL(/index\.html/);
+  // 登录页的调用记录随导航清空；壳的激活状态落在 localStorage（mock 与真壳同形）
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('app.activated') || 'false'))).toBe(true);
 });
 
 test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览）', async ({ page }) => {
@@ -170,7 +209,6 @@ test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览�
   await useBrand(page, BRAND);
   await page.goto('/index.html');
   expect(await page.evaluate(() => typeof window.bridge.crmRequest)).toBe('undefined');
-  await expect(page.locator('#subbar')).toContainText('已订阅');
   await expect(page.locator('#recent .row').first()).toBeVisible();
   await page.click('#pwr');
   await expect(page.locator('#label')).toHaveText('已连接', { timeout: 5000 });
@@ -180,7 +218,8 @@ test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览�
 
 test('CRM 传输：有壳时走 bridge.crmRequest', async ({ page }) => {
   await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#subbar')).toContainText('已订阅');
+  // 正常使用不主动请求 CRM；点连接（未激活）时才取订阅并激活
+  await page.click('#pwr');
   const methods = await page.evaluate(() => window.__callsByMethod());
   expect(methods).toContain('crmRequest');
 });
@@ -241,7 +280,8 @@ test('购买：选择支付方式 → 下单 → 打开收银台 → 轮询到�
   expect(sc.lastOrder).toEqual({ order_code: 'ord_new', plan_id: 'p_month', method: 'alipay' });
 
   sc.paid = true;   // 用户在系统浏览器里付完款
-  await expect(page.locator('#paybox')).toContainText('支付成功');
+  await expect(page.locator('#paybox')).toContainText('订阅已生效');
+  await expect(page.locator('#paybox')).toContainText('去连接');
 });
 
 test('购买：匿名时按钮指向登录，不放行下单', async ({ page }) => {
