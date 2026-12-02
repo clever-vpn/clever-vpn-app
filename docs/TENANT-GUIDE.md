@@ -168,7 +168,7 @@ vi app/web/welcome.html
 node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
 node scripts/check-web.mjs         # 14 条静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
-npx playwright test                # 10 页点击流 + 三档视口 × 深浅主题截图
+npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/诊断日志
 ```
 
 build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必须全绿。规则来自
@@ -215,7 +215,8 @@ cd app/web && python3 -m http.server 8000
 | ✗ | 原因 |
 |---|---|
 | 在 UI 里判断"能不能连" | 授权在服务端；UI 判断只会出错 |
-| 把服务端状态缓存并长期信任 | 以 `state()` 为准，UI 只是呈现 |
+| 把显示缓存当作连接/授权依据 | 缓存只用于显示；连接看 `state()`，激活/报价/下单/支付轮询/领取/兑换/登录走原始接口 |
+| 按时间清空或自动刷新 CRM 缓存 | 它是 app 本地展示缓存；只在业务失效或用户刷新时同步，时间只提示“可能不是最新” |
 | 修改 `bridge` 契约 | 会破坏其它租户的模板兼容性 |
 | 在 `app/web/` 引用外部 CDN 脚本 | `web-contract` 会拦下（离线必须可用） |
 | 把 `code`（激活码）展示/写日志/拼进 URL | `clients` §5：它不是秘密，但永远不该被看见 |
