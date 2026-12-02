@@ -284,11 +284,9 @@ test('购买：选择支付方式 → 下单 → 打开收银台 → 轮询到�
   await expect(page.locator('#paybox')).toContainText('去连接');
 });
 
-test('购买：匿名时按钮指向登录，不放行下单', async ({ page }) => {
+test('购买：匿名访问套餐页 → 回欢迎页（登录是外层门禁）', async ({ page }) => {
   await openPage(page, '/plans.html', { auth: false, scenario: createScenario({ session: 'anon' }) });
-  await expect(page.locator('[data-studio-id="plans.card.p_month"] button')).toHaveText('登录后订阅');
-  await page.click('[data-studio-id="plans.card.p_month"] button');
-  await page.waitForURL('**/login.html?next=plans.html');
+  await expect(page).toHaveURL(/welcome\.html/);
 });
 
 // ── 账户 / 设置 / 分流 / 地区 / 兑换 ─────────────────────────
