@@ -69,6 +69,8 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # 手动 dispatch 额外出 debug 签名 APK（可侧载联调；正式发布不产出）
+          BUILD_DEBUG_APK: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: bash shells/android/ci/build.sh
 
       - name: 读 Android 包名（Play 上传用）

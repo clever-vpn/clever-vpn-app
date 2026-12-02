@@ -114,5 +114,21 @@ else
   log "⚠ 未签名：AAB 不能上传 Play；要手工上传请先配 ANDROID_KEYSTORE_*"
 fi
 
+# 手动 dispatch 时额外出一个 debug 签名 APK：没有正式 keystore 也能侧载到设备联调。
+# 不是发布产物（debug key，不能上架、不能覆盖正式版）。
+if [ "${BUILD_DEBUG_APK:-}" = "1" ]; then
+  log "debug APK（测试用，Android 调试签名）"
+  (cd "$ANDROID_DIR" && "$GRADLE" --no-daemon \
+    -PkitVersion="$KIT_VERSION" \
+    -PappId="$APP_ID" \
+    -PappName="$APP_NAME" \
+    -PappVersionName="$VERSION" \
+    -PappVersionCode="$VERSION_CODE" \
+    :app:assembleDebug)
+  DEBUG_APK="$(ls "$ANDROID_DIR"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)"
+  [ -n "$DEBUG_APK" ] || die "没有找到 debug apk"
+  cp "$DEBUG_APK" "$OUT/clever-vpn-app-android-$RELEASE_TAG-debug.apk"
+fi
+
 log "✓ 产物："
 ls -lh "$OUT"
