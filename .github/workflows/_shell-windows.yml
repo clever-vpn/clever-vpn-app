@@ -126,6 +126,7 @@ jobs:
       - name: 预发布 v0.0.0-dev（Windows 资产）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           TAG='v0.0.0-dev'
