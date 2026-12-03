@@ -45,19 +45,10 @@ public sealed partial class MainWindow : Window
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
         AppEnvironment.LogText("MainWindow", "manifest loaded");
-        try
-        {
-            ApplyWindowLayout();
-        }
-        catch (Exception ex)
-        {
-            // 尺寸调整失败不该挡住启动：退回系统默认窗口大小。
-            System.Diagnostics.Debug.WriteLine($"ApplyWindowLayout failed: {ex}");
-        }
+        // 隔离测试：Activate 之前不碰 AppWindow / 不创建托盘，验证是否影响内容加载。
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
-        CreateTray();
         AppEnvironment.LogText("MainWindow", "tray done");
     }
 
