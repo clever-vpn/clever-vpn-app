@@ -13,9 +13,12 @@
 app/                租户面（Studio 唯一可写）——fork 后只改这里
   settings.json            这个 App 是什么：名称 / 副标题 / 主色 / 图标与标记 / CRM / 链接
   assets/             图标源图（icon，1024×1024 PNG 无 alpha）与界面标记（logo，PNG/SVG）
-  web/                界面：11 页 HTML + app.css + ui/api/bridge/icons.js
+  web/                界面：11 页 HTML + app.css + ui/data/api/bridge/icons.js
 app.lock.json       包名 + 血缘（机器生成，手改无效）
 app/web/bridge.js   无壳时的最小 fallback（真实壳在 shells/）
+app/web/data.js     AppData@1：页面展示数据标准接口（api.js 缓存内部）
+app/web/api.js      原始 CRM 真值/命令 + 内部展示缓存（studio 只读）
+sdk/                AppData/Api/bridge 的 TypeScript 类型（给 studio AI，不进 dist）
 scripts/build.mjs   构建：校验 → 注入 window.BRAND → 生成 dist/
 scripts/lib/web-check.mjs  闸门纯函数（CI 与 Studio 共用同一份判决，bridge 版本号在这里）
 scripts/check-web.mjs      闸门 CLI
@@ -55,11 +58,13 @@ docs/               架构、bridge 契约、UI 原则、租户指南
 
 多页是刻意的：一屏一文件、每屏不会长到 AI 改不动；代价是导航会重载，所以每屏都有骨架/稳定布局。
 
-### app 本地缓存与刷新
+### app 展示数据与刷新
 
-- `api.js` 缓存的是 **app 的本地展示数据**（localStorage，跨页面/重启），不是页面临时缓存。
-- 页面先读缓存；只有缓存缺失、业务标记失效（登录/登出/401/支付/领取/兑换/连接失败/激活）或用户点刷新才联网。
-- **不按时间过期**；时间只用来提示“上次同步/可能不是最新”。激活、报价、下单、支付轮询、领取/兑换、登录永远走原始接口。
+- 页面只调 `AppData`：`peek` 先画、`get` 缓存优先、`save` 回填、`invalidate` 标失效；不碰 localStorage/缓存键。
+- `api.js` 缓存的是 app 的本地展示数据（localStorage，跨页面/重启）；`plans` 匿名/登录分开，登录/登出清空。
+- **不按时间过期**；时间只用来提示“上次同步/可能不是最新”。订阅 `expires_at` 已过时，读取时重新校验一次。
+- 激活、报价、下单、支付轮询、领取/兑换、登录永远走原始 `Api` 接口。
+- `api.js`/`data.js`/`bridge.js` 是标准实现，studio 只读；类型在 `sdk/`。
 
 ## Bridge 契约（壳与 UI 的唯一接口）
 

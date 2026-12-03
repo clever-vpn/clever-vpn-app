@@ -9,6 +9,7 @@
 <script src="icons.js"></script>
 <script src="bridge.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- tab 根页面：没有返回。订阅状态/邮箱/订单/诊断/退出；订单只读。 -->
@@ -191,31 +192,29 @@ UI.page(function () {
   }
 
   function hitOf(name) {
-    try { return Api.cached.read(name); } catch (e) { return null; }
+    try { return window.AppData ? AppData[name].peek() : null; } catch (e) { return null; }
   }
 
   function maxAt(list) {
     var at = 0;
-    list.forEach(function (r) { if (r && r.at > at) at = r.at; });
+    list.forEach(function (r) { if (r && r.meta.updatedAt > at) at = r.meta.updatedAt; });
     return at;
   }
 
   function minAt(list) {
     var at = 0;
     list.forEach(function (r) {
-      if (r && r.at && (!at || r.at < at)) at = r.at;
+      var t = r && r.meta && r.meta.updatedAt;
+      if (t && (!at || t < at)) at = t;
     });
     return at;
   }
 
   async function loadOne(name, force, errors) {
     var hit = hitOf(name);
-    if (hit && !hit.dirty && !force) {
-      apply(name, hit);
-      return hit;
-    }
+    if (hit) apply(name, hit);
     try {
-      var r = await Api.cached.load(name, { force: !!force });
+      var r = await AppData[name].get({ refresh: !!force });
       apply(name, r);
       if (r && r.error) errors.push(r.error);
       return r;
@@ -230,7 +229,7 @@ UI.page(function () {
   async function loadSubRaw(errors) {
     try {
       var s = await Api.subscription();
-      Api.cached.remember('subscription', s);
+      AppData.subscription.save(s);
       paintSub(s);
       return s;
     } catch (e) {
@@ -247,7 +246,7 @@ UI.page(function () {
     var names = ['me', 'subscription', 'orders', 'gifts'];
     var need = names.filter(function (name) {
       var hit = hitOf(name);
-      return manual || !hit || hit.dirty;
+      return manual || !hit || hit.meta.dirty;
     });
     if (manual || need.length) sync.loading(manual ? '正在刷新账户…' : '正在同步…');
 
@@ -300,7 +299,7 @@ UI.page(function () {
     } else {
       UI.alert($('acctError'), { title: '', text: '' });
       if (sync) {
-        var anyStale = done.some(function (r) { return r && r.stale; });
+        var anyStale = done.some(function (r) { return r && r.meta && r.meta.stale; });
         if (anyStale) sync.stale(minAt(done));
         else if (at) sync.fresh(at);
         else sync.fresh(0, '已是最新');
@@ -320,13 +319,14 @@ UI.page(function () {
     });
     paintRecentLogs();
 
-    var anyDirty = hits.some(function (h) { return h && h.dirty; });
+    var anyDirty = hits.some(function (h) { return h && h.meta.dirty; });
     var anyMissing = hits.some(function (h) { return !h; });
-    if (anyDirty || anyMissing) {
+    var anyExpired = hits.some(function (h) { return h && h.meta.staleReason === 'business_expired'; });
+    if (anyDirty || anyMissing || anyExpired) {
       loadAll(false);
     } else if (sync) {
       var at = maxAt(hits);
-      if (hits.some(function (h) { return h && h.stale; })) sync.stale(minAt(hits));
+      if (hits.some(function (h) { return h && h.meta.stale; })) sync.stale(minAt(hits));
       else if (at) sync.fresh(at);
       else sync.fresh(0, '已是最新');
     }

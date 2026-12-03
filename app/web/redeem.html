@@ -9,6 +9,7 @@
 <script src="icons.js"></script>
 <script src="bridge.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 三个入口（兑换码 / 礼包 / 奖励卡）同一个响应形状，所以共用一个结果卡。 -->
@@ -113,39 +114,33 @@ UI.page(function () {
 
   function apply(result) {
     if (!result) return;
-    paintGifts(result.data || result);
+    paintGifts(result.data);
     if (sync) {
-      if (result.error) sync.offline(result.at);
-      else if (result.stale) sync.stale(result.at);
-      else sync.fresh(result.at);
+      if (result.error) sync.offline(result.meta.updatedAt);
+      else if (result.meta.stale) sync.stale(result.meta.updatedAt);
+      else sync.fresh(result.meta.updatedAt);
     }
   }
 
   async function loadGifts(manual) {
     if (loading) return { state: 'fresh', message: '正在刷新…' };
     var hit = null;
-    try { hit = Api.cached.read('gifts'); } catch (e) { hit = null; }
+    try { hit = window.AppData ? AppData.gifts.peek() : null; } catch (e) { hit = null; }
 
-    if (hit && !hit.dirty && !manual) {
+    if (hit && !hit.meta.dirty && !manual) {
       apply(hit);
-      if (sync) {
-        if (hit.stale) sync.stale(hit.at);
-        else sync.fresh(hit.at);
-      }
       return { state: 'fresh', message: '已是最新' };
     }
 
     loading = true;
     if (sync) sync.loading(manual ? '正在刷新礼包…' : '正在加载礼包…');
     try {
-      var r = await Api.cached.load('gifts', { force: !!manual });
-      paintGifts(r.data);
+      var r = await AppData.gifts.get({ refresh: !!manual });
+      apply(r);
       if (r.error) {
-        if (sync) sync.offline(r.at);
         UI.log('warn', '礼包同步失败：' + ((r.error && r.error.message) || '未知错误'));
         return { state: 'offline', message: '礼包同步失败 · 显示上次结果' };
       }
-      if (sync) sync.fresh(r.at);
       if (manual) UI.toast('已刷新', 'ok');
       return { state: 'fresh', message: '已刷新' };
     } catch (e) {
@@ -164,7 +159,7 @@ UI.page(function () {
     try {
       var r = await Api.claim(item.claim_action);
       showResult(r);
-      Api.cached.invalidate('gifts', 'subscription');
+      AppData.claimSucceeded();
       loadGifts(false);
     } catch (e) {
       UI.toast(UI.errText(e, '领取失败，请稍后再试'), 'bad');
@@ -181,7 +176,7 @@ UI.page(function () {
       showResult(r);
       if (r.ok) {
         $('code').value = '';
-        Api.cached.invalidate('gifts', 'subscription');
+        AppData.claimSucceeded();
         loadGifts(false);
       }
     } catch (e) {
@@ -199,14 +194,14 @@ UI.page(function () {
   // 启动：先画本地礼包缓存；缺失/dirty 才联网；有缓存时用户主动刷新。
   (function boot() {
     var hit = null;
-    try { hit = Api.cached.read('gifts'); } catch (e) { hit = null; }
+    try { hit = window.AppData ? AppData.gifts.peek() : null; } catch (e) { hit = null; }
     if (hit) {
       paintGifts(hit.data);
       if (sync) {
-        if (hit.stale) sync.stale(hit.at);
-        else sync.fresh(hit.at);
+        if (hit.meta.stale) sync.stale(hit.meta.updatedAt);
+        else sync.fresh(hit.meta.updatedAt);
       }
-      if (hit.dirty) loadGifts(false);
+      if (hit.meta.dirty) loadGifts(false);
       return;
     }
     loadGifts(false);

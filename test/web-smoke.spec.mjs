@@ -519,7 +519,7 @@ test('app 本地缓存：再旧也不自动清/联网，只提示可能不是最
 
   await page.evaluate(() => {
     for (const k of Object.keys(localStorage)) {
-      if (!k.startsWith('app.crm.v1.')) continue;
+      if (!k.startsWith('app.crm.v2.')) continue;
       const entry = JSON.parse(localStorage.getItem(k));
       entry.at = Date.now() - 30 * 24 * 60 * 60 * 1000;
       localStorage.setItem(k, JSON.stringify(entry));
@@ -569,7 +569,7 @@ test('缓存隐私：不含激活码/token；登出清空', async ({ page }) => 
   const dump = await page.evaluate(() => {
     const out = [];
     for (const k of Object.keys(localStorage)) {
-      if (k.startsWith('app.crm.v1.')) out.push([k, localStorage.getItem(k)]);
+      if (k.startsWith('app.crm.v2.')) out.push([k, localStorage.getItem(k)]);
     }
     return JSON.stringify(out);
   });
@@ -582,7 +582,7 @@ test('缓存隐私：不含激活码/token；登出清空', async ({ page }) => 
   await page.click('#logout');
   await page.click('.sheet [data-act="ok"]');
   await expect(page).toHaveURL(/welcome\.html$/);
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('app.crm.v1.')).length)).toBe(0);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('app.crm.v2.')).length)).toBe(0);
 });
 
 test('错误块：详情跨状态/错误变化保持展开，可关闭且同一错误不重弹', async ({ page }) => {

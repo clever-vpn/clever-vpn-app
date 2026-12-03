@@ -58,7 +58,7 @@ function makeApi(fetchImpl) {
 }
 
 function cacheKeys(storage) {
-  return [...storage._map.keys()].filter((k) => k.startsWith('app.crm.v1.'));
+  return [...storage._map.keys()].filter((k) => k.startsWith('app.crm.v2.'));
 }
 
 test('缓存未失效：即使 at 是 30 天前也不联网，只标记 stale', async () => {
@@ -69,7 +69,7 @@ test('缓存未失效：即使 at 是 30 天前也不联网，只标记 stale', 
   assert.equal(calls.length, 1);
 
   const key = cacheKeys(storage)[0];
-  assert.ok(key, '应写入 app.crm.v1.*');
+  assert.ok(key, '应写入 app.crm.v2.*');
   const entry = JSON.parse(storage.getItem(key));
   entry.at = Date.now() - 30 * 24 * 60 * 60 * 1000;
   storage.setItem(key, JSON.stringify(entry));

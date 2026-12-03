@@ -9,6 +9,7 @@
 <script src="icons.js"></script>
 <script src="bridge.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 卡片只渲染服务端给的东西：kind_label / specs[] / 价格 / promo_badge / cta / buyable / reason。
@@ -146,31 +147,29 @@ UI.page(function () {
   }
 
   function hitOf(name) {
-    try { return Api.cached.read(name); } catch (e) { return null; }
+    try { return window.AppData ? AppData[name].peek() : null; } catch (e) { return null; }
   }
 
   function maxAt(list) {
     var at = 0;
-    list.forEach(function (r) { if (r && r.at > at) at = r.at; });
+    list.forEach(function (r) { if (r && r.meta.updatedAt > at) at = r.meta.updatedAt; });
     return at;
   }
 
   function minAt(list) {
     var at = 0;
     list.forEach(function (r) {
-      if (r && r.at && (!at || r.at < at)) at = r.at;
+      var t = r && r.meta && r.meta.updatedAt;
+      if (t && (!at || t < at)) at = t;
     });
     return at;
   }
 
   async function loadOne(name, force, errors) {
     var hit = hitOf(name);
-    if (hit && !hit.dirty && !force) {
-      apply(name, hit);
-      return hit;
-    }
+    if (hit) apply(name, hit);
     try {
-      var r = await Api.cached.load(name, { force: !!force });
+      var r = await AppData[name].get({ refresh: !!force });
       apply(name, r);
       if (r && r.error) errors.push(r.error);
       return r;
@@ -188,7 +187,7 @@ UI.page(function () {
     var names = ['meta', 'plans'];
     if (Api.hasToken()) names.push('subscription');   // 匿名订阅请求会 401，别把匿名用户踢去登录
     var hits = names.map(hitOf);
-    var need = manual || hits.some(function (h) { return !h || h.dirty; });
+    var need = manual || hits.some(function (h) { return !h || h.meta.dirty || h.meta.staleReason === 'business_expired'; });
     if (need && sync) sync.loading(manual ? '正在刷新套餐…' : '正在同步…');
 
     var errors = [];
@@ -215,7 +214,7 @@ UI.page(function () {
     }
 
     if (sync) {
-      if (done.some(function (r) { return r && r.stale; })) sync.stale(minAt(done));
+      if (done.some(function (r) { return r && r.meta.stale; })) sync.stale(minAt(done));
       else sync.fresh(at || Date.now());
     }
     if (manual) UI.toast('已刷新', 'ok');
@@ -246,10 +245,10 @@ UI.page(function () {
     var s = null;
     try {
       s = await Api.subscription();
-      Api.cached.remember('subscription', s);
+      AppData.subscription.save(s);
       if (s && s.status === 'active' && s.code) {
         await activateCurrent(s.code);
-        Api.cached.invalidate('plans', 'orders', 'gifts');
+        AppData.paymentSucceeded();
         payPanel('<div class="state-label" style="font-size:var(--fs-body)">订阅已生效</div>' +
           '<p class="note" style="margin-top:4px">' + UI.esc(s.status_text || '可以连接了。') + '</p>' +
           '<a class="btn primary" href="index.html" style="margin-top:12px">去连接</a>');
@@ -331,7 +330,7 @@ UI.page(function () {
     var order;
     try {
       order = await Api.createOrder({ plan_id: p.plan_id, payment_method: method.id });
-      Api.cached.invalidate('orders');
+      AppData.orderCreated();
     } catch (e) {
       UI.toast(UI.errText(e, '下单失败，请稍后再试'), 'bad');
       return;
@@ -373,12 +372,12 @@ UI.page(function () {
     var hits = names.map(hitOf);
     hits.forEach(function (hit, i) { if (hit) apply(names[i], hit); });
 
-    var need = hits.some(function (h) { return !h || h.dirty; });
+    var need = hits.some(function (h) { return !h || h.meta.dirty || h.meta.staleReason === 'business_expired'; });
     if (need) {
       loadAll(false);
     } else if (sync) {
       var at = maxAt(hits);
-      if (hits.some(function (h) { return h && h.stale; })) sync.stale(minAt(hits));
+      if (hits.some(function (h) { return h && h.meta.stale; })) sync.stale(minAt(hits));
       else if (at) sync.fresh(at);
       else sync.fresh(0, '已是最新');
     }

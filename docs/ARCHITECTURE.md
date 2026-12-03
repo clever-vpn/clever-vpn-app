@@ -38,18 +38,22 @@
 约束：`app/web/index.html` 必须存在、`app.css` 必须定义 8 个品牌变量、页面里不得出现硬编码 `#rrggbb`。
 机器判定见 `scripts/lib/web-check.mjs`。
 
-## app 本地缓存（显示层）
+## app 展示数据层（AppData@1）
 
-`app/web/api.js` 的 `Api.cached` 只包**展示读取**：`/meta`、`/me`、`/subscription`（去 code 的副本）、
-`/plans`、`/orders`（列表）、`/me/gifts`。
+页面只通过 `AppData` 取展示数据；`api.js` 的 `Api.cached` 是数据层的内部实现，页面不直接用。
+标准接口见 [`clever-vpn-docs/shared/app-data.md`](../../../clever-vpn-docs/docs/contracts/shared/app-data.md)，
+类型见 [`sdk/app-data.d.ts`](sdk/app-data.d.ts)。
 
-- 页面先同步读 localStorage 并立即渲染；缓存缺失、被业务 `invalidate`（登录/支付/领取/兑换/连接失败等）
-  或用户手动 `force` 时才联网。
+- `AppData.<resource>.peek()`：同步读当前快照，首屏先画；`get()`：缓存优先，缺失/dirty/手动刷新才联网；
+  `save()`：只回填本地快照（去 code/token）；`invalidate()`：标 dirty，下次 `get` 才拉。
+- 资源：`meta`、`me`、`subscription`（无 code）、`plans`、`orders`、`gifts`。
+- `meta` 是 `instance` scope；`plans` 无 token 走 `anonymous`、有 token 走 `session`；其余按当前 token。
+  匿名/登录套餐不共用缓存；登录/登出/token 变化清空。
 - **不按时间过期**；`age` 只用于提示“上次同步/可能不是最新”，不自动清、不自动拉。
-- `invalidate` 标 dirty 并保留旧数据；`clear` 只在登出/401/token 变化时删除。
+- 订阅 `expires_at` 已过时，`get()` 在读取时重新校验一次；离线保留旧快照 + error。
 - 真值/命令（`/subscription` 激活取 code、`/quote`、创建订单、`/orders/{code}` 轮询、claim、redeem、登录）
-  永远走原始接口；缓存不是授权/连接依据。
-- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`。
+  永远走原始 `Api` 接口；缓存不是授权/连接依据。
+- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`；`api.js`/`data.js`/`bridge.js` 是标准实现，studio 只读。
 
 ## 为什么 UI 用 Web 技术
 
