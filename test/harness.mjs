@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Playwright 的角色：
- *   · 模拟壳（shells/mock/bridge.js，与 Studio 预览同一份）→ 断言 UI 与壳的交互
+ *   · 模拟壳（shells/mock/bridge.js，与 app-studio 预览同一份）→ 断言 UI 与壳的交互
  *   · 假 CRM（同一套 /api/app/v1 端点与信封）→ 断言 UI 只渲染服务端字段
  *   · 品牌注入（拦截 _brand.js）→ 断言"只改 app.json 就能换品牌"
  */

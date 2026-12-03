@@ -23,7 +23,7 @@ import { appJs, brandPayload } from '../renderer/index.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
 const SDK_WEB = join(ROOT, 'sdk', 'web');
-const SDK_WEB_FILES = ['api.js', 'data.js', 'bridge.js'];
+const SDK_WEB_FILES = ['api.js', 'data.js', 'shell-guard.js'];
 const CHECK_ONLY = process.argv.includes('--check');
 const RELEASE = Boolean(process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME?.startsWith('v'));
 const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
@@ -250,6 +250,9 @@ for (const file of SDK_WEB_FILES) {
   if (!existsSync(join(SDK_WEB, file))) errors.push(`缺少 sdk/web/${file}`);
   if (existsSync(join(APP, 'web', file))) {
     errors.push(`app/web/${file} 不应存在：SDK 只在 sdk/web，构建时注入 dist/web`);
+  }
+  if (file === 'shell-guard.js' && existsSync(join(APP, 'web', 'bridge.js'))) {
+    errors.push('app/web/bridge.js 已废弃：无壳时只保留 fail-closed 的 shell-guard.js');
   }
 }
 

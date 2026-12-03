@@ -181,9 +181,10 @@ bridge.on('state', (snapshot) => { /* 与 state() 结构一致 */ });
 
 | 文件 | 是什么 | 谁用 |
 |---|---|---|
-| `sdk/web/bridge.js` | **最小 fallback**：没有壳时让页面能用（连接、线路、协议/分流） | 浏览器直开、旧壳缺席；构建注入 `dist/web`，平台维护 |
-| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@3（含错误码、慢网/断网/空线路/流量、`crmRequest`） | Studio 预览与 CI 冒烟共用同一份 |
+| `sdk/web/shell-guard.js` | **壳缺失守卫**：只提供 fail-closed 的 `window.bridge` + 不可关闭提示 | 浏览器直开/旧壳缺席；构建注入 `dist/web`，**不模拟连接** |
+| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@3（含错误码、慢网/断网/空线路/流量、`crmRequest`） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
 
-- 两者都不覆盖真壳：真壳注入的 `window.bridge` 存在时，文件里的 mock 一个字段都不动（`sdk/web/bridge.js` 第一行就 return）。
+- 两者都不覆盖真壳：真壳注入的 `window.bridge` 存在时都直接 return。
+- `shell-guard.js` **不伪造**线路或已连接状态；没有壳就是不可用。
 - 模拟壳的输入是 `window.__MOCK_SCENARIO`（`expired` / `frozen` / `device_limit` / `net_down` / `slow` / `anon` / `active`）或 `window.__MOCK_SHELL_CONFIG`（更细的面板配置），由调用方在页面脚本之前注入；没有输入时就是「正常的壳」。
 - `test/mock-shell.test.mjs` 把模拟壳的方法集合钉死在 `BRIDGE_METHODS` 上：少一个方法、多一个方法都会红。

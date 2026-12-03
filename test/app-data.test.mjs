@@ -159,6 +159,8 @@ test('页面不直接触碰缓存内部；每个页面都加载 data.js', () => 
     assert.ok(!html.includes('Api.cached'), `${page} 仍在使用 Api.cached`);
     assert.ok(!html.includes('app.crm.'), `${page} 仍在使用缓存键`);
     assert.ok(html.includes('src="data.js"'), `${page} 没有加载 data.js`);
+    assert.ok(html.includes('src="shell-guard.js"'), `${page} 没有加载 shell-guard.js`);
+    assert.ok(!html.includes('src="bridge.js"'), `${page} 仍加载旧 bridge.js`);
     assert.ok(html.indexOf('src="data.js"') < html.indexOf('src="ui.js"'), `${page} data.js 必须在 ui.js 之前`);
   }
 });
@@ -186,7 +188,7 @@ test('SDK 类型与实现：AppData 资源、AppApi 方法都存在', () => {
 });
 
 test('平台 SDK 只在 sdk/web，且语法可解析', () => {
-  for (const file of ['api.js', 'data.js', 'bridge.js']) {
+  for (const file of ['api.js', 'data.js', 'shell-guard.js']) {
     const path = new URL(`../sdk/web/${file}`, import.meta.url);
     assert.equal(existsSync(path), true, `缺少 sdk/web/${file}`);
     assert.doesNotThrow(() => new vm.Script(readFileSync(path, 'utf8'), { filename: file }));

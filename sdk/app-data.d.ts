@@ -1,7 +1,7 @@
 /**
  * AppData@1：页面展示数据的标准接口。
  *
- * 页面只依赖本文件；api.js/data.js/bridge.js 是受保护实现。
+ * 页面只依赖本文件；api.js/data.js/shell-guard.js 是平台实现。
  * 缓存没有 TTL 淘汰；stale 是提示；subscription 的 expires_at 只在读取时触发校验。
  */
 

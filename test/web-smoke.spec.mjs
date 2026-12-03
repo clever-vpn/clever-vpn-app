@@ -199,7 +199,7 @@ test('登录后同步订阅并激活', async ({ page }) => {
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('app.activated') || 'false'))).toBe(true);
 });
 
-test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览）', async ({ page }) => {
+test('无壳：fail-closed 守卫，不伪造线路/连接', async ({ page }) => {
   await page.addInitScript(() => {
     try {
       localStorage.setItem('app.session', 'sess_mock');
@@ -210,12 +210,12 @@ test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览�
   await mockCrm(page, createScenario({ session: 'active' }));
   await useBrand(page, BRAND);
   await page.goto('/index.html');
-  expect(await page.evaluate(() => typeof window.bridge.crmRequest)).toBe('undefined');
-  await expect(page.locator('#recent .row').first()).toBeVisible();
-  await page.click('#pwr');
-  await expect(page.locator('#label')).toHaveText('已连接', { timeout: 5000 });
-  await page.click('#pwr');
-  await expect(page.locator('#label')).toHaveText('未连接');
+  expect(await page.evaluate(() => window.__SHELL_MISSING__)).toBe(true);
+  await expect(page.locator('#shell-guard')).toBeVisible();
+  await expect(page.locator('#shell-guard')).toContainText('缺少系统组件');
+  const err = await page.evaluate(() => window.bridge.connect().then(() => null, (e) => e));
+  expect(err && err.code).toBe('INTERNAL');
+  await expect(page.locator('#label')).not.toHaveText('已连接');
 });
 
 test('CRM 传输：有壳时走 bridge.crmRequest', async ({ page }) => {

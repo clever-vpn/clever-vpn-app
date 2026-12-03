@@ -2,7 +2,7 @@
 
 - `web/api.js`：`window.Api` 原始 CRM 真值/命令 + 内部展示缓存。
 - `web/data.js`：`window.AppData` 展示数据标准接口（页面只依赖它）。
-- `web/bridge.js`：无壳时的 bridge@3 fallback。
+- `web/shell-guard.js`：无壳时的 fail-closed 守卫（不模拟连接）。
 - `app-api.d.ts`：`window.Api` 类型。
 - `app-data.d.ts`：`window.AppData` 类型。
 - `bridge.d.ts`：`window.bridge` 的 bridge@3 类型。

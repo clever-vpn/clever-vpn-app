@@ -25,7 +25,7 @@
         服务端（闸门在这里）
 ```
 
-模拟壳（`shells/mock/bridge.js`）不在安装包里：它是「壳」的一份浏览器实现，Studio 预览与 CI 冒烟共用，让「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态在任何地方都能复现。
+模拟壳（`shells/mock/bridge.js`）不在安装包里：它是 app-studio 模拟运行用的「壳」，让租户在没有真实 App 时用真实 CRM 验证界面；CI 只复用同一份做契约校验。
 
 ## 页面为什么是多页
 
@@ -57,9 +57,9 @@
 
 ## 平台 SDK 注入
 
-`app/web` 只放页面与设计资源；平台实现单独放在 `sdk/web/`（`api.js`、`data.js`、`bridge.js`）。
+`app/web` 只放页面与设计资源；平台实现单独放在 `sdk/web/`（`api.js`、`data.js`、`shell-guard.js`）。
 页面仍按同名相对路径引用，构建时 `scripts/build.mjs` 把它们注入 `dist/web`；
-本地测试由 `test/serve.mjs` 叠加，app-studio 预览从草稿 aux `sdk_web` 注入。
+本地测试由 `test/serve.mjs` 叠加，app-studio 预览从草稿 aux `sdk_web` 注入。没有壳时 `shell-guard.js` fail-closed：不模拟线路/连接，只显示重新安装提示。
 因此 `studio/app` 孤儿分支与设计包都不携带这三个文件，平台升级不会卡在租户设计分支。
 旧草稿里的 `app/web` 同名文件只作兼容回退。
 
