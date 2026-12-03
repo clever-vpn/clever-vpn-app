@@ -269,7 +269,8 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
   Set-Content -Path $map -Value $lines -Encoding UTF8
 
   $bundlePath = Join-Path $msixWork "CleverVpn_$tag.msixbundle"
-  & $makeappx.FullName bundle /f $map /p $bundlePath
+  # /bv：bundle 版本用 tag 版本（makeappx 默认会生成 2026.1203.622.0 这种日期版本）
+  & $makeappx.FullName bundle /f $map /p $bundlePath /bv $setupVersion
   if ($LASTEXITCODE -ne 0) { throw 'makeappx bundle 失败' }
 
   $bundleAsset = Join-Path $OutDir "clever-vpn-app-windows-$tag.msixbundle"
