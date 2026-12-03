@@ -33,9 +33,9 @@ $Archs = @(
   [pscustomobject]@{ Platform = 'x86';   Rid = 'win-x86';   FileArch = 'x86' },
   [pscustomobject]@{ Platform = 'ARM64'; Rid = 'win-arm64'; FileArch = 'arm64' }
 )
-if ($MsixOnly) {
+if ($MsixOnly -and $MsixArch -ne 'all') {
   $Archs = @($Archs | Where-Object { $_.Platform -eq $MsixArch })
-  if ($Archs.Count -eq 0) { throw "未知架构：$MsixArch（可选 x64/x86/ARM64）" }
+  if ($Archs.Count -eq 0) { throw "未知架构：$MsixArch（可选 x64/x86/ARM64/all）" }
 }
 
 $ManifestPath = Join-Path $DistDir 'manifest.json'
