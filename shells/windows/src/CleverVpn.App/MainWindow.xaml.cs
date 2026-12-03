@@ -98,10 +98,27 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private bool _started;
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (_started) return;
+        _started = true;
         AppEnvironment.LogText("MainWindow", "OnLoaded");
         await StartAsync();
+    }
+
+    public void EnsureLoadedFallback()
+    {
+        AppEnvironment.LogText("MainWindow",
+            $"fallback IsLoaded={Root.IsLoaded} content={Content?.GetType().Name} parent={Root.Parent?.GetType().Name} size={Root.ActualWidth}x{Root.ActualHeight}");
+        if (_started) return;
+        if (Root.IsLoaded)
+        {
+            _started = true;
+            AppEnvironment.LogText("MainWindow", "fallback starting WebView");
+            _ = StartAsync();
+        }
     }
 
     private async Task StartAsync()

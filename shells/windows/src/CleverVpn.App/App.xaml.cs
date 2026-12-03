@@ -18,6 +18,7 @@ public partial class App : Application
         AppEnvironment.SetAppUserModelId();
         AppEnvironment.PrepareWebView2();
         AppEnvironment.LogText("App", "ctor done");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => AppEnvironment.LogText("App", "ProcessExit");
 
         UnhandledException += (_, e) =>
         {
@@ -84,6 +85,7 @@ public partial class App : Application
             AppEnvironment.LogText("App", "MainWindow ctor done");
             _window.Activate();
             AppEnvironment.LogText("App", "Activate done; visible=" + _window.AppWindow.IsVisible);
+            (_window as MainWindow)?.EnsureLoadedFallback();
             if (!_window.AppWindow.IsVisible)
             {
                 _window.AppWindow.Show();
