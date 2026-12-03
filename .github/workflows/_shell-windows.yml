@@ -18,6 +18,26 @@ on:
         type: string
         required: false
         default: 'v0.0.0-dev'
+      store_identity:
+        description: '测试用 MSIX Identity Name（空 = 用仓库 vars）'
+        type: string
+        required: false
+        default: ''
+      store_publisher:
+        description: '测试用 MSIX Publisher（CN=…；空 = 用仓库 vars）'
+        type: string
+        required: false
+        default: ''
+      store_publisher_display:
+        description: '测试用 Publisher Display Name（空 = 用应用名）'
+        type: string
+        required: false
+        default: ''
+      test_sign:
+        description: '用自签名证书签 MSIX 并做安装/卸载冒烟（仅测试身份）'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -54,9 +74,9 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
           WINDOWS_DOWNLOAD_BASE_URL: ${{ vars.WINDOWS_DOWNLOAD_BASE_URL }}
           WINDOWS_LICENSE_URL: ${{ vars.WINDOWS_LICENSE_URL }}
-          WINDOWS_STORE_IDENTITY_NAME: ${{ vars.WINDOWS_STORE_IDENTITY_NAME }}
-          WINDOWS_STORE_PUBLISHER: ${{ vars.WINDOWS_STORE_PUBLISHER }}
-          WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.WINDOWS_STORE_PUBLISHER_DISPLAY_NAME }}
+          WINDOWS_STORE_IDENTITY_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.store_identity || vars.WINDOWS_STORE_IDENTITY_NAME }}
+          WINDOWS_STORE_PUBLISHER: ${{ github.event_name == 'workflow_dispatch' && inputs.store_publisher || vars.WINDOWS_STORE_PUBLISHER }}
+          WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.store_publisher_display || vars.WINDOWS_STORE_PUBLISHER_DISPLAY_NAME }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: pwsh -NoProfile -File shells/windows/ci/build.ps1
@@ -100,6 +120,44 @@ jobs:
 
           $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$($msi.FullName)`"", '/qn', '/norestart') -Wait -PassThru
           if ($uninstall.ExitCode -ne 0) { Write-Warning "卸载返回 $($uninstall.ExitCode)" }
+
+      - name: 测试签名 MSIX + 安装/卸载冒烟
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_sign == true }}
+        shell: pwsh
+        env:
+          MSIX_IDENTITY: ${{ inputs.store_identity }}
+          MSIX_PUBLISHER: ${{ inputs.store_publisher }}
+        run: |
+          $bundle = Get-ChildItem shells/windows/ci/out/*.msixbundle -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $bundle) { throw '没有 msixbundle：确认 store_identity / store_publisher 已传入且构建成功' }
+
+          $password = 'CleverVpnTest!123'
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $env:MSIX_PUBLISHER `
+            -KeyUsage DigitalSignature -FriendlyName 'CleverVPN MSIX Test' `
+            -CertStoreLocation 'Cert:\CurrentUser\My' `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
+          $pfx = Join-Path $env:RUNNER_TEMP 'msix-test.pfx'
+          $cer = Join-Path $env:RUNNER_TEMP 'msix-test.cer'
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $password -AsPlainText -Force) | Out-Null
+          Export-Certificate -Cert $cert -FilePath $cer | Out-Null
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p $password $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'MSIX 测试签名失败' }
+
+          $outDir = Split-Path $bundle.FullName
+          $testName = "clever-vpn-app-windows-${{ inputs.tag }}-test.msixbundle"
+          Copy-Item $bundle.FullName (Join-Path $outDir $testName) -Force
+          Copy-Item $cer (Join-Path $outDir 'CleverVPN-Test.cer') -Force
+
+          # 真机安装需要把测试证书放进 TrustedPeople；这里同时验证包能装上
+          Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          Add-AppxPackage -Path $bundle.FullName
+          $pkg = Get-AppxPackage -Name $env:MSIX_IDENTITY
+          if (-not $pkg) { throw '安装后找不到包（Identity 不匹配？）' }
+          Write-Host "✓ MSIX 安装成功：$($pkg.PackageFullName)"
+          Remove-AppxPackage -Package $pkg.PackageFullName
 
       - uses: actions/upload-artifact@v4
         with:
