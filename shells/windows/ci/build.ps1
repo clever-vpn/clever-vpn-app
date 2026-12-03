@@ -266,7 +266,7 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
       "-p:Version=$version" `
       "-p:FileVersion=$version.0" `
       "-p:AssemblyVersion=$version.0" `
-      --nologo
+      --nologo @extra
     if ($LASTEXITCODE -ne 0) { throw "MSIX 构建失败（$($arch.Platform)）" }
   }
 
