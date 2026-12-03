@@ -226,7 +226,6 @@ public sealed partial class MainWindow : Window
 
         // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
         // WEBVIEW2_USER_DATA_FOLDER 指定
-        _web.UserDataFolder = udf;
         AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async begin; udf=" + udf);
         await _web.EnsureCoreWebView2Async();
         AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async done");
