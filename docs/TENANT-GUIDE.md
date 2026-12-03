@@ -203,7 +203,7 @@ cd app/web && python3 -m http.server 8000
 # 打开 http://localhost:8000/welcome.html
 ```
 
-- 浏览器里没有壳 ⇒ `app/web/bridge.js` 自动启用**最小 fallback**（线路、连接状态、协议、分流都可用）。
+- 浏览器里没有壳 ⇒ `sdk/web/bridge.js`（构建时注入 `dist/web`）自动启用**最小 fallback**（线路、连接状态、协议、分流都可用）。
 - 想看「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态，注入仓库里的模拟壳
   `shells/mock/bridge.js`（Studio 预览与 `web-smoke` 用的就是它）。
 - 登录/购买需要真 CRM：`app.lock.json.crm` 由 Studio 写；直接 fork 时按 `app-json` 契约维护

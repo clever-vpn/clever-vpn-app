@@ -22,6 +22,8 @@ import { appJs, brandPayload } from '../renderer/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
+const SDK_WEB = join(ROOT, 'sdk', 'web');
+const SDK_WEB_FILES = ['api.js', 'data.js', 'bridge.js'];
 const CHECK_ONLY = process.argv.includes('--check');
 const RELEASE = Boolean(process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME?.startsWith('v'));
 const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
@@ -242,6 +244,15 @@ if ('macos_ex' in (lock.bundle_id ?? {})) {
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
 
+// SDK 是平台实现，只在 sdk/web；构建时注入 dist/web。app/web 里出现同名文件会盖住注入，
+// 也会把平台代码带回租户设计面，直接判错。
+for (const file of SDK_WEB_FILES) {
+  if (!existsSync(join(SDK_WEB, file))) errors.push(`缺少 sdk/web/${file}`);
+  if (existsSync(join(APP, 'web', file))) {
+    errors.push(`app/web/${file} 不应存在：SDK 只在 sdk/web，构建时注入 dist/web`);
+  }
+}
+
 // UI 必须自包含：不允许外链脚本/样式（离线也要能用）
 const html = existsSync(webEntry) ? readFileSync(webEntry, 'utf8') : '';
 const external = [...html.matchAll(/<(?:script|link)[^>]+(?:src|href)="(https?:\/\/[^"]+)"/g)].map((m) => m[1]);
@@ -318,6 +329,11 @@ const dist = join(ROOT, 'dist');
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 cpSync(join(APP, 'web'), join(dist, 'web'), { recursive: true });
+// 平台 SDK：只在 sdk/web 维护；注入到产物，租户设计面/孤儿分支不携带。
+for (const file of SDK_WEB_FILES) {
+  copyFileSync(join(SDK_WEB, file), join(dist, 'web', file));
+}
+ok(`注入 sdk/web：${SDK_WEB_FILES.join('、')}`);
 writeFileSync(join(dist, 'web', '_brand.js'), brandJsText);
 // 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 app.json
 if (iconPath) {

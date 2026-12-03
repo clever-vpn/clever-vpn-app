@@ -2,7 +2,7 @@
  * bridge@3 的 window.bridge 类型声明。
  *
  * 实现：原生壳（真机）或 shells/mock/bridge.js（Studio/CI）。
- * app/web/bridge.js 只是无壳 fallback，可缺少 crmRequest。
+ * sdk/web/bridge.js 只是无壳 fallback，构建注入 dist/web；可缺少 crmRequest。
  * 契约：clever-vpn-app/docs/BRIDGE.md（14 个方法）。
  */
 
