@@ -212,7 +212,9 @@ public sealed partial class MainWindow : Window
             _web = null;
         }
 
+        AppEnvironment.LogText("WebView2", "new WebView2 begin");
         _web = new WebView2();
+        AppEnvironment.LogText("WebView2", "new WebView2 done");
         // 用 lambda 让编译器推断事件参数类型（WinUI 的 WebView2 包装类型与 Core 的类型名不同）
         _web.CoreWebView2Initialized += (_, args) =>
         {
@@ -220,10 +222,13 @@ public sealed partial class MainWindow : Window
         };
         Root.Children.Clear();
         Root.Children.Add(_web);
+        AppEnvironment.LogText("WebView2", "added to visual tree");
 
         // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
         // WEBVIEW2_USER_DATA_FOLDER 指定
+        AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async begin");
         await _web.EnsureCoreWebView2Async();
+        AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async done");
 
         var core = _web.CoreWebView2;
         if (core is null)
