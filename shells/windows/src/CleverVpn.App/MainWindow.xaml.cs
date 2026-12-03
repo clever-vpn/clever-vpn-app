@@ -90,12 +90,38 @@ public sealed partial class MainWindow : Window
     }
 
     private bool _started;
+    private bool _chromeInitialized;
+
+    private void EnsureWindowChrome()
+    {
+        if (_chromeInitialized) return;
+        _chromeInitialized = true;
+        try
+        {
+            ApplyWindowLayout();
+            AppEnvironment.LogText("MainWindow", $"layout done; appWindow={AppWindow.Size.Width}x{AppWindow.Size.Height}");
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "ApplyWindowLayout failed: " + ex.Message);
+        }
+        try
+        {
+            CreateTray();
+            AppEnvironment.LogText("MainWindow", "tray created");
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
+        }
+    }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         if (_started) return;
         _started = true;
         AppEnvironment.LogText("MainWindow", "OnLoaded");
+        EnsureWindowChrome();
         await StartAsync();
     }
 
@@ -108,6 +134,7 @@ public sealed partial class MainWindow : Window
         {
             _started = true;
             AppEnvironment.LogText("MainWindow", "fallback starting WebView");
+            EnsureWindowChrome();
             _ = StartAsync();
         }
     }
