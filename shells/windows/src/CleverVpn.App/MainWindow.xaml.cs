@@ -56,6 +56,7 @@ public sealed partial class MainWindow : Window
         }
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
+        Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
         CreateTray();
         AppEnvironment.LogText("MainWindow", "tray done");
     }
@@ -319,6 +320,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        AppEnvironment.LogText("MainWindow", "Closed event; allowClose=" + _allowClose);
         if (!_allowClose)
         {
             // 和原 app 一致：点 X 只是收进托盘，不退出。

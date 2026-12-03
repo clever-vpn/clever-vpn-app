@@ -79,6 +79,11 @@ public partial class App : Application
         _window = new MainWindow();
         AppEnvironment.LogText("App", "MainWindow ctor done");
         _window.Activate();
-        AppEnvironment.LogText("App", "Activate done");
+        AppEnvironment.LogText("App", "Activate done; visible=" + _window.AppWindow.IsVisible);
+        if (!_window.AppWindow.IsVisible)
+        {
+            _window.AppWindow.Show();
+            AppEnvironment.LogText("App", "AppWindow.Show done; visible=" + _window.AppWindow.IsVisible);
+        }
     }
 }
