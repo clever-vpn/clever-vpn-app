@@ -38,24 +38,7 @@ public partial class App : Application
     {
         var uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         AppEnvironment.LogText("App", $"OnLaunched start thread={Environment.CurrentManagedThreadId} uiQueue={uiQueue is not null}");
-        // 单实例：第二次启动把激活转给已有窗口（需要先设 AUMID，非打包版才有效）。
-        try
-        {
-            var instance = AppInstance.FindOrRegisterForKey("CleverVpn");
-            if (!instance.IsCurrent)
-            {
-                await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
-                Environment.Exit(0);
-                return;
-            }
-
-            instance.Activated += (_, _) => (_window as MainWindow)?.ShowFromTray();
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.Log("SingleInstance", ex);
-        }
-
+        // 诊断：临时跳过单实例，验证是否影响 packaged WebView2。
         AppEnvironment.LogText("App", "single-instance ok");
         // 和原 Windows app 一致：先初始化 kit（安装/校验 broker 服务），失败直接退出。
         AppEnvironment.LogText("App", "Client.Init begin");
