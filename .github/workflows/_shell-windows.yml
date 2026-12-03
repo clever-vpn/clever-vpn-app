@@ -154,6 +154,16 @@ jobs:
           Copy-Item $cer (Join-Path $outDir 'CleverVPN-Test.cer') -Force
 
           Import-Certificate -FilePath $cer -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+          # Framework-dependent MSIX needs the matching WindowsAppRuntime; the build output
+          # carries it under Dependencies\. Install x64 dependency before the app package.
+          $dep = Get-ChildItem shells/windows/build/msix -Recurse -Filter 'Microsoft.WindowsAppRuntime.1.7.msix' -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } | Select-Object -First 1
+          if ($dep) {
+            Write-Host ("Installing framework dependency: " + $dep.FullName)
+            try { Add-AppxPackage -Path $dep.FullName -ErrorAction Stop } catch { Write-Host ("framework install: " + $_.Exception.Message) }
+          } else {
+            Write-Host 'WARNING: WindowsAppRuntime.1.7 dependency not found in build output'
+          }
           Add-AppxPackage -Path $bundle.FullName
           $pkg = Get-AppxPackage -Name $env:MSIX_IDENTITY
           if (-not $pkg) { throw 'package not found after install: identity mismatch?' }
