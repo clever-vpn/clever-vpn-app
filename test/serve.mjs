@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const WEB = fileURLToPath(new URL('../app/web', import.meta.url));
 const SDK_WEB = fileURLToPath(new URL('../sdk/web', import.meta.url));
-const SDK_FILES = new Set(['api.js', 'data.js', 'bridge.js']);
+const SDK_FILES = new Set(['api.js', 'data.js', 'shell-guard.js']);
 const PORT = Number(process.env.PORT || 8123);
 const HOST = '127.0.0.1';
 

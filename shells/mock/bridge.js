@@ -1,4 +1,4 @@
-/* 模拟壳（bridge@3）：Studio 预览与 CI 冒烟共用的那份「壳」。
+/* 模拟壳（bridge@3）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
  * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 14 个方法

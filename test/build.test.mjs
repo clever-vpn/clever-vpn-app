@@ -22,7 +22,7 @@ const COPY = [
   'app/web/index.html',
   'sdk/web/api.js',
   'sdk/web/data.js',
-  'sdk/web/bridge.js',
+  'sdk/web/shell-guard.js',
   'scripts/build.mjs',
   'scripts/lib/web-check.mjs',
   'renderer/index.mjs',

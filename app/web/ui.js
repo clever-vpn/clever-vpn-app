@@ -1,6 +1,6 @@
 /* 页面公共层：品牌注入 / 主题 / 底部导航 / 确认弹窗 / toast / 格式化 / 启动守卫。
  *
- * 依赖顺序（每个页面的 <head>）：_brand.js → icons.js → bridge.js → api.js → ui.js
+ * 依赖顺序（每个页面的 <head>）：_brand.js → icons.js → shell-guard.js → api.js → ui.js
  * 页面的业务脚本只通过 UI.page(fn) 注册，启动后再跑。
  */
 (function () {
