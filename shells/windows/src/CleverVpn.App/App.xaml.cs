@@ -35,7 +35,8 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppEnvironment.LogText("App", "OnLaunched start");
+        var uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        AppEnvironment.LogText("App", $"OnLaunched start thread={Environment.CurrentManagedThreadId} uiQueue={uiQueue is not null}");
         // 单实例：第二次启动把激活转给已有窗口（需要先设 AUMID，非打包版才有效）。
         try
         {
@@ -75,15 +76,28 @@ public partial class App : Application
             return;
         }
 
-        AppEnvironment.LogText("App", "MainWindow ctor begin");
-        _window = new MainWindow();
-        AppEnvironment.LogText("App", "MainWindow ctor done");
-        _window.Activate();
-        AppEnvironment.LogText("App", "Activate done; visible=" + _window.AppWindow.IsVisible);
-        if (!_window.AppWindow.IsVisible)
+        void ShowWindow()
         {
-            _window.AppWindow.Show();
-            AppEnvironment.LogText("App", "AppWindow.Show done; visible=" + _window.AppWindow.IsVisible);
+            AppEnvironment.LogText("App", $"ShowWindow thread={Environment.CurrentManagedThreadId} access={uiQueue?.HasThreadAccess}");
+            AppEnvironment.LogText("App", "MainWindow ctor begin");
+            _window = new MainWindow();
+            AppEnvironment.LogText("App", "MainWindow ctor done");
+            _window.Activate();
+            AppEnvironment.LogText("App", "Activate done; visible=" + _window.AppWindow.IsVisible);
+            if (!_window.AppWindow.IsVisible)
+            {
+                _window.AppWindow.Show();
+                AppEnvironment.LogText("App", "AppWindow.Show done; visible=" + _window.AppWindow.IsVisible);
+            }
+        }
+        if (uiQueue is not null && !uiQueue.HasThreadAccess)
+        {
+            AppEnvironment.LogText("App", "marshalling ShowWindow to UI thread");
+            uiQueue.TryEnqueue(ShowWindow);
+        }
+        else
+        {
+            ShowWindow();
         }
     }
 }
