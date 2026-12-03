@@ -123,7 +123,8 @@ jobs:
 
       - name: 测试签名 MSIX + 安装/卸载冒烟
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.test_sign == true }}
-        shell: pwsh
+        # Appx 模块（Add-AppxPackage）只在 Windows PowerShell 5.1 可用，pwsh 7 加载不了
+        shell: powershell
         env:
           MSIX_IDENTITY: ${{ inputs.store_identity }}
           MSIX_PUBLISHER: ${{ inputs.store_publisher }}
