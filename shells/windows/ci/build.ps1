@@ -13,7 +13,7 @@
 param(
   [string]$Configuration = 'Release',
   [switch]$MsixOnly,
-  [string]$Arch = 'x64'
+  [string]$MsixArch = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,8 +34,8 @@ $Archs = @(
   [pscustomobject]@{ Platform = 'ARM64'; Rid = 'win-arm64'; FileArch = 'arm64' }
 )
 if ($MsixOnly) {
-  $Archs = @($Archs | Where-Object { $_.Platform -eq $Arch })
-  if ($Archs.Count -eq 0) { throw "未知架构：$Arch（可选 x64/x86/ARM64）" }
+  $Archs = @($Archs | Where-Object { $_.Platform -eq $MsixArch })
+  if ($Archs.Count -eq 0) { throw "未知架构：$MsixArch（可选 x64/x86/ARM64）" }
 }
 
 $ManifestPath = Join-Path $DistDir 'manifest.json'
