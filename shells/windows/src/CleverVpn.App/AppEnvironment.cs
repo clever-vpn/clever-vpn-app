@@ -70,6 +70,9 @@ public static class AppEnvironment
     /// <summary>必须在创建任何 WebView2 之前调用：环境变量 + 目录一起准备好。</summary>
     public static void PrepareWebView2()
     {
+        // packaged 应用交给 WebView2 用包默认目录；强制 WEBVIEW2_USER_DATA_FOLDER
+        // 在 packaged 下会导致 EnsureCoreWebView2Async 初始化失败。
+        if (IsPackaged()) return;
         Directory.CreateDirectory(WebViewDataDir);
         Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", WebViewDataDir);
     }
