@@ -206,23 +206,14 @@ public sealed partial class MainWindow : Window
         File.Delete(probe);
         AppEnvironment.LogText("WebView2", $"runtime={version}; udf={udf}");
 
-        if (_web is not null)
-        {
-            _web.Close();
-            _web = null;
-        }
-
-        AppEnvironment.LogText("WebView2", "new WebView2 begin");
-        _web = new WebView2();
-        AppEnvironment.LogText("WebView2", "new WebView2 done");
-        // 用 lambda 让编译器推断事件参数类型（WinUI 的 WebView2 包装类型与 Core 的类型名不同）
+        // 对齐官方样例：使用 XAML 中声明的 WebView2，而不是代码 new 后塞进树。
+        _web = Web;
+        _web.Visibility = Visibility.Visible;
         _web.CoreWebView2Initialized += (_, args) =>
         {
             if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
         };
-        Root.Children.Clear();
-        Root.Children.Add(_web);
-        AppEnvironment.LogText("WebView2", "added to visual tree");
+        AppEnvironment.LogText("WebView2", "xaml webview ready");
 
         // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
         // WEBVIEW2_USER_DATA_FOLDER 指定
