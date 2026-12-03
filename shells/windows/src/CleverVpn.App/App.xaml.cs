@@ -57,7 +57,13 @@ public partial class App : Application
         AppEnvironment.LogText("App", "single-instance ok");
         // 和原 Windows app 一致：先初始化 kit（安装/校验 broker 服务），失败直接退出。
         AppEnvironment.LogText("App", "Client.Init begin");
-        var initError = await Client.Init(AppEnvironment.DataDir, AppEnvironment.AppVersion);
+        // kit 用这个版本拼 broker 服务描述；必须传 kit 版本（2.x），不能用 App 版本（0.0.0.0）。
+        var kitVersion = typeof(Client).Assembly.GetName().Version;
+        var serviceVersion = kitVersion is null
+            ? AppEnvironment.AppVersion
+            : $"{kitVersion.Major}.{kitVersion.Minor}.{kitVersion.Build}";
+        AppEnvironment.LogText("App", "Client.Init version=" + serviceVersion);
+        var initError = await Client.Init(AppEnvironment.DataDir, serviceVersion);
         AppEnvironment.LogText("App", "Client.Init done: " + (initError is null ? "ok" : initError.Message));
         if (initError is not null)
         {
