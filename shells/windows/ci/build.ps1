@@ -11,7 +11,9 @@
     - clever-vpn-app-windows-setup-<tag>.exe（按架构下载并安装对应 MSI）
 #>
 param(
-  [string]$Configuration = 'Release'
+  [string]$Configuration = 'Release',
+  [switch]$MsixOnly,
+  [string]$Arch = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +33,10 @@ $Archs = @(
   [pscustomobject]@{ Platform = 'x86';   Rid = 'win-x86';   FileArch = 'x86' },
   [pscustomobject]@{ Platform = 'ARM64'; Rid = 'win-arm64'; FileArch = 'arm64' }
 )
+if ($MsixOnly) {
+  $Archs = @($Archs | Where-Object { $_.Platform -eq $Arch })
+  if ($Archs.Count -eq 0) { throw "未知架构：$Arch（可选 x64/x86/ARM64）" }
+}
 
 $ManifestPath = Join-Path $DistDir 'manifest.json'
 if (-not (Test-Path $ManifestPath)) {
@@ -70,8 +76,10 @@ if (-not (Test-Path $iconSrc)) { $iconSrc = Join-Path $DistDir 'icon.png' }
 & pwsh -NoProfile -File (Join-Path $CiDir 'make-icon.ps1') -Source $iconSrc -Dest $ico
 
 # 2) 单元测试（纯 Core，不碰 WinUI）
+if (-not $MsixOnly) {
 & dotnet test (Join-Path $WindowsDir 'tests/CleverVpn.Core.Tests/CleverVpn.Core.Tests.csproj') -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw '单元测试失败' }
+}
 
 # 3) 下载地址：Setup.exe 在安装时从这里取对应架构的 MSI
 $downloadBase = $env:WINDOWS_DOWNLOAD_BASE_URL
@@ -133,6 +141,7 @@ $msiBin = Join-Path $WindowsDir 'installer/bin'
 $publishRoot = Join-Path $WindowsDir 'src/CleverVpn.App/bin/publish'
 
 # 6) 每个架构：publish → 签名 exe → MSI
+if (-not $MsixOnly) {
 foreach ($arch in $Archs) {
   Write-Host "→ [$($arch.Platform)] publish"
   $publishDir = Join-Path $publishRoot $arch.FileArch
@@ -210,6 +219,7 @@ Copy-Item $setupExe.FullName $setupAsset -Force
 Sign-File $setupAsset
 
 if ($pfxPath) { Remove-Item $pfxPath -Force }
+}
 
 # 8) MSIX 商店包（可选：需要 Partner Center 的 Identity/Publisher）
 $storeName = $env:WINDOWS_STORE_IDENTITY_NAME

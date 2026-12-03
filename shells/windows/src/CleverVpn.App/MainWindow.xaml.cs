@@ -39,9 +39,12 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        AppEnvironment.LogText("MainWindow", "ctor start");
         InitializeComponent();
+        AppEnvironment.LogText("MainWindow", "InitializeComponent done");
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
+        AppEnvironment.LogText("MainWindow", "manifest loaded");
         try
         {
             ApplyWindowLayout();
@@ -54,6 +57,7 @@ public sealed partial class MainWindow : Window
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         CreateTray();
+        AppEnvironment.LogText("MainWindow", "tray done");
     }
 
     [DllImport("user32.dll")]
@@ -93,7 +97,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e) => await StartAsync();
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        AppEnvironment.LogText("MainWindow", "OnLoaded");
+        await StartAsync();
+    }
 
     private async Task StartAsync()
     {

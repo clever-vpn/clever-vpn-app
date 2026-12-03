@@ -17,6 +17,7 @@ public partial class App : Application
         InitializeComponent();
         AppEnvironment.SetAppUserModelId();
         AppEnvironment.PrepareWebView2();
+        AppEnvironment.LogText("App", "ctor done");
 
         UnhandledException += (_, e) =>
         {
@@ -34,6 +35,7 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        AppEnvironment.LogText("App", "OnLaunched start");
         // 单实例：第二次启动把激活转给已有窗口（需要先设 AUMID，非打包版才有效）。
         try
         {
@@ -52,8 +54,11 @@ public partial class App : Application
             AppEnvironment.Log("SingleInstance", ex);
         }
 
+        AppEnvironment.LogText("App", "single-instance ok");
         // 和原 Windows app 一致：先初始化 kit（安装/校验 broker 服务），失败直接退出。
+        AppEnvironment.LogText("App", "Client.Init begin");
         var initError = await Client.Init(AppEnvironment.DataDir, AppEnvironment.AppVersion);
+        AppEnvironment.LogText("App", "Client.Init done: " + (initError is null ? "ok" : initError.Message));
         if (initError is not null)
         {
             AppEnvironment.Log("Client.Init", new InvalidOperationException(initError.Message));
@@ -64,7 +69,10 @@ public partial class App : Application
             return;
         }
 
+        AppEnvironment.LogText("App", "MainWindow ctor begin");
         _window = new MainWindow();
+        AppEnvironment.LogText("App", "MainWindow ctor done");
         _window.Activate();
+        AppEnvironment.LogText("App", "Activate done");
     }
 }
