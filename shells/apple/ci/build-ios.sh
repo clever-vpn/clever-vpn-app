@@ -47,6 +47,9 @@ rm -rf "$RES/web"
 cp -R "$DIST/web" "$RES/web"
 cp "$DIST/manifest.json" "$RES/manifest.json"
 "$CI_DIR/make-icon-ios.sh" "$DIST/icon.png" "$APP_DIR/CleverVpn/Assets.xcassets" "$DIST"
+# 通用 target 的资源里也有 macOS 的 AppIcon.icns（project.yml 里是 optional，但一旦缺失
+# xcodebuild 的资源阶段会 lstat 失败）；iOS 模式也生成一份，代价很小。
+"$CI_DIR/make-icon-macos.sh" "$DIST/icon.png" "$RES/AppIcon.icns"
 
 # ── 3) 签名材料（没有就只验证编译）────────────────────────
 SIGNED=0

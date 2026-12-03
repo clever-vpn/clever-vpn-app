@@ -1,3 +1,6 @@
+# SwiftPM / Xcode 本地缓存（不随仓库走）
+shells/**/.build/
+shells/**/.swiftpm/
 node_modules/
 dist/
 *.log
