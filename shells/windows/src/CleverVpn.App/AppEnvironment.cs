@@ -54,10 +54,10 @@ public static class AppEnvironment
     /// WebView2 的用户数据目录。**必须**放到可写位置：非打包版默认会写在 exe 旁边
     /// （Program Files，普通用户只读），导致 CoreWebView2 初始化失败。
     /// </summary>
-    // WebView2 的 UDF 用真实 LocalAppData（与原 Windows app 一致）。
-    // packaged 的 LocalState 路径在部分 WebView2 版本上会导致初始化失败。
-    public static string WebViewDataDir => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpnData", "WebView2");
+    // packaged 的 WebView2 UDF 必须位于包内 LocalState；unpackaged 用真实 LocalAppData。
+    public static string WebViewDataDir => IsPackaged()
+        ? Path.Combine(DataDir, "WebView2")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpnData", "WebView2");
 
     /// <summary>启动/崩溃错误固定放这里（打包与非打包一致），用户与 CI 都按这个路径找。</summary>
     public static string StartupLogPath => Path.Combine(
