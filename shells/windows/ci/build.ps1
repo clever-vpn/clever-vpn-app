@@ -257,7 +257,10 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
     if ($LASTEXITCODE -ne 0) { throw "MSIX 构建失败（$($arch.Platform)）" }
   }
 
-  $msixFiles = @(Get-ChildItem $msixWork -Recurse -Filter '*.msix')
+  # 框架依赖构建会把 WindowsAppRuntime 依赖包也放在 Dependencies\ 下；
+  # bundle 只放我们的 app 包，依赖由 manifest 的 PackageDependency 声明、Store/运行时安装。
+  $msixFiles = @(Get-ChildItem $msixWork -Recurse -Filter '*.msix' |
+    Where-Object { $_.FullName -notlike '*\Dependencies\*' })
   if ($msixFiles.Count -lt 1) { throw 'MSIX 构建成功但没找到 .msix' }
 
   $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
