@@ -40,7 +40,7 @@
 
 ## app 展示数据层（AppData@1）
 
-页面只通过 `AppData` 取展示数据；`api.js` 的 `Api.cached` 是数据层的内部实现，页面不直接用。
+页面只通过 `AppData` 取展示数据；`sdk/web/api.js` 的 `Api.cached` 是数据层的内部实现，页面不直接用。
 标准接口见 [`clever-vpn-docs/shared/app-data.md`](../../../clever-vpn-docs/docs/contracts/shared/app-data.md)，
 类型见 [`sdk/app-data.d.ts`](sdk/app-data.d.ts)。
 
@@ -53,7 +53,15 @@
 - 订阅 `expires_at` 已过时，`get()` 在读取时重新校验一次；离线保留旧快照 + error。
 - 真值/命令（`/subscription` 激活取 code、`/quote`、创建订单、`/orders/{code}` 轮询、claim、redeem、登录）
   永远走原始 `Api` 接口；缓存不是授权/连接依据。
-- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`；`api.js`/`data.js`/`bridge.js` 是标准实现，studio 只读。
+- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`。
+
+## 平台 SDK 注入
+
+`app/web` 只放页面与设计资源；平台实现单独放在 `sdk/web/`（`api.js`、`data.js`、`bridge.js`）。
+页面仍按同名相对路径引用，构建时 `scripts/build.mjs` 把它们注入 `dist/web`；
+本地测试由 `test/serve.mjs` 叠加，app-studio 预览从草稿 aux `sdk_web` 注入。
+因此 `studio/app` 孤儿分支与设计包都不携带这三个文件，平台升级不会卡在租户设计分支。
+旧草稿里的 `app/web` 同名文件只作兼容回退。
 
 ## 为什么 UI 用 Web 技术
 

@@ -15,7 +15,7 @@ import { createContext, runInContext } from 'node:vm';
  * 真值/命令端点（quote/order/claim/redeem/登录）不在这层，测试只断言它没被暴露。
  */
 
-const SRC = readFileSync(new URL('../app/web/api.js', import.meta.url), 'utf8');
+const SRC = readFileSync(new URL('../sdk/web/api.js', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const map = new Map();

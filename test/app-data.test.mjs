@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-const dataSrc = readFileSync(new URL('../app/web/data.js', import.meta.url), 'utf8');
-const apiSrc = readFileSync(new URL('../app/web/api.js', import.meta.url), 'utf8');
+const dataSrc = readFileSync(new URL('../sdk/web/data.js', import.meta.url), 'utf8');
+const apiSrc = readFileSync(new URL('../sdk/web/api.js', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const map = new Map();
@@ -183,4 +183,13 @@ test('SDK 类型与实现：AppData 资源、AppApi 方法都存在', () => {
   }
   assert.ok(names.length > 0);
   for (const name of names) assert.equal(typeof api[name], 'function', `Api.${name} 不存在`);
+});
+
+test('平台 SDK 只在 sdk/web，且语法可解析', () => {
+  for (const file of ['api.js', 'data.js', 'bridge.js']) {
+    const path = new URL(`../sdk/web/${file}`, import.meta.url);
+    assert.equal(existsSync(path), true, `缺少 sdk/web/${file}`);
+    assert.doesNotThrow(() => new vm.Script(readFileSync(path, 'utf8'), { filename: file }));
+    assert.equal(existsSync(new URL(`../app/web/${file}`, import.meta.url)), false, `app/web/${file} 不应存在`);
+  }
 });

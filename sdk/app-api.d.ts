@@ -2,7 +2,7 @@
  * App 的原始 CRM 客户端（window.Api）类型声明的唯一来源。
  *
  * 这里只声明“真值/命令”接口。展示缓存不在此文件；页面展示统一走 AppData。
- * 实现：app/web/api.js（studio 只读）。契约：clever-vpn-docs clients。
+ * 实现：sdk/web/api.js（构建注入 dist/web）。契约：clever-vpn-docs clients。
  */
 
 export interface AppError {
