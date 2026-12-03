@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>诊断日志</title>
+<link rel="stylesheet" href="app.css">
+<script src="_brand.js"></script>
+<script src="icons.js"></script>
+<script src="shell-guard.js"></script>
+<script src="api.js"></script>
+<script src="data.js"></script>
+<script src="ui.js"></script>
+</head>
+<!-- 推入页：账户/设置 → 诊断日志。数据只来自本机 app.diag.v1，不发 CRM 请求。 -->
+<body data-auth="in" data-studio-id="logs">
+<div class="page">
+
+  <header class="topbar">
+    <a class="nav-btn" id="back" href="account.html" aria-label="返回" data-studio-id="logs.back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5"/></svg>
+    </a>
+    <h1>诊断日志</h1>
+    <button class="nav-btn end txt" id="clear" type="button" data-studio-id="logs.clear">清空</button>
+  </header>
+
+  <div class="log-filters" role="group" aria-label="日志级别" data-studio-id="logs.filters">
+    <button class="log-filter" type="button" data-level="all" aria-pressed="true">全部</button>
+    <button class="log-filter" type="button" data-level="error" aria-pressed="false">错误</button>
+    <button class="log-filter" type="button" data-level="warn" aria-pressed="false">警告</button>
+    <button class="log-filter" type="button" data-level="info" aria-pressed="false">信息</button>
+  </div>
+
+  <p class="note" id="meta" style="margin-top:8px"></p>
+  <ol class="log-list" id="logs" role="log" aria-label="诊断日志" data-studio-id="logs.list"></ol>
+  <div class="empty" id="empty" hidden>
+    <b>还没有日志记录</b>
+    页面与连接事件会自动记录在这里。
+  </div>
+
+  <p class="note" style="margin-top:16px">
+    仅记录本机页面与连接事件，不含账号与激活码；保留最近 200 条。
+  </p>
+</div>
+
+<script>
+UI.page(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var level = 'all';
+
+  // 从设置进来时返回设置，否则返回账户；直接打开也回账户。
+  try {
+    var from = new URLSearchParams(location.search).get('from');
+    if (from === 'settings') $('back').setAttribute('href', 'settings.html');
+  } catch (e) { /* 忽略 */ }
+
+  function levelName(l) {
+    if (l === 'error') return '错误';
+    if (l === 'warn') return '警告';
+    if (l === 'debug') return '调试';
+    return '信息';
+  }
+
+  function render() {
+    var all = UI.logs();
+    var list = level === 'all' ? all : all.filter(function (e) { return e.l === level; });
+    $('clear').disabled = !all.length;
+    $('meta').textContent = all.length
+      ? '共 ' + all.length + ' 条 · 按时间倒序'
+      : '';
+    $('empty').hidden = list.length > 0;
+    $('logs').innerHTML = list.map(function (e) {
+      return '<li class="log-row"><span class="log-time">' + UI.time(e.t) + '</span>' +
+        '<span class="log-level ' + UI.esc(e.l) + '">' + levelName(e.l) + '</span>' +
+        '<span class="log-msg">' + UI.esc(e.m) + '</span></li>';
+    }).join('');
+  }
+
+  document.querySelectorAll('[data-level]').forEach(function (b) {
+    b.onclick = function () {
+      level = b.getAttribute('data-level');
+      document.querySelectorAll('[data-level]').forEach(function (x) {
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      render();
+    };
+  });
+
+  $('clear').onclick = async function () {
+    if (!$('clear').disabled) {
+      var yes = await UI.confirm({ title: '清空诊断日志', message: '只清空本机记录，不影响账号与订阅。', ok: '清空' });
+      if (!yes) return;
+      UI.clearLogs();
+      render();
+    }
+  };
+
+  render();
+});
+</script>
+</body>
+</html>

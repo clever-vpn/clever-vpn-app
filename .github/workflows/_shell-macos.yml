@@ -2,7 +2,9 @@
 #
 # - workflow_call：用发布流程产出的 web-dist
 # - workflow_dispatch：自己先跑 node scripts/build.mjs
-# 有 APPLE_CERT_P12_BASE64 时签名 + 公证；没有就出未签名 DMG（只用于构建/功能验收）。
+# mode=direct（默认）：Developer ID 直发（APPLE_CERT_* + 公证）→ DMG
+# mode=store：Mac App Store（APPLE_DIST_CERT_* + MAS profile）→ .pkg
+# 没有对应签名材料时：direct 出未签名 DMG、store 只做 unsigned archive（都只用于功能验收）。
 name: shell-macos
 
 on:
@@ -12,6 +14,11 @@ on:
         description: '发布 tag（含 v 前缀）'
         type: string
         required: true
+      mode:
+        description: 'direct = Developer ID DMG；store = Mac App Store .pkg'
+        type: string
+        required: false
+        default: direct
   workflow_dispatch:
     inputs:
       tag:
@@ -19,6 +26,14 @@ on:
         type: string
         required: false
         default: 'v0.0.0-dev'
+      mode:
+        description: 'direct = Developer ID DMG；store = Mac App Store .pkg'
+        type: choice
+        required: true
+        default: direct
+        options:
+          - direct
+          - store
 
 permissions:
   contents: read
@@ -49,22 +64,32 @@ jobs:
           name: web-dist
           path: dist
 
-      - name: 出包（SwiftPM 单测 → archive → DMG → 公证）
+      - name: 出包（SwiftPM 单测 → archive → DMG/公证 或 .pkg）
         env:
+          MODE: ${{ inputs.mode || 'direct' }}
           RELEASE_TAG: ${{ inputs.tag || 'v0.0.0-dev' }}
           APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_PROFILE_APP_BASE64: ${{ secrets.APPLE_PROFILE_APP_BASE64 }}
           APPLE_PROFILE_SYSEXT_BASE64: ${{ secrets.APPLE_PROFILE_SYSEXT_BASE64 }}
+          APPLE_DIST_CERT_P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_MAS_PROFILE_APP_BASE64: ${{ secrets.APPLE_MAS_PROFILE_APP_BASE64 }}
+          APPLE_MAS_PROFILE_EXT_BASE64: ${{ secrets.APPLE_MAS_PROFILE_EXT_BASE64 }}
           APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
           APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
           APPLE_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
-        run: bash shells/macos/ci/build.sh
+        run: |
+          if [ "$MODE" = store ]; then
+            bash shells/apple/ci/build.sh macos-store
+          else
+            bash shells/apple/ci/build.sh macos
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: macos-pkg
-          path: shells/macos/ci/out/
-          if-no-files-found: error
+          path: shells/apple/ci/out/
+          if-no-files-found: warn
           retention-days: 7

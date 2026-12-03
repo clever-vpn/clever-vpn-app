@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="app.css">
 <script src="_brand.js"></script>
 <script src="icons.js"></script>
-<script src="bridge.js"></script>
+<script src="shell-guard.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 三个入口（兑换码 / 礼包 / 奖励卡）同一个响应形状，所以共用一个结果卡。 -->
@@ -22,6 +23,12 @@
     <h1>兑换礼包</h1>
   </header>
 
+  <div class="sync" id="sync" data-state="loading" role="status" aria-live="polite" data-studio-id="redeem.sync">
+    <span class="spin" aria-hidden="true"></span>
+    <span class="sync-text" data-sync-text>正在加载礼包…</span>
+    <button class="link-btn" type="button" data-sync-refresh>刷新</button>
+  </div>
+
   <div id="result"></div>
 
   <label class="field-label" for="code">兑换码</label>
@@ -31,8 +38,9 @@
   <p class="note" style="margin-top:12px">兑换码不区分大小写。</p>
 
   <div class="sec">可领取</div>
-  <div class="list" id="gifts" data-studio-id="redeem.gifts">
-    <div class="row"><span class="grow skeleton" style="height:16px">&nbsp;</span></div>
+  <div class="list" id="gifts" data-studio-id="redeem.gifts" aria-busy="true">
+    <div class="sk-row"><span class="grow"><span class="sk-line w60"></span></span></div>
+    <div class="sk-row"><span class="grow"><span class="sk-line w40"></span></span></div>
   </div>
   <p class="note" id="giftEmpty" hidden></p>
 </div>
@@ -40,6 +48,8 @@
 <script>
 UI.page(function () {
   var $ = function (id) { return document.getElementById(id); };
+  var loading = false;
+  var sync = UI.syncBar('#sync', function () { return loadGifts(true); });
 
   function appliedText(r) {
     var parts = [];
@@ -65,36 +75,83 @@ UI.page(function () {
       '</div>';
   }
 
-  function loadGifts() {
-    Api.gifts().then(function (res) {
-      var items = (res && res.items) || [];
-      if (!items.length) {
-        $('gifts').innerHTML = '';
-        $('gifts').hidden = true;
-        $('giftEmpty').textContent = (res && res.empty_text) || '暂时没有可领取的礼包。';
-        $('giftEmpty').hidden = false;
-        return;
-      }
-      $('gifts').hidden = false;
-      $('giftEmpty').hidden = true;
-      $('gifts').innerHTML = items.map(function (g, i) {
-        var can = g.claimable;
-        return '<div class="row"><span class="grow">' + UI.esc(g.title || '礼包') +
-          (g.badge ? ' <span class="pill small on">' + UI.esc(g.badge) + '</span>' : '') +
-          '<div class="sub">' + UI.esc(g.rewards_text || '') + ' · ' + UI.esc(g.status_text || '') + '</div></span>' +
-          (can
-            ? '<button class="btn plain" data-claim="' + i + '" type="button" style="width:auto">领取</button>'
-            : '<span class="val">' + UI.esc(g.status_text || g.state || '') + '</span>') +
-          '</div>';
-      }).join('');
-      $('gifts').querySelectorAll('[data-claim]').forEach(function (b) {
-        b.onclick = function () { claim(items[Number(b.getAttribute('data-claim'))]); };
-      });
-    }).catch(function (e) {
-      $('gifts').innerHTML = '<div class="row"><span class="grow note">' + UI.esc(UI.errText(e)) + '</span></div>';
-      $('gifts').hidden = false;
-      $('giftEmpty').hidden = true;
+  function paintGifts(res) {
+    var items = (res && res.items) || [];
+    $('gifts').setAttribute('aria-busy', 'false');
+    if (!items.length) {
+      $('gifts').innerHTML = '';
+      $('gifts').hidden = true;
+      $('giftEmpty').textContent = (res && res.empty_text) || '暂时没有可领取的礼包。';
+      $('giftEmpty').hidden = false;
+      return;
+    }
+    $('gifts').hidden = false;
+    $('giftEmpty').hidden = true;
+    $('gifts').innerHTML = items.map(function (g, i) {
+      var can = g.claimable;
+      return '<div class="row"><span class="grow">' + UI.esc(g.title || '礼包') +
+        (g.badge ? ' <span class="pill small on">' + UI.esc(g.badge) + '</span>' : '') +
+        '<div class="sub">' + UI.esc(g.rewards_text || '') + ' · ' + UI.esc(g.status_text || '') + '</div></span>' +
+        (can
+          ? '<button class="btn plain" data-claim="' + i + '" type="button" style="width:auto">领取</button>'
+          : '<span class="val">' + UI.esc(g.status_text || g.state || '') + '</span>') +
+        '</div>';
+    }).join('');
+    $('gifts').querySelectorAll('[data-claim]').forEach(function (b) {
+      b.onclick = function () { claim(items[Number(b.getAttribute('data-claim'))]); };
     });
+  }
+
+  function paintGiftError(message) {
+    $('gifts').hidden = false;
+    $('gifts').setAttribute('aria-busy', 'false');
+    $('giftEmpty').hidden = true;
+    $('gifts').innerHTML = '<div class="empty"><b>礼包加载失败</b>' + UI.esc(message || '检查网络后重试。') +
+      '<div style="margin-top:16px"><button class="btn plain" data-retry type="button">重试</button></div></div>';
+    var b = $('gifts').querySelector('[data-retry]');
+    if (b) b.onclick = function () { if (sync) sync.run(); };
+  }
+
+  function apply(result) {
+    if (!result) return;
+    paintGifts(result.data);
+    if (sync) {
+      if (result.error) sync.offline(result.meta.updatedAt);
+      else if (result.meta.stale) sync.stale(result.meta.updatedAt);
+      else sync.fresh(result.meta.updatedAt);
+    }
+  }
+
+  async function loadGifts(manual) {
+    if (loading) return { state: 'fresh', message: '正在刷新…' };
+    var hit = null;
+    try { hit = window.AppData ? AppData.gifts.peek() : null; } catch (e) { hit = null; }
+
+    if (hit && !hit.meta.dirty && !manual) {
+      apply(hit);
+      return { state: 'fresh', message: '已是最新' };
+    }
+
+    loading = true;
+    if (sync) sync.loading(manual ? '正在刷新礼包…' : '正在加载礼包…');
+    try {
+      var r = await AppData.gifts.get({ refresh: !!manual });
+      apply(r);
+      if (r.error) {
+        UI.log('warn', '礼包同步失败：' + ((r.error && r.error.message) || '未知错误'));
+        return { state: 'offline', message: '礼包同步失败 · 显示上次结果' };
+      }
+      if (manual) UI.toast('已刷新', 'ok');
+      return { state: 'fresh', message: '已刷新' };
+    } catch (e) {
+      if (e && e.status === 401) { Api.clearToken(); UI.go('login.html'); return null; }
+      paintGiftError(UI.errText(e, '检查网络后重试。'));
+      if (sync) sync.error('礼包加载失败，点刷新重试');
+      UI.log('warn', '礼包加载失败：' + ((e && e.message) || '未知错误'));
+      return { state: 'error', message: '礼包加载失败，点刷新重试' };
+    } finally {
+      loading = false;
+    }
   }
 
   async function claim(item) {
@@ -102,7 +159,8 @@ UI.page(function () {
     try {
       var r = await Api.claim(item.claim_action);
       showResult(r);
-      loadGifts();
+      AppData.claimSucceeded();
+      loadGifts(false);
     } catch (e) {
       UI.toast(UI.errText(e, '领取失败，请稍后再试'), 'bad');
     }
@@ -116,7 +174,11 @@ UI.page(function () {
     try {
       var r = await Api.redeem(code);
       showResult(r);
-      if (r.ok) { $('code').value = ''; loadGifts(); }
+      if (r.ok) {
+        $('code').value = '';
+        AppData.claimSucceeded();
+        loadGifts(false);
+      }
     } catch (e) {
       UI.toast(UI.errText(e, '兑换失败，请稍后再试'), 'bad');
     } finally {
@@ -129,7 +191,21 @@ UI.page(function () {
   $('code').oninput = function () { $('btnRedeem').disabled = !$('code').value.trim(); };
   $('code').onkeydown = function (e) { if (e.key === 'Enter') redeem(); };
 
-  loadGifts();
+  // 启动：先画本地礼包缓存；缺失/dirty 才联网；有缓存时用户主动刷新。
+  (function boot() {
+    var hit = null;
+    try { hit = window.AppData ? AppData.gifts.peek() : null; } catch (e) { hit = null; }
+    if (hit) {
+      paintGifts(hit.data);
+      if (sync) {
+        if (hit.meta.stale) sync.stale(hit.meta.updatedAt);
+        else sync.fresh(hit.meta.updatedAt);
+      }
+      if (hit.meta.dirty) loadGifts(false);
+      return;
+    }
+    loadGifts(false);
+  })();
 });
 </script>
 </body>

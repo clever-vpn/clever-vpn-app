@@ -6,8 +6,11 @@
     <RootNamespace>CleverVpn.App</RootNamespace>
     <AssemblyName>CleverVpn</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Platforms>x64</Platforms>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64;x86;ARM64</Platforms>
+    <!-- 直发按 arch 逐次 publish；Platform 由 ci/build.ps1 传入，RID 跟着走 -->
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <WindowsPackageType>None</WindowsPackageType>
@@ -25,6 +28,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.250606001" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- 托盘图标（原 Windows app 用的同一个库） -->
+    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.0" />
     <!-- 版本不写死：由 ci 从 shells/versions.json 读出后 -p:KitVersion 传入 -->
     <PackageReference Include="Clever-Vpn-Windows-Kit" Version="$(KitVersion)" />
   </ItemGroup>
@@ -42,6 +47,11 @@
              Link="manifest.json"
              CopyToOutputDirectory="PreserveNewest" />
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- MSIX（商店包）才带上清单引用的图标资产；直发（WindowsPackageType=None）不受影响 -->
+  <ItemGroup Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <Content Include="Assets\**\*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="RequireKitVersion" BeforeTargets="PrepareForBuild">

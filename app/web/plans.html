@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="app.css">
 <script src="_brand.js"></script>
 <script src="icons.js"></script>
-<script src="bridge.js"></script>
+<script src="shell-guard.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 卡片只渲染服务端给的东西：kind_label / specs[] / 价格 / promo_badge / cta / buyable / reason。
@@ -23,9 +24,18 @@
     <h1>套餐</h1>
   </header>
 
+  <div class="sync" id="sync" data-state="loading" role="status" aria-live="polite" data-studio-id="plans.sync">
+    <span class="spin" aria-hidden="true"></span>
+    <span class="sync-text" data-sync-text>正在加载套餐…</span>
+    <button class="link-btn" type="button" data-sync-refresh>刷新</button>
+  </div>
+
   <div id="note"></div>
   <div id="paybox"></div>
-  <div id="cards" class="plans-grid" style="margin-top:16px" data-studio-id="plans.cards"></div>
+  <div id="cards" class="plans-grid" style="margin-top:16px" aria-busy="true" data-studio-id="plans.cards">
+    <div class="card sk-card" aria-hidden="true"><span class="sk-block"></span><span class="sk-block"></span><span class="sk-block" style="width:70%"></span></div>
+    <div class="card sk-card" aria-hidden="true"><span class="sk-block"></span><span class="sk-block"></span><span class="sk-block" style="width:70%"></span></div>
+  </div>
   <p class="note" id="foot" style="margin-top:20px" hidden></p>
 </div>
 <nav data-tabs="plans"></nav>
@@ -37,6 +47,9 @@ UI.page(function () {
   var currency = 'CNY';
   var provisioningText = '';
   var pollTimer = null;
+  var loading = false;
+  var lastPlansKey = '';
+  var sync = UI.syncBar('#sync', refreshAll);
 
   function perUnit(p) {
     if (p.kind !== 'period') return '一次性';
@@ -78,16 +91,138 @@ UI.page(function () {
       '</div>';
   }
 
+  function bindPlanButtons() {
+    $('cards').querySelectorAll('[data-plan]').forEach(function (b) {
+      b.onclick = function () { buy(b.getAttribute('data-plan')); };
+    });
+  }
+
   function render() {
     $('note').innerHTML = noteHtml();
+    $('cards').setAttribute('aria-busy', 'false');
     if (!plans.length) {
       $('cards').innerHTML = '<div class="empty"><b>暂无可购买的套餐</b>稍后再来看看，或联系客服。</div>';
       return;
     }
     $('cards').innerHTML = plans.map(cardHtml).join('');
-    $('cards').querySelectorAll('[data-plan]').forEach(function (b) {
-      b.onclick = function () { buy(b.getAttribute('data-plan')); };
+    bindPlanButtons();
+  }
+
+  function emptyError(message) {
+    $('cards').setAttribute('aria-busy', 'false');
+    $('cards').innerHTML = '<div class="empty"><b>套餐加载失败</b>' + UI.esc(message || '检查网络后重试。') +
+      '<div style="margin-top:16px"><button class="btn plain" data-retry type="button">重试</button></div></div>';
+    var b = $('cards').querySelector('[data-retry]');
+    if (b) b.onclick = function () { if (sync) sync.run(); };
+  }
+
+  function applyMeta(m) {
+    if (!m) return;
+    currency = m.currency || currency;
+    window.__currency = currency;
+    if (plans.length) render();
+  }
+
+  function applySub(s) {
+    if (!s) return;
+    provisioningText = s.status === 'provisioning' ? (s.status_text || '正在开通') : '';
+    $('note').innerHTML = noteHtml();
+  }
+
+  function applyPlans(list) {
+    var next = Array.isArray(list) ? list : [];
+    var key = JSON.stringify(next);
+    if (key === lastPlansKey) return false;
+    lastPlansKey = key;
+    plans = next;
+    render();
+    return true;
+  }
+
+  function apply(name, r) {
+    if (!r || r.data == null) return;
+    if (name === 'meta') applyMeta(r.data);
+    if (name === 'plans') applyPlans(r.data);
+    if (name === 'subscription') applySub(r.data);
+  }
+
+  function hitOf(name) {
+    try { return window.AppData ? AppData[name].peek() : null; } catch (e) { return null; }
+  }
+
+  function maxAt(list) {
+    var at = 0;
+    list.forEach(function (r) { if (r && r.meta.updatedAt > at) at = r.meta.updatedAt; });
+    return at;
+  }
+
+  function minAt(list) {
+    var at = 0;
+    list.forEach(function (r) {
+      var t = r && r.meta && r.meta.updatedAt;
+      if (t && (!at || t < at)) at = t;
     });
+    return at;
+  }
+
+  async function loadOne(name, force, errors) {
+    var hit = hitOf(name);
+    if (hit) apply(name, hit);
+    try {
+      var r = await AppData[name].get({ refresh: !!force });
+      apply(name, r);
+      if (r && r.error) errors.push(r.error);
+      return r;
+    } catch (e) {
+      if (e && e.status === 401) { Api.clearToken(); UI.go('login.html'); return null; }
+      errors.push(e);
+      return null;
+    }
+  }
+
+  async function loadAll(manual) {
+    if (loading) return { state: 'fresh', message: '正在刷新…' };
+    loading = true;
+
+    var names = ['meta', 'plans'];
+    if (Api.hasToken()) names.push('subscription');   // 匿名订阅请求会 401，别把匿名用户踢去登录
+    var hits = names.map(hitOf);
+    var need = manual || hits.some(function (h) { return !h || h.meta.dirty || h.meta.staleReason === 'business_expired'; });
+    if (need && sync) sync.loading(manual ? '正在刷新套餐…' : '正在同步…');
+
+    var errors = [];
+    var jobs = [
+      loadOne('meta', manual, errors),
+      loadOne('plans', manual, errors),
+    ];
+    if (Api.hasToken()) jobs.push(loadOne('subscription', manual, errors));
+    var done = await Promise.all(jobs);
+    var at = manual ? Date.now() : maxAt(done);
+    loading = false;
+
+    if (errors.length) {
+      if (plans.length) {
+        if (sync) sync.offline(at);
+        if (manual) UI.toast('部分信息刷新失败', 'bad');
+      } else {
+        emptyError((errors[0] && errors[0].message) || '检查网络后重试。');
+        if (sync) sync.error('套餐加载失败，点刷新重试');
+        if (manual) UI.toast('刷新失败', 'bad');
+      }
+      UI.log('warn', '套餐同步失败：' + ((errors[0] && errors[0].message) || '未知错误'));
+      return { state: plans.length ? 'offline' : 'error', message: plans.length ? '部分信息刷新失败' : '套餐加载失败' };
+    }
+
+    if (sync) {
+      if (done.some(function (r) { return r && r.meta.stale; })) sync.stale(minAt(done));
+      else sync.fresh(at || Date.now());
+    }
+    if (manual) UI.toast('已刷新', 'ok');
+    return { state: 'fresh', message: '已刷新' };
+  }
+
+  function refreshAll() {
+    return loadAll(true);
   }
 
   function payPanel(html) {
@@ -100,8 +235,49 @@ UI.page(function () {
 
   function successPanel() {
     payPanel('<div class="state-label" style="font-size:var(--fs-body)">支付成功</div>' +
-      '<p class="note" style="margin-top:4px">订阅已生效。</p>' +
-      '<a class="btn primary" href="index.html" style="margin-top:12px">去连接</a>');
+      '<p class="note" style="margin-top:4px">正在为你开通订阅…</p>');
+    syncAfterPaid(0);
+  }
+
+  // 支付成功后：轮询 /subscription，拿到 active+code 就同步给壳。
+  // 正常是秒级；仍 provisioning 时只用 CRM 的 status_text，不自己编等待时长。
+  async function syncAfterPaid(tries) {
+    var s = null;
+    try {
+      s = await Api.subscription();
+      AppData.subscription.save(s);
+      if (s && s.status === 'active' && s.code) {
+        await activateCurrent(s.code);
+        AppData.paymentSucceeded();
+        payPanel('<div class="state-label" style="font-size:var(--fs-body)">订阅已生效</div>' +
+          '<p class="note" style="margin-top:4px">' + UI.esc(s.status_text || '可以连接了。') + '</p>' +
+          '<a class="btn primary" href="index.html" style="margin-top:12px">去连接</a>');
+        return;
+      }
+    } catch (e) {
+      if (e && e.status === 401) { UI.go('login.html'); return; }
+    }
+    if (tries >= 30) {
+      payPanel('<div class="state-label" style="font-size:var(--fs-body)">正在开通</div>' +
+        '<p class="note" style="margin-top:4px">' +
+        UI.esc((s && s.status_text) || '开通后即可连接；也可以到账户页刷新。') + '</p>' +
+        '<a class="btn plain" href="account.html" style="margin-top:12px">到账户刷新</a>');
+      return;
+    }
+    setTimeout(function () { syncAfterPaid(tries + 1); }, 2000);
+  }
+
+  async function activateCurrent(code) {
+    if (!window.bridge || !code) return;
+    try {
+      var st = await bridge.state();
+      if (st && (st.status === 'connected' || st.status === 'connecting')) {
+        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续激活 */ }
+      }
+      await bridge.activate(code);
+    } catch (e) {
+      UI.toast(UI.errText(e, '激活失败，请到账户页刷新重试'), 'bad');
+    }
   }
 
   async function pollOrder(code, tries) {
@@ -154,6 +330,7 @@ UI.page(function () {
     var order;
     try {
       order = await Api.createOrder({ plan_id: p.plan_id, payment_method: method.id });
+      AppData.orderCreated();
     } catch (e) {
       UI.toast(UI.errText(e, '下单失败，请稍后再试'), 'bad');
       return;
@@ -188,34 +365,23 @@ UI.page(function () {
     startCheckout(p, method);
   }
 
-  async function load() {
-    $('cards').innerHTML = '<div style="padding:8px 0"><div class="skeleton-row" style="height:180px"></div>' +
-      '<div class="skeleton-row" style="height:180px"></div></div>';
-    try {
-      plans = await Api.plans();
-      render();
-    } catch (e) {
-      $('cards').innerHTML = '<div class="empty"><b>套餐加载失败</b>' + UI.esc(UI.errText(e)) +
-        '<div style="margin-top:16px"><button class="btn plain" id="retry" type="button">重试</button></div></div>';
-      var b = document.getElementById('retry');
-      if (b) b.onclick = load;
+  // 启动：先画本地缓存；缺失/dirty 才联网。没有缓存时保留骨架并提示加载。
+  (function boot() {
+    var names = ['meta', 'plans'];
+    if (Api.hasToken()) names.push('subscription');
+    var hits = names.map(hitOf);
+    hits.forEach(function (hit, i) { if (hit) apply(names[i], hit); });
+
+    var need = hits.some(function (h) { return !h || h.meta.dirty || h.meta.staleReason === 'business_expired'; });
+    if (need) {
+      loadAll(false);
+    } else if (sync) {
+      var at = maxAt(hits);
+      if (hits.some(function (h) { return h && h.meta.stale; })) sync.stale(minAt(hits));
+      else if (at) sync.fresh(at);
+      else sync.fresh(0, '已是最新');
     }
-  }
-
-  Api.meta().then(function (m) {
-    currency = (m && m.currency) || currency;
-    window.__currency = currency;
-    render();
-  }).catch(function () { /* 价格仍可用 plan.currency */ });
-
-  Api.subscription().then(function (s) {
-    if (s && s.status === 'provisioning') {
-      provisioningText = s.status_text || '正在开通';
-      $('note').innerHTML = noteHtml();
-    }
-  }).catch(function () { /* 匿名/离线：不挡浏览 */ });
-
-  load();
+  })();
 });
 </script>
 </body>

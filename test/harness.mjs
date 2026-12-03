@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Playwright 的角色：
- *   · 模拟壳（shells/mock/bridge.js，与 Studio 预览同一份）→ 断言 UI 与壳的交互
+ *   · 模拟壳（shells/mock/bridge.js，与 app-studio 预览同一份）→ 断言 UI 与壳的交互
  *   · 假 CRM（同一套 /api/app/v1 端点与信封）→ 断言 UI 只渲染服务端字段
  *   · 品牌注入（拦截 _brand.js）→ 断言"只改 app.json 就能换品牌"
  */
@@ -381,7 +381,7 @@ export async function openPage(page, path, opts = {}) {
     if (r.status() >= 400 && u.startsWith(ORIGIN)) errors.push(`http ${r.status()} ${u}`);
   });
 
-  await page.addInitScript((cfg) => { window.__MOCK_SHELL_CONFIG = cfg; }, MOCK_SHELL_CONFIG);
+  await page.addInitScript((cfg) => { window.__MOCK_SHELL_CONFIG = cfg; }, opts.shell || MOCK_SHELL_CONFIG);
   await page.addInitScript(MOCK_SHELL);
   if (opts.auth !== false) {
     // 只种一次：登出后应用会清 token，后续导航不能再被测试塞回去
@@ -402,6 +402,13 @@ export async function openPage(page, path, opts = {}) {
     await page.route('**/api/app/v1/**', (route) => route.abort());
   } else {
     await mockCrm(page, opts.scenario || createScenario());
+    if (opts.delayMs) {
+      // 后注册的路由先匹配：先等 delayMs，再 fallback 给假 CRM。
+      await page.route('**/api/app/v1/**', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
+        await route.fallback();
+      });
+    }
   }
   await useBrand(page, opts.brand || BRAND, opts.settings || null);
 

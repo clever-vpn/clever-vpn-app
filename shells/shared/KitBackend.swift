@@ -1,8 +1,12 @@
-import AppKit
 import Combine
 import CleverVpnKit
 import CleverVpnShellCore
 import Foundation
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// 用闭源 kit（CleverVpnKit）实现 `ShellBackend`。只做映射、归一化、订阅；业务判断全在 kit/服务端。
 @MainActor
@@ -25,13 +29,21 @@ final class KitBackend: ShellBackend {
         VPNTrafficModel.shared.setViewGateOpen(true)
     }
 
-    /// App 启动时调一次：系统扩展的激活由 App 发起（首次会弹系统设置授权）。
-    static func installExtensionIfNeeded() {
-        ExtensionInstaller().activateIfNeeded()
-    }
+    /// App 启动时调一次（仅 macOS 直发版）：系统扩展的激活由 App 发起（首次会弹系统设置授权）。
+    /// MAS / iOS 的 NE 是随包内嵌的应用扩展，没有 system extension 可装；`DIRECT` 只有
+    /// CleverVpnEx target 定义，`ExtensionInstaller` 也只编进那个 target。
+    #if os(macOS) && DIRECT
+        static func installExtensionIfNeeded() {
+            ExtensionInstaller().activateIfNeeded()
+        }
+    #endif
 
     func capabilities() async -> [String: Any] {
-        ["bridge": "3", "platform": "macos", "store": NSNull()]
+        #if os(iOS)
+            return ["bridge": "3", "platform": "ios", "store": "apple"]
+        #else
+            return ["bridge": "3", "platform": "macos", "store": NSNull()]
+        #endif
     }
 
     func activate(key: String) async throws {
@@ -136,9 +148,13 @@ final class KitBackend: ShellBackend {
         guard let target = URL(string: url), target.scheme == "https" else {
             throw ShellError.internalError("只允许 https 链接")
         }
-        if !NSWorkspace.shared.open(target) {
-            throw ShellError.internalError("没能在系统浏览器里打开链接")
-        }
+        #if os(iOS)
+            await UIApplication.shared.open(target)
+        #else
+            if !NSWorkspace.shared.open(target) {
+                throw ShellError.internalError("没能在系统浏览器里打开链接")
+            }
+        #endif
     }
 
     func crmRequest(_ request: CrmRequestInfo) async throws -> CrmResultInfo {

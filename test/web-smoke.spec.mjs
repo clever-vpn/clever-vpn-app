@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { FROZEN_BANNED, openPage, createScenario, mockCrm, useBrand, BRAND, BRAND_ALT } from './harness.mjs';
+import { FROZEN_BANNED, MOCK_SHELL_CONFIG, openPage, createScenario, mockCrm, useBrand, BRAND, BRAND_ALT } from './harness.mjs';
 
 /**
  * web/ 的行为门禁：假壳 + 假 CRM + 真 Chromium。
@@ -20,6 +20,7 @@ const PAGES = [
   { id: 'split', path: '/split.html', ready: '#swIp' },
   { id: 'region', path: '/region.html', ready: '#list .row' },
   { id: 'redeem', path: '/redeem.html', ready: '#gifts' },
+  { id: 'logs', path: '/logs.html', ready: '#clear' },
 ];
 
 const VIEWPORTS = [
@@ -110,10 +111,10 @@ test('登录：错误码整句来自服务端信封', async ({ page }) => {
 
 test('连接：激活 → 连接 → 已连接 → 断开；激活码不进 DOM', async ({ page }) => {
   const errors = await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#subbar')).toContainText('已订阅');
   await expect(page.locator('#pwr')).toHaveAttribute('data-s', 'disconnected');
 
   await page.click('#pwr');
+  await expect(page.locator('#subbar')).toContainText('已订阅');
   await expect(page.locator('#label')).toHaveText('已连接');
   await expect(page.locator('#time')).toBeVisible();
   await expect(page.locator('#stats')).toBeVisible();
@@ -139,7 +140,6 @@ for (const [code, title] of [
 ]) {
   test(`错误码 ${code}：有文案与出口`, async ({ page }) => {
     await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-    await expect(page.locator('#subbar')).toContainText('已订阅');
     await page.evaluate((c) => window.__setShell({ status: 'error', error: { code: c, message: 'x' } }), code);
     const notice = page.locator('#notice');
     await expect(notice).toContainText(title);
@@ -149,16 +149,57 @@ for (const [code, title] of [
   });
 }
 
-test('离线启动：CRM 不可达时页面照常开，已激活的隧道能连上', async ({ page }) => {
+test('离线启动：已登录 + CRM 不可达时页面照常开，已激活的隧道能连上', async ({ page }) => {
   const errors = await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }), offline: true });
-  await expect(page.locator('#notice')).toContainText('暂时无法加载订阅信息');
   await page.evaluate(() => window.__activate());
   await page.click('#pwr');
   await expect(page.locator('#label')).toHaveText('已连接');
   expect(errors.filter((e) => !e.includes('net::ERR_FAILED'))).toEqual([]);
 });
 
-test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览）', async ({ page }) => {
+test('登录门禁：无 token 访问主界面 → 欢迎页（即使隧道已激活）', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    auth: false,
+    shell: { ...MOCK_SHELL_CONFIG, activated: true },
+    scenario: createScenario({ session: 'active' }),
+  });
+  await expect(page).toHaveURL(/welcome\.html/);
+});
+
+test('无订阅点连接 → 去套餐页', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'none' }) });
+  await page.click('#pwr');
+  await expect(page).toHaveURL(/plans\.html/);
+});
+
+test('开通中点连接 → 显示正在开通，不去套餐页', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'provisioning' }) });
+  await page.click('#pwr');
+  await expect(page.locator('#notice')).toContainText('正在开通');
+  expect(page.url()).toContain('index.html');
+});
+
+test('账户页：诊断不出现激活码，刷新按钮可用', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#diag')).toContainText('订阅生效中');
+  expect(await page.locator('#diag').innerText()).not.toContain('激活码');
+  expect(await page.content()).not.toContain('ACT-KEY-MUST-NOT-RENDER');
+  await page.click('#refreshSub');
+  await expect(page.locator('.toast').last()).toContainText('已刷新');
+});
+
+test('登录后同步订阅并激活', async ({ page }) => {
+  await openPage(page, '/login.html', { auth: false, scenario: createScenario({ session: 'active' }) });
+  await page.fill('#email', 'user@example.test');
+  await page.click('#btnSend');
+  await page.fill('#code', '123456');
+  await page.click('#btnVerify');
+  await expect(page).toHaveURL(/index\.html/);
+  // 登录页的调用记录随导航清空；壳的激活状态落在 localStorage（mock 与真壳同形）
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('app.activated') || 'false'))).toBe(true);
+});
+
+test('无壳：fail-closed 守卫，不伪造线路/连接', async ({ page }) => {
   await page.addInitScript(() => {
     try {
       localStorage.setItem('app.session', 'sess_mock');
@@ -169,18 +210,18 @@ test('无壳时 bridge.js 的 mock 与真壳同形（本地开发/Studio 预览�
   await mockCrm(page, createScenario({ session: 'active' }));
   await useBrand(page, BRAND);
   await page.goto('/index.html');
-  expect(await page.evaluate(() => typeof window.bridge.crmRequest)).toBe('undefined');
-  await expect(page.locator('#subbar')).toContainText('已订阅');
-  await expect(page.locator('#recent .row').first()).toBeVisible();
-  await page.click('#pwr');
-  await expect(page.locator('#label')).toHaveText('已连接', { timeout: 5000 });
-  await page.click('#pwr');
-  await expect(page.locator('#label')).toHaveText('未连接');
+  expect(await page.evaluate(() => window.__SHELL_MISSING__)).toBe(true);
+  await expect(page.locator('#shell-guard')).toBeVisible();
+  await expect(page.locator('#shell-guard')).toContainText('缺少系统组件');
+  const err = await page.evaluate(() => window.bridge.connect().then(() => null, (e) => e));
+  expect(err && err.code).toBe('INTERNAL');
+  await expect(page.locator('#label')).not.toHaveText('已连接');
 });
 
 test('CRM 传输：有壳时走 bridge.crmRequest', async ({ page }) => {
   await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#subbar')).toContainText('已订阅');
+  // 正常使用不主动请求 CRM；点连接（未激活）时才取订阅并激活
+  await page.click('#pwr');
   const methods = await page.evaluate(() => window.__callsByMethod());
   expect(methods).toContain('crmRequest');
 });
@@ -241,10 +282,17 @@ test('购买：选择支付方式 → 下单 → 打开收银台 → 轮询到�
   expect(sc.lastOrder).toEqual({ order_code: 'ord_new', plan_id: 'p_month', method: 'alipay' });
 
   sc.paid = true;   // 用户在系统浏览器里付完款
-  await expect(page.locator('#paybox')).toContainText('支付成功');
+  await expect(page.locator('#paybox')).toContainText('订阅已生效');
+  await expect(page.locator('#paybox')).toContainText('去连接');
+
+  // 支付轮询是 GET，但必须走原始 /orders/{code}，不能读展示缓存。
+  const calls = await page.evaluate(() => window.__calls().filter((c) => c.method === 'crmRequest'));
+  expect(calls.some((c) => c.req.path === '/quote')).toBe(true);
+  expect(calls.some((c) => c.req.path === '/orders')).toBe(true);
+  expect(calls.some((c) => c.req.path === '/orders/ord_new')).toBe(true);
 });
 
-test('购买：匿名时按钮指向登录，不放行下单', async ({ page }) => {
+test('购买：匿名可看套餐，点击购买 → 登录', async ({ page }) => {
   await openPage(page, '/plans.html', { auth: false, scenario: createScenario({ session: 'anon' }) });
   await expect(page.locator('[data-studio-id="plans.card.p_month"] button')).toHaveText('登录后订阅');
   await page.click('[data-studio-id="plans.card.p_month"] button');
@@ -433,4 +481,235 @@ test('settings.theme：preset 和颜色变量在页面加载前生效', async ({
   expect(vars.surface).toBe('#040506');
   expect(vars.text).toBe('#070809');
   expect(vars.settings.theme.preset).toBe('dark');
+});
+
+// ── app 本地缓存 / 刷新 / 错误块 / 诊断日志（2026-12-02）────────
+
+test('慢 CRM：账户页先出骨架与同步条，再出数据', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const errors = await openPage(page, '/account.html', {
+    delayMs: 1200,
+    scenario: createScenario({ session: 'active' }),
+  });
+  await expect(page.locator('.topbar h1')).toHaveText('账户');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'loading');
+  await expect(page.locator('#sub .sk-card')).toBeVisible();
+  await expect(page.locator('#orders .sk-row')).toBeVisible();
+  await expect(page.locator('#email')).toHaveText('user@example.test', { timeout: 8000 });
+  expect(errors).toEqual([]);
+});
+
+test('app 本地缓存：重载不联网，显示上次同步', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#orders')).toContainText('月付');
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+
+  await page.reload();
+  await expect(page.locator('#email')).toHaveText('user@example.test');
+  await expect(page.locator('#orders')).toContainText('月付');
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'fresh');
+  await expect(page.locator('#sync')).toContainText('上次同步');
+  expect(await page.evaluate(() => window.__callsByMethod())).not.toContain('crmRequest');
+});
+
+test('app 本地缓存：再旧也不自动清/联网，只提示可能不是最新', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+
+  await page.evaluate(() => {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith('app.crm.v2.')) continue;
+      const entry = JSON.parse(localStorage.getItem(k));
+      entry.at = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      localStorage.setItem(k, JSON.stringify(entry));
+    }
+  });
+  await page.reload();
+  await expect(page.locator('#email')).toHaveText('user@example.test');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'stale');
+  await expect(page.locator('#sync')).toContainText('可能不是最新');
+  expect(await page.evaluate(() => window.__callsByMethod())).not.toContain('crmRequest');
+
+  await page.click('#refreshSub');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'fresh');
+  expect(await page.evaluate(() => window.__callsByMethod())).toContain('crmRequest');
+});
+
+test('业务失效：invalidate 后下次进入才同步', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+
+  await page.evaluate(() => window.Api.cached.invalidate('subscription'));
+  await page.reload();
+  await expect(page.locator('#email')).toHaveText('user@example.test');
+  await expect.poll(() => page.evaluate(() => window.__callsByMethod().filter((m) => m === 'crmRequest').length))
+    .toBeGreaterThan(0);
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'fresh');
+});
+
+test('真值请求：展示缓存命中时连接仍走原始 /subscription', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+
+  await page.goto('/index.html');
+  await expect(page.locator('#recent .row').first()).toBeVisible();
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('已连接');
+
+  const calls = await page.evaluate(() => window.__calls().filter((c) => c.method === 'crmRequest'));
+  expect(calls.some((c) => c.req.path === '/subscription')).toBe(true);
+  expect(calls.some((c) => c.req.path === '/quote' || c.req.path === '/orders')).toBe(false);
+});
+
+test('缓存隐私：不含激活码/token；登出清空', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#giftDot .pill')).toHaveText('2');
+
+  const dump = await page.evaluate(() => {
+    const out = [];
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('app.crm.v2.')) out.push([k, localStorage.getItem(k)]);
+    }
+    return JSON.stringify(out);
+  });
+  expect(dump).not.toContain('ACT-KEY-MUST-NOT-RENDER');
+  expect(dump).not.toContain('sess_test');
+  expect(dump).not.toMatch(/"code"\s*:/);
+  expect(await page.content()).not.toContain('ACT-KEY-MUST-NOT-RENDER');
+
+  await page.locator('#logout').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await page.click('#logout');
+  await page.click('.sheet [data-act="ok"]');
+  await expect(page).toHaveURL(/welcome\.html$/);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('app.crm.v2.')).length)).toBe(0);
+});
+
+test('错误块：详情跨状态/错误变化保持展开，可关闭且同一错误不重弹', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
+
+  await page.evaluate(() => window.__setShell({ status: 'error', error: { code: 'INTERNAL', message: 'boom-a' } }));
+  await expect(page.locator('#notice')).toContainText('连接失败');
+  await page.click('#notice details summary');
+  expect(await page.locator('#notice details').evaluate((d) => d.open)).toBe(true);
+
+  // 流量 tick 不应重绘详情
+  await page.evaluate(() => window.__setShell({ bytesIn: 123 }));
+  expect(await page.locator('#notice details').evaluate((d) => d.open)).toBe(true);
+
+  // 换一条错误（sig 变化）重建块，但保留展开态
+  await page.evaluate(() => window.__setShell({ status: 'error', error: { code: 'INTERNAL', message: 'boom-b' } }));
+  expect(await page.locator('#notice details').evaluate((d) => d.open)).toBe(true);
+
+  await page.click('#notice .alert-x');
+  await expect(page.locator('#notice')).toBeEmpty();
+
+  // 同一错误再推（先断一下制造状态变化）仍不重弹
+  await page.evaluate(() => window.__setShell({ status: 'disconnected', error: null }));
+  await page.evaluate(() => window.__setShell({ status: 'error', error: { code: 'INTERNAL', message: 'boom-b' } }));
+  await expect(page.locator('#notice')).toBeEmpty();
+
+  // 连接成功清除 dismissal；新错误重新出现
+  await page.evaluate(() => window.__setShell({ status: 'connected', since: Date.now(), line: { id: 1, label: '香港 01' } }));
+  await expect(page.locator('#label')).toHaveText('已连接');
+  await page.evaluate(() => window.__setShell({ status: 'error', error: { code: 'INTERNAL', message: 'boom-c' } }));
+  await expect(page.locator('#notice')).toContainText('连接失败');
+});
+
+test('日志订阅伪错误：不显示错误块，写入诊断日志', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
+  await page.evaluate(() => window.__setShell({
+    status: 'error',
+    error: { code: 'INTERNAL', message: 'Log subscription disconnected: boom' },
+    since: Date.now(),
+    line: { id: 1, label: '香港 01' },
+  }));
+  await expect(page.locator('#label')).toHaveText('已连接');
+  await expect(page.locator('#notice')).toBeEmpty();
+  const diag = await page.evaluate(() => localStorage.getItem('app.diag.v1') || '');
+  expect(diag).toContain('已忽略');
+
+  await page.goto('/logs.html');
+  await expect(page.locator('#logs')).toContainText('已忽略');
+});
+
+test('诊断日志 UI：账户最近 3 条 + 独立页筛选/清空', async ({ page }) => {
+  await page.addInitScript(() => {
+    try {
+      const now = Date.now();
+      localStorage.setItem('app.diag.v1', JSON.stringify([
+        { t: now - 3000, l: 'info', m: '信息一' },
+        { t: now - 2000, l: 'warn', m: '警告一' },
+        { t: now - 1000, l: 'error', m: '错误一' },
+        { t: now, l: 'error', m: '错误二' },
+      ]));
+    } catch (e) {}
+  });
+
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#recentLogs .log-row')).toHaveCount(3);
+  await expect(page.locator('#recentLogs')).toContainText('错误二');
+  await expect(page.locator('#logCount')).toHaveText('4 条');
+
+  await page.goto('/logs.html');
+  await expect(page.locator('#logs .log-row')).toHaveCount(4);
+  await page.click('[data-level="error"]');
+  await expect(page.locator('#logs .log-row')).toHaveCount(2);
+  await expect(page.locator('#logs')).toContainText('错误二');
+  await expect(page.locator('#logs')).not.toContainText('信息一');
+
+  await page.click('#clear');
+  await page.click('.sheet [data-act="ok"]');
+  await expect(page.locator('#logs .log-row')).toHaveCount(0);
+  await expect(page.locator('#empty')).toBeVisible();
+});
+
+test('线路：缓存先显示；手动刷新；刷新失败保留列表', async ({ page }) => {
+  await openPage(page, '/lines.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#list .row')).toHaveCount(6);
+
+  await page.click('#sync [data-sync-refresh]');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'fresh');
+  expect(await page.evaluate(() => window.__calls().filter((c) => c.method === 'lines' && c.refresh === true).length))
+    .toBeGreaterThan(0);
+
+  await page.evaluate(() => {
+    window.bridge.lines = function (opts) {
+      if (opts && opts.refresh) return Promise.reject({ code: 'NETWORK', message: '刷新失败' });
+      return Promise.resolve({ lines: [] });
+    };
+  });
+  await page.click('#sync [data-sync-refresh]');
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'offline');
+  await expect(page.locator('#list .row')).toHaveCount(6);
+});
+
+test('套餐缓存：重载不联网', async ({ page }) => {
+  await openPage(page, '/plans.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('[data-studio-id="plans.card.p_month"]')).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('[data-studio-id="plans.card.p_month"]')).toBeVisible();
+  await expect(page.locator('#sync')).toHaveAttribute('data-state', 'fresh');
+  expect(await page.evaluate(() => window.__callsByMethod())).not.toContain('crmRequest');
+});
+
+test('刷新入口：首页/线路/套餐/账户/兑换都有同步条与刷新按钮', async ({ page }) => {
+  for (const path of ['/index.html', '/lines.html', '/plans.html', '/account.html', '/redeem.html']) {
+    await openPage(page, path, { scenario: createScenario({ session: 'active' }) });
+    await expect(page.locator('#sync')).toBeVisible();
+    await expect(page.locator('#sync [data-sync-refresh]')).toBeVisible();
+  }
+});
+
+test('logs：空态、无横向溢出、有 studio 锚点', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const errors = await openPage(page, '/logs.html', { scenario: createScenario({ session: 'active' }) });
+  await expect(page.locator('#empty')).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+  expect(await page.locator('[data-studio-id]').count()).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
 });

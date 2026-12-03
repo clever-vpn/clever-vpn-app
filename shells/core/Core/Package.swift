@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "CleverVpnShellCore",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v13), .iOS(.v15)],
     products: [
         .library(name: "CleverVpnShellCore", targets: ["CleverVpnShellCore"]),
     ],

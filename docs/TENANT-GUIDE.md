@@ -123,7 +123,7 @@ vi app/web/welcome.html
 
 | 参数 | 在哪 | 谁来改 |
 |---|---|---|
-| `bundle_id.{android,ios,macos,windows}` | `app.lock.json` | 机器生成（Studio 首次发布时，**bundle_id 必须你确认**）；上架后不可改 |
+| `bundle_id.{android,ios,macos,macos_ex,windows}` | `app.lock.json` | 机器生成（Studio 首次发布时，**bundle_id 必须你确认**）；上架后不可改。`macos_ex` 是 macOS 直发版的包名，缺省 = `macos + ".ex"`（与商店版分开才能同机并存） |
 | 闭源核心版本 | 平台维护（不在你改的文件里） | **你不要动** |
 | cf-api 地址 | kit 内嵌 | —— |
 | bridge 版本 | `scripts/lib/web-check.mjs`（闸门） | 平台维护，不要动 |
@@ -140,6 +140,19 @@ vi app/web/welcome.html
 仓库自带的 `app/assets/icon.png` 是占位图：本地构建只警告，**正式出包会失败**。
 `logo` 不填就回落到 `icon`（只准备一张 PNG 也能跑）；彩色 PNG 也可以当 logo，但暗色下不会被反白。
 
+**各平台源图（可选）**：默认全部由 `icon` 派生。需要"每个平台不同图形"时，只放要覆盖的那几个；
+**放进去就生效，删掉就回到派生**，不改 `settings.json`：
+
+| 槽位 | 路径（相对 `app/`） | 规格 |
+|---|---|---|
+| Android 自适应 | `assets/platform/android/{foreground,background,monochrome}.png` | 432²、PNG（前景/单色可带 alpha；主体放中央 66.7%） |
+| iOS | `assets/platform/ios/{icon,icon-dark,icon-tinted}.png` | 1024²、PNG、无 alpha（dark/tinted 缺省由系统推导） |
+| macOS | `assets/platform/macos/icon.png` | 1024²、PNG、无 alpha |
+| Windows | `assets/platform/windows/icon.png` | 1024²、PNG、无 alpha |
+
+白名单之外的文件会让 `validate` 失败（`app.platform-assets`）；**整套 `AppIcon.appiconset` 不收**
+（Xcode 14+ 从单张 1024 自动生成全部尺寸）。
+
 ## 三、`app/web/` 里可以改什么
 
 | 可以改 ✓ | 不要改 ✗ |
@@ -155,7 +168,7 @@ vi app/web/welcome.html
 node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
 node scripts/check-web.mjs         # 14 条静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
-npx playwright test                # 10 页点击流 + 三档视口 × 深浅主题截图
+npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/诊断日志
 ```
 
 build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必须全绿。规则来自
@@ -166,6 +179,7 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 | `app.config` | `settings.json` 字段白名单、必填、`color #rrggbb`、`theme` 格式 |
 | `app.icon` | 图标 1024² PNG、无 alpha、≤1MB |
 | `app.logo` | logo 存在、PNG/SVG、≤256KB；PNG 正方形 |
+| `app.platform-assets` | 平台源图（可选）：路径白名单、PNG、尺寸 / alpha 按槽位规格 |
 | `web.limits` | 单文件 ≤1MB、总量 ≤8MB、≤200 文件、深度 ≤3、无 `.DS_Store` |
 | `web.index` | `web/index.html` 存在 |
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |
@@ -189,7 +203,7 @@ cd app/web && python3 -m http.server 8000
 # 打开 http://localhost:8000/welcome.html
 ```
 
-- 浏览器里没有壳 ⇒ `app/web/bridge.js` 自动启用**最小 fallback**（线路、连接状态、协议、分流都可用）。
+- 浏览器里没有壳 ⇒ `sdk/web/shell-guard.js`（构建注入）fail-closed：页面显示“缺少系统组件”，**不能连接**。正式 App 必须有壳。
 - 想看「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态，注入仓库里的模拟壳
   `shells/mock/bridge.js`（Studio 预览与 `web-smoke` 用的就是它）。
 - 登录/购买需要真 CRM：`app.lock.json.crm` 由 Studio 写；直接 fork 时按 `app-json` 契约维护
@@ -201,7 +215,8 @@ cd app/web && python3 -m http.server 8000
 | ✗ | 原因 |
 |---|---|
 | 在 UI 里判断"能不能连" | 授权在服务端；UI 判断只会出错 |
-| 把服务端状态缓存并长期信任 | 以 `state()` 为准，UI 只是呈现 |
+| 把显示缓存当作连接/授权依据 | 缓存只用于显示；连接看 `state()`，激活/报价/下单/支付轮询/领取/兑换/登录走原始接口 |
+| 按时间清空或自动刷新 CRM 缓存 | 它是 app 本地展示缓存；只在业务失效或用户刷新时同步，时间只提示“可能不是最新” |
 | 修改 `bridge` 契约 | 会破坏其它租户的模板兼容性 |
 | 在 `app/web/` 引用外部 CDN 脚本 | `web-contract` 会拦下（离线必须可用） |
 | 把 `code`（激活码）展示/写日志/拼进 URL | `clients` §5：它不是秘密，但永远不该被看见 |
@@ -216,11 +231,23 @@ dist/
 └── manifest.json   品牌 / 版本 / CRM 地址 / bundle_id / 构建时间（壳读 base 与包名）
 ```
 
-平台安装包由 `shells/` 的构建产出（Windows `msi`、macOS `dmg`、Android `apk`/`aab`），
+平台安装包由 `shells/` 的构建产出（Windows `msi`、macOS `dmg`、Android `apk`/`aab`、iOS `ipa`），
 **由 GitHub Actions 生成并在 Release 里提供下载**：Actions → `app-release` → Run workflow，
-`platform` 选 `android` / `apple` / `windows`（`all` = 所有已实现的平台）。
-壳落地前选这三项会**直接失败并告诉你缺什么**（不会建出没有资产的 release），
-现阶段只有 `web` 能出包。细节见 [`RELEASE.md`](RELEASE.md)。
+`platform` 选 `android` / `apple` / `windows` / `ios`（`all` = 所有已实现的平台）。
+显式选一个还没落地的平台会**直接失败并告诉你缺什么**（不会建出没有资产的 release）。
+
+iOS **只有商店渠道**：产物是 `.ipa`，只能走 App Store Connect / TestFlight；没有 `APPLE_IOS_*`
+签名材料时构建只做 unsigned archive 验证编译，不出 IPA，`all` 也会跳过它。
+
+Windows 的产物是 **3 个架构的 MSI**（x64 / x86 / ARM64）+ 一个 `Setup.exe`；`Setup.exe` 会按机器架构
+下载并安装对应的 MSI。自动更新/自己托管 CDN 时，把 3 个 MSI 传到同一目录并把
+`WINDOWS_DOWNLOAD_BASE_URL` 设成那个目录。上架 Microsoft Store 还需要 Partner Center 的
+Identity Name / Publisher（配成 `WINDOWS_STORE_*` 变量），才会额外产出 `.msixbundle`。
+
+Android 的产物是**两个 ABI 的 APK**（arm64-v8a / armeabi-v7a）+ 一个 `.aab`。Play 上传是**可选**的：
+配了 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 就自动传到 Play（默认 `internal` 轨道）；
+没配就下载 Release 里的 `.aab`，在 Play Console **手工上传**。前提是先配 `ANDROID_KEYSTORE_*` 完成签名。
+细节见 [`RELEASE.md`](RELEASE.md)。
 
 ## 七、发布前清单（上架商店那一次）
 
@@ -228,6 +255,6 @@ dist/
 - [ ] `links.terms` 已填（有自动续订内购时必须）
 - [ ] `links.support` 已填（审核会点"需要帮助"）
 - [ ] `app/assets/icon.png` 是最终图标（无 alpha、1024²）
-- [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致
+- [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致；`macos_ex`（直发）默认 `macos + ".ex"`
 - [ ] `app.lock.json.crm` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`
 - [ ] 跑一遍 `node scripts/build.mjs --check`（`RELEASE_TAG=v1.0.0 node scripts/build.mjs --check` 会按出包口径卡）

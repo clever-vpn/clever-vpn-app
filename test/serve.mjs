@@ -11,6 +11,8 @@ import { extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WEB = fileURLToPath(new URL('../app/web', import.meta.url));
+const SDK_WEB = fileURLToPath(new URL('../sdk/web', import.meta.url));
+const SDK_FILES = new Set(['api.js', 'data.js', 'shell-guard.js']);
 const PORT = Number(process.env.PORT || 8123);
 const HOST = '127.0.0.1';
 
@@ -32,9 +34,11 @@ createServer(async (req, res) => {
     let path = decodeURIComponent(url.pathname);
     if (path === '/' || path === '') path = '/index.html';
 
-    const abs = join(WEB, path);
-    // 目录穿越防线：解析后必须仍在 app/web/ 之内
-    if (abs !== WEB && !abs.startsWith(WEB + sep)) {
+    // SDK 是平台实现，不在 app/web；本地测试用叠加目录模拟构建注入。
+    const root = SDK_FILES.has(path.replace(/^\/+/, '')) ? SDK_WEB : WEB;
+    const abs = join(root, path);
+    // 目录穿越防线：解析后必须仍在选中的根之内
+    if (abs !== root && !abs.startsWith(root + sep)) {
       res.writeHead(403, { 'content-type': 'text/plain' }).end('forbidden');
       return;
     }

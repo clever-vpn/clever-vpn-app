@@ -44,3 +44,17 @@ test('docs/BRIDGE.md 的方法表 == 闸门 BRIDGE_METHODS', () => {
   assert.ok(names.size > 0, '没解析出任何方法');
   assert.deepEqual([...names].sort(), [...BRIDGE_METHODS].sort());
 });
+
+test('sdk/bridge.d.ts 的方法与版本 == gate 契约', () => {
+  const text = readFileSync(new URL('../sdk/bridge.d.ts', import.meta.url), 'utf8');
+  const start = text.indexOf('export interface Bridge {');
+  assert.ok(start >= 0, 'sdk/bridge.d.ts 里找不到 interface Bridge');
+  const section = text.slice(start, text.indexOf('\n}', start));
+  const names = new Set();
+  for (const line of section.split('\n')) {
+    const m = /^\s{2}([A-Za-z_$][\w$]*)(?:\?)?\s*\(/.exec(line);
+    if (m) names.add(m[1]);
+  }
+  assert.deepEqual([...names].sort(), [...BRIDGE_METHODS].sort());
+  assert.match(section, /bridge:\s*'3'/);
+});

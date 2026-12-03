@@ -4,8 +4,8 @@
 
 ```
 ┌───────────── app/（开源，租户改这里）─────────────┐
-│  10 页：欢迎 / 登录 / 连接 / 线路 / 套餐 / 账户   │
-│        / 设置 / 分流 / 地区 / 兑换                │
+│  11 页：欢迎 / 登录 / 连接 / 线路 / 套餐 / 账户   │
+│        / 设置 / 分流 / 地区 / 兑换 / 诊断日志      │
 │  纯 HTML/CSS/JS，单一来源，三端共用               │
 │  依赖只有三个：window.BRAND、bridge@3、CRM 契约   │
 └───────────────┬──────────────────────────────────┘
@@ -25,7 +25,7 @@
         服务端（闸门在这里）
 ```
 
-模拟壳（`shells/mock/bridge.js`）不在安装包里：它是「壳」的一份浏览器实现，Studio 预览与 CI 冒烟共用，让「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态在任何地方都能复现。
+模拟壳（`shells/mock/bridge.js`）不在安装包里：它是 app-studio 模拟运行用的「壳」，让租户在没有真实 App 时用真实 CRM 验证界面；CI 只复用同一份做契约校验。
 
 ## 页面为什么是多页
 
@@ -37,6 +37,31 @@
 
 约束：`app/web/index.html` 必须存在、`app.css` 必须定义 8 个品牌变量、页面里不得出现硬编码 `#rrggbb`。
 机器判定见 `scripts/lib/web-check.mjs`。
+
+## app 展示数据层（AppData@1）
+
+页面只通过 `AppData` 取展示数据；`sdk/web/api.js` 的 `Api.cached` 是数据层的内部实现，页面不直接用。
+标准接口见 [`clever-vpn-docs/shared/app-data.md`](../../../clever-vpn-docs/docs/contracts/shared/app-data.md)，
+类型见 [`sdk/app-data.d.ts`](sdk/app-data.d.ts)。
+
+- `AppData.<resource>.peek()`：同步读当前快照，首屏先画；`get()`：缓存优先，缺失/dirty/手动刷新才联网；
+  `save()`：只回填本地快照（去 code/token）；`invalidate()`：标 dirty，下次 `get` 才拉。
+- 资源：`meta`、`me`、`subscription`（无 code）、`plans`、`orders`、`gifts`。
+- `meta` 是 `instance` scope；`plans` 无 token 走 `anonymous`、有 token 走 `session`；其余按当前 token。
+  匿名/登录套餐不共用缓存；登录/登出/token 变化清空。
+- **不按时间过期**；`age` 只用于提示“上次同步/可能不是最新”，不自动清、不自动拉。
+- 订阅 `expires_at` 已过时，`get()` 在读取时重新校验一次；离线保留旧快照 + error。
+- 真值/命令（`/subscription` 激活取 code、`/quote`、创建订单、`/orders/{code}` 轮询、claim、redeem、登录）
+  永远走原始 `Api` 接口；缓存不是授权/连接依据。
+- 写缓存前递归删除 `code` / `session_token` / `turnstile_token`。
+
+## 平台 SDK 注入
+
+`app/web` 只放页面与设计资源；平台实现单独放在 `sdk/web/`（`api.js`、`data.js`、`shell-guard.js`）。
+页面仍按同名相对路径引用，构建时 `scripts/build.mjs` 把它们注入 `dist/web`；
+本地测试由 `test/serve.mjs` 叠加，app-studio 预览从草稿 aux `sdk_web` 注入。没有壳时 `shell-guard.js` fail-closed：不模拟线路/连接，只显示重新安装提示。
+因此 `studio/app` 孤儿分支与设计包都不携带这三个文件，平台升级不会卡在租户设计分支。
+旧草稿里的 `app/web` 同名文件只作兼容回退。
 
 ## 为什么 UI 用 Web 技术
 

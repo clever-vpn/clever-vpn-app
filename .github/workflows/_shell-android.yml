@@ -1,5 +1,9 @@
 # Android 壳：可被 app-release.yml 调用（workflow_call），也可单独 dispatch / 分支 push 验证。
-# 有 keystore secrets 时签名；没有就出未签名包（只用于构建/功能验收）。
+#
+# - 产物：按 ABI 拆分的 APK（arm64-v8a / armeabi-v7a）+ AAB；
+# - 有 keystore secrets 时签名；没有就出未签名包（只用于构建/功能验收，不能上传 Play）；
+# - 有 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 时自动上传到 Play 指定轨道（默认 internal），
+#   没有就只产出 AAB 作为 Release 资产，租户在 Play Console 手工上传。
 name: shell-android
 
 on:
@@ -23,6 +27,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,7 +69,32 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # 手动 dispatch 额外出 debug 签名 APK（可侧载联调；正式发布不产出）
+          BUILD_DEBUG_APK: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: bash shells/android/ci/build.sh
+
+      - name: 读 Android 包名（Play 上传用）
+        id: meta
+        run: echo "package=$(node -p 'require("./dist/manifest.json").bundle_id.android')" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 Google Play（可选：service account + 签名材料都齐才跑）
+        if: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 != '' && env.ANDROID_KEYSTORE_BASE64 != ''
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
+          packageName: ${{ steps.meta.outputs.package }}
+          releaseFiles: shells/android/ci/out/*.aab
+          track: ${{ vars.GOOGLE_PLAY_TRACK || 'internal' }}
+          releaseStatus: completed
+
+      - name: 未自动上传 Play 时说明原因
+        if: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 == '' || env.ANDROID_KEYSTORE_BASE64 == ''
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::没有 ANDROID_KEYSTORE_BASE64：AAB 未签名，不能上传 Play（本次只做构建验证）"
+          else
+            echo "::notice::没有 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64：AAB 已签名，租户可在 Play Console 手工上传"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

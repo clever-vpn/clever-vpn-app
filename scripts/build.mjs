@@ -17,11 +17,13 @@
 import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LIMITS } from './lib/web-check.mjs';
+import { LIMITS, PLATFORM_SLOTS, platformAssetProblem } from './lib/web-check.mjs';
 import { appJs, brandPayload } from '../renderer/index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
+const SDK_WEB = join(ROOT, 'sdk', 'web');
+const SDK_WEB_FILES = ['api.js', 'data.js', 'shell-guard.js'];
 const CHECK_ONLY = process.argv.includes('--check');
 const RELEASE = Boolean(process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME?.startsWith('v'));
 const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
@@ -164,6 +166,13 @@ if (logoPath) {
   logoUrl = logoPath.startsWith('web/') ? logoPath.slice('web/'.length) : `_brand-logo${ext}`;
 }
 
+// ── 平台源图覆盖（app/assets/platform/**；有就用，没有就派生）──
+const platformAssets = Object.keys(PLATFORM_SLOTS).filter((p) => existsSync(join(APP, p)));
+for (const p of platformAssets) {
+  const problem = platformAssetProblem(p, readFileSync(join(APP, p)));
+  if (problem) errors.push(`app/${p}：${problem}`);
+}
+
 const crm = lock.crm ?? {};
 if (crm.base) {
   if (crm.base && (!httpsUrl.test(crm.base) || crm.base.endsWith('/'))) errors.push('app.lock.json: crm.base 必须是 https:// 开头且无尾斜杠（或留空）');
@@ -208,14 +217,44 @@ if (!template || typeof template !== 'object' || Array.isArray(template)) {
 if (typeof lock.studio !== 'string' || !lock.studio.trim()) {
   warnings.push('app.lock.json: studio 为空（仅模板 seed 允许；Studio 产物必须写版本）');
 }
+// bundle_id：四端必填；macos_ex（macOS 直发）可选，缺省 = macos + ".ex"。
+// 直发与商店必须不同 id，否则同机不能并存（原 Apple app 也是分开的）。
+const bundleId = { ...(lock.bundle_id ?? {}) };
+if (!bundleId.macos_ex && typeof bundleId.macos === 'string' && bundleId.macos) {
+  bundleId.macos_ex = `${bundleId.macos}.ex`;
+}
 for (const p of ['android', 'ios', 'macos', 'windows']) {
-  const v = lock.bundle_id?.[p];
+  const v = bundleId[p];
   if (!v) errors.push(`app.lock.json: bundle_id.${p} 必填`);
   else if (!reverseDns.test(v)) errors.push(`app.lock.json: bundle_id.${p} 必须是反向域名格式（如 com.acme.vpn）`);
   else if (v.startsWith('com.example.')) warnings.push(`bundle_id.${p} 还是示例值（上架前必须改，且上架后不可再改）`);
 }
+if ('macos_ex' in (lock.bundle_id ?? {})) {
+  const v = bundleId.macos_ex;
+  if (!v) errors.push('app.lock.json: bundle_id.macos_ex 不能为空（不填就删掉这个键，默认 = macos + ".ex"）');
+  else if (!reverseDns.test(v)) errors.push('app.lock.json: bundle_id.macos_ex 必须是反向域名格式（如 com.acme.vpn.ex）');
+  else if (v === bundleId.macos) {
+    errors.push('app.lock.json: bundle_id.macos_ex 不能等于 macos（直发版与商店版同 id 就无法并存）');
+  } else if (['android', 'ios', 'windows'].some((k) => bundleId[k] === v)) {
+    errors.push('app.lock.json: bundle_id.macos_ex 不能与其它平台的 bundle_id 重复');
+  } else if (v.startsWith('com.example.')) {
+    warnings.push('bundle_id.macos_ex 还是示例值（上架前必须改）');
+  }
+}
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
+
+// SDK 是平台实现，只在 sdk/web；构建时注入 dist/web。app/web 里出现同名文件会盖住注入，
+// 也会把平台代码带回租户设计面，直接判错。
+for (const file of SDK_WEB_FILES) {
+  if (!existsSync(join(SDK_WEB, file))) errors.push(`缺少 sdk/web/${file}`);
+  if (existsSync(join(APP, 'web', file))) {
+    errors.push(`app/web/${file} 不应存在：SDK 只在 sdk/web，构建时注入 dist/web`);
+  }
+  if (file === 'shell-guard.js' && existsSync(join(APP, 'web', 'bridge.js'))) {
+    errors.push('app/web/bridge.js 已废弃：无壳时只保留 fail-closed 的 shell-guard.js');
+  }
+}
 
 // UI 必须自包含：不允许外链脚本/样式（离线也要能用）
 const html = existsSync(webEntry) ? readFileSync(webEntry, 'utf8') : '';
@@ -293,6 +332,11 @@ const dist = join(ROOT, 'dist');
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 cpSync(join(APP, 'web'), join(dist, 'web'), { recursive: true });
+// 平台 SDK：只在 sdk/web 维护；注入到产物，租户设计面/孤儿分支不携带。
+for (const file of SDK_WEB_FILES) {
+  copyFileSync(join(SDK_WEB, file), join(dist, 'web', file));
+}
+ok(`注入 sdk/web：${SDK_WEB_FILES.join('、')}`);
 writeFileSync(join(dist, 'web', '_brand.js'), brandJsText);
 // 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 app.json
 if (iconPath) {
@@ -300,16 +344,51 @@ if (iconPath) {
   ok('拷贝图标 → dist/icon.png');
 }
 
+// 平台源图：拷进 dist/icons/ 并写 index.json；壳优先用它，没有就自己从 dist/icon.png 派生
+const PLATFORM_INDEX = {
+  'android/foreground.png': ['android', 'foreground'],
+  'android/background.png': ['android', 'background'],
+  'android/monochrome.png': ['android', 'monochrome'],
+  'ios/icon.png': ['ios', 'icon'],
+  'ios/icon-dark.png': ['ios', 'dark'],
+  'ios/icon-tinted.png': ['ios', 'tinted'],
+  'macos/icon.png': ['macos', 'icon'],
+  'windows/icon.png': ['windows', 'icon'],
+};
+const iconsIndex = {
+  base: 'icon.png',
+  color: app.color,
+  android: { foreground: null, background: null, monochrome: null },
+  ios: { icon: null, dark: null, tinted: null },
+  macos: { icon: null },
+  windows: { icon: null },
+};
+for (const p of platformAssets) {
+  const rel = p.slice('assets/platform/'.length);
+  const [platform, name] = PLATFORM_INDEX[rel];
+  const to = join(dist, 'icons', rel);
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(join(APP, p), to);
+  iconsIndex[platform][name] = `icons/${rel}`;
+}
+mkdirSync(join(dist, 'icons'), { recursive: true });
+writeFileSync(join(dist, 'icons/index.json'), JSON.stringify(iconsIndex, null, 2) + '\n');
+ok(
+  platformAssets.length
+    ? `平台源图：${platformAssets.length} 个覆盖（${platformAssets.join('、')}）`
+    : '平台源图：未提供，全部由 icon 派生',
+);
+
 const version = process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME || 'dev';
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
   name: brand.name,
   version,
   crm: brand.crm,
-  bundle_id: lock.bundle_id,
+  bundle_id: bundleId,
   template: lock.template ?? null,
   studio: lock.studio ?? null,
   built_at: new Date().toISOString(),
 }, null, 2) + '\n');
 
 ok(`产物输出到 dist/（版本 ${version}）`);
-console.log('\n下一步：在 shells/windows / shells/macos / shells/android 中把 dist/web 打进安装包。');
+console.log('\n下一步：在 shells/windows / shells/apple / shells/android 中把 dist/web 打进安装包。');

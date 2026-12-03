@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# macOS 壳的构建入口：dist → SwiftPM 单测 → xcodegen → archive → DMG → 公证。
+# macOS 直发：dist → SwiftPM 单测 → xcodegen → archive（CleverVpnEx）→ DMG → 公证。
 #
-# 输入：仓库根的 dist/（web/ + manifest.json + icon.png）
-# 环境变量：RELEASE_TAG；签名/公证材料（可缺省 ⇒ 出未签名包，仅做功能验收）
-# 产物：shells/macos/ci/out/clever-vpn-app-macos-<RELEASE_TAG>.dmg
+# 输入：仓库根的 dist/（web/ + manifest.json + icon.png；有覆盖时还有 icons/）
+# 环境变量：RELEASE_TAG；签名/公证材料（可缺省 ⇒ 出未签名 DMG，仅做功能验收）
+# 产物：shells/apple/ci/out/clever-vpn-app-macos-<RELEASE_TAG>.dmg
 set -euo pipefail
 
 CI_DIR="$(cd "$(dirname "$0")" && pwd)"
-MACOS_DIR="$(cd "$CI_DIR/.." && pwd)"
-ROOT="$(cd "$MACOS_DIR/../.." && pwd)"
+APP_DIR="$(cd "$CI_DIR/.." && pwd)"
+ROOT="$(cd "$APP_DIR/../.." && pwd)"
 DIST="$ROOT/dist"
 OUT="$CI_DIR/out"
-WORK="$MACOS_DIR/build"
+WORK="$APP_DIR/build"
 
 log() { echo "→ $*"; }
 die() { echo "✗ $*" >&2; exit 1; }
@@ -28,10 +28,17 @@ META="$(node -e '
 ' "$DIST/manifest.json")"
 APP_DISPLAY_NAME="$(printf '%s' "$META" | sed -n '1p')"
 VERSION="$(printf '%s' "$META" | sed -n '2p' | sed 's/^v//' | sed 's/-.*$//')"
-# 本地未设 RELEASE_TAG 时 dist 里可能是 "dev"：退回 0.0.0
-case "$VERSION" in ''|*[!0-9.]*) VERSION=0.0.0 ;; esac
+case "$VERSION" in '' | *[!0-9.]*) VERSION=0.0.0 ;; esac
 APP_BUNDLE_ID="$(printf '%s' "$META" | sed -n '3p')"
 [ -n "$APP_BUNDLE_ID" ] || die "dist/manifest.json 里没有 bundle_id.macos"
+# 直发版用独立 id：缺省 = macos + ".ex"（build.mjs 已写进 manifest）
+APP_BUNDLE_ID_EX="$(node -e '
+  const fs = require("fs");
+  const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  const b = m.bundle_id || {};
+  process.stdout.write(b.macos_ex || (b.macos ? b.macos + ".ex" : ""));
+' "$DIST/manifest.json")"
+[ -n "$APP_BUNDLE_ID_EX" ] || die "dist/manifest.json 里没有 bundle_id.macos_ex（也没有 macos 可派生）"
 
 KIT_VERSION="$(plutil -extract apple raw -o - "$ROOT/shells/versions.json")"
 [ -n "$KIT_VERSION" ] || die "shells/versions.json 里没有 apple 版本"
@@ -40,17 +47,19 @@ RELEASE_TAG="${RELEASE_TAG:-v$VERSION}"
 log "版本 ${RELEASE_TAG} · kit ${KIT_VERSION} · ${APP_DISPLAY_NAME} (${APP_BUNDLE_ID})"
 
 # ── 2) 资源：web / manifest / 图标 ────────────────────────
-RES="$MACOS_DIR/CleverVpn/Resources"
+RES="$APP_DIR/CleverVpn/Resources"
+mkdir -p "$RES"
 rm -rf "$RES/web"
 cp -R "$DIST/web" "$RES/web"
 cp "$DIST/manifest.json" "$RES/manifest.json"
-"$CI_DIR/make-icon.sh" "$DIST/icon.png" "$RES/AppIcon.icns"
+ICON_SRC="$DIST/icon.png"
+[ -f "$DIST/icons/macos/icon.png" ] && ICON_SRC="$DIST/icons/macos/icon.png"
+"$CI_DIR/make-icon-macos.sh" "$ICON_SRC" "$RES/AppIcon.icns"
 
 # ── 3) 签名材料（没有就出未签名包）───────────────────────
 SIGNED=0
 APP_PROFILE=""
 SYSEXT_PROFILE=""
-KEYCHAIN=""
 if [ -n "${APPLE_CERT_P12_BASE64:-}" ]; then
   [ -n "${APPLE_TEAM_ID:-}" ] || die "有 APPLE_CERT_P12_BASE64 但没有 APPLE_TEAM_ID"
   [ -n "${APPLE_PROFILE_APP_BASE64:-}" ] || die "缺 APPLE_PROFILE_APP_BASE64（App 的 provisioning profile）"
@@ -84,45 +93,31 @@ else
   log "⚠ 没有 APPLE_CERT_P12_BASE64：出未签名包（只用于构建/功能验收，不能分发）"
 fi
 
-# ── 4) xcconfig + 工程 ───────────────────────────────────
+# ── 4) 工程 ──────────────────────────────────────────────
 APP_GROUP_ID="$([ "$SIGNED" = 1 ] && echo "$APPLE_TEAM_ID.group.$APP_BUNDLE_ID" || echo "group.$APP_BUNDLE_ID")"
+EX_GROUP_ID="$([ "$SIGNED" = 1 ] && echo "$APPLE_TEAM_ID.group.$APP_BUNDLE_ID_EX" || echo "group.$APP_BUNDLE_ID_EX")"
 APP_BUILD="${GITHUB_RUN_NUMBER:-1}"
 
 command -v xcodegen >/dev/null 2>&1 || die "缺少 xcodegen：macOS runner 上 brew install xcodegen"
 
-# 把品牌/证书/版本替换进工程定义（不再用 xcconfig：两个 target 的 bundle id/证书不同，
-# 逐 target 的 xcconfig 容易在 archive 时丢变量）。
-PROJECT_SRC="$MACOS_DIR/project.yml" PROJECT_OUT="$MACOS_DIR/project.generated.yml" \
-KIT_VERSION="$KIT_VERSION" APP_BUNDLE_ID="$APP_BUNDLE_ID" APP_GROUP_ID="$APP_GROUP_ID" \
-APPLE_TEAM_ID="${APPLE_TEAM_ID:-}" APP_VERSION="$VERSION" APP_BUILD="$APP_BUILD" \
-APP_DISPLAY_NAME="$APP_DISPLAY_NAME" APP_PROFILE="$APP_PROFILE" SYSEXT_PROFILE="$SYSEXT_PROFILE" \
-python3 - <<'PY'
-import os
-src = open(os.environ["PROJECT_SRC"], encoding="utf-8").read()
-mapping = {
-    "__KIT_VERSION__": os.environ.get("KIT_VERSION", ""),
-    "__APP_BUNDLE_ID__": os.environ.get("APP_BUNDLE_ID", ""),
-    "__APP_GROUP_ID__": os.environ.get("APP_GROUP_ID", ""),
-    "__APPLE_TEAM_ID__": os.environ.get("APPLE_TEAM_ID", ""),
-    "__APP_VERSION__": os.environ.get("APP_VERSION", ""),
-    "__APP_BUILD__": os.environ.get("APP_BUILD", ""),
-    "__APP_DISPLAY_NAME__": os.environ.get("APP_DISPLAY_NAME", ""),
-    "__APP_PROFILE__": os.environ.get("APP_PROFILE", ""),
-    "__SYSEXT_PROFILE__": os.environ.get("SYSEXT_PROFILE", ""),
-}
-for key, value in mapping.items():
-    src = src.replace(key, value.replace('"', '\\"').replace("\n", " "))
-open(os.environ["PROJECT_OUT"], "w", encoding="utf-8").write(src)
-PY
+export KIT_VERSION APPLE_TEAM_ID="${APPLE_TEAM_ID:-}" APP_VERSION="$VERSION" APP_BUILD
+export APP_DISPLAY_NAME
+export APP_BUNDLE_ID_MACOS="$APP_BUNDLE_ID" APP_BUNDLE_ID_MACOS_EX="$APP_BUNDLE_ID_EX" APP_BUNDLE_ID_IOS=""
+export APP_GROUP_ID_MACOS="$APP_GROUP_ID" APP_GROUP_ID_MACOS_EX="$EX_GROUP_ID" APP_GROUP_ID_IOS=""
+export KEYCHAIN_GROUP_ID_MACOS="$APP_GROUP_ID" KEYCHAIN_GROUP_ID_MACOS_EX="$EX_GROUP_ID" KEYCHAIN_GROUP_ID_IOS=""
+export APP_PROFILE_DIRECT="$APP_PROFILE" APP_PROFILE_SYSEXT="$SYSEXT_PROFILE"
+export APP_PROFILE_IOS="" APP_PROFILE_EXT_IOS="" APP_PROFILE_MAS="" APP_PROFILE_MAS_EXT=""
+
+# shellcheck source=project.sh
+. "$CI_DIR/project.sh"
+log "生成 Xcode 工程"
+generate_project "$APP_DIR"
 
 log "SwiftPM 单测（Core）"
-swift test --package-path "$MACOS_DIR/Core"
-
-log "生成 Xcode 工程"
-(cd "$MACOS_DIR" && xcodegen generate --spec project.generated.yml)
+swift test --package-path "$ROOT/shells/core/Core"
 
 # ── 5) archive ───────────────────────────────────────────
-ARCH="$WORK/CleverVpn.xcarchive"
+ARCH="$WORK/CleverVpnEx.xcarchive"
 rm -rf "$WORK"
 mkdir -p "$WORK"
 SIGN_FLAGS=(CODE_SIGN_STYLE=Manual)
@@ -132,21 +127,21 @@ fi
 
 log "xcodebuild archive"
 xcodebuild \
-  -project "$MACOS_DIR/CleverVpn.xcodeproj" \
-  -scheme CleverVpn \
+  -project "$APP_DIR/CleverVpnApple.xcodeproj" \
+  -scheme CleverVpnEx \
   -configuration Release \
   -destination 'generic/platform=macOS' \
   -archivePath "$ARCH" \
   "${SIGN_FLAGS[@]}" \
   archive
 
-APP="$ARCH/Products/Applications/CleverVpn.app"
-[ -d "$APP" ] || die "archive 里没有 CleverVpn.app"
+APP="$ARCH/Products/Applications/CleverVpnEx.app"
+[ -d "$APP" ] || die "archive 里没有 CleverVpnEx.app"
 
 # ── 6) DMG +（可选）公证 ─────────────────────────────────
 STAGE="$WORK/dmg"
 mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/CleverVpn.app"
+cp -R "$APP" "$STAGE/CleverVpnEx.app"
 ln -s /Applications "$STAGE/Applications"
 
 mkdir -p "$OUT"

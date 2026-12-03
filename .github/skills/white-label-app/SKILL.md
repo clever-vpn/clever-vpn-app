@@ -151,12 +151,12 @@ cd web && python3 -m http.server 8000
 
 1. 改完走分支 + PR（四个 required check 会拦）；
 2. 合并后 → Actions → **app-release** → **Run workflow**（只接受 `studio/build/*`）：
-   - `platform` 选 `web` / `android` / `apple` / `windows`，或 `all`；
+   - `platform` 选 `android` / `apple` / `windows`，或 `all`；
      显式选了还没实现的平台会直接失败，只告诉你缺什么，**不会**建出没有资产的 release；
    - `tag` 留空 = 自动在上个 release 上 patch+1（首次 `v0.1.0`）；
    - 也可指定 `1.2.3` 或 `v1.2.3`（统一按 `v` 前缀发布）。
-3. 产物：`clever-vpn-app-web-vX.Y.Z.zip`（`dist/web` + `manifest.json`）；原生包
-   `apk`/`aab`、`dmg`、`msi` 由 `shells/<platform>/ci/build.*` 产出。
+3. 产物：原生包 `apk`/`aab`、`dmg`、`msi` 由 `shells/<platform>/ci/build.*` 产出并挂进 release；
+   `dist/web` 只是各壳的共同输入，不作为单独产物发布。
 
 原生安装包由各端壳的 workflow 产出（Windows MSI / macOS 公证 DMG / Android apk+aab）。
 需要的 Secrets 与壳的构建入口契约见 `docs/RELEASE.md`。

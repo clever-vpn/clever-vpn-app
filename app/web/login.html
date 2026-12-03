@@ -7,8 +7,9 @@
 <link rel="stylesheet" href="app.css">
 <script src="_brand.js"></script>
 <script src="icons.js"></script>
-<script src="bridge.js"></script>
+<script src="shell-guard.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 登录 = 邮箱 → 验证码。只回答三个问题：这里填什么、按了会发生什么、刚才发生了什么。 -->
@@ -69,11 +70,20 @@ UI.page(function () {
     showError('当前版本未开通在线服务，请联系服务商。');
   }
 
-  // 试用文案只来自 /meta.trial_text（空 = 不出现）
-  Api.meta().then(function (m) {
-    if (m && m.trial_text) { $('trialNote').textContent = m.trial_text; $('trialNote').hidden = false; }
-    window.__currency = m && m.currency;
-  }).catch(function () { /* 离线不影响登录入口的呈现 */ });
+  function applyMeta(m) {
+    if (!m) return;
+    if (m.trial_text) { $('trialNote').textContent = m.trial_text; $('trialNote').hidden = false; }
+    window.__currency = m.currency;
+  }
+
+  // 试用文案只来自 /meta.trial_text（空 = 不出现）；先读 app 本地缓存，缺失才拉。
+  if (window.AppData && Api.available()) {
+    var metaHit = null;
+    try { metaHit = AppData.meta.peek(); } catch (e) { metaHit = null; }
+    if (metaHit) applyMeta(metaHit.data);
+    AppData.meta.get().then(function (r) { applyMeta(r && r.data); })
+      .catch(function () { /* 离线不影响登录入口的呈现 */ });
+  }
 
   function showError(msg) { $('err').textContent = msg; $('err').hidden = !msg; }
   function clearError() { showError(''); }
@@ -147,7 +157,15 @@ UI.page(function () {
       var referral = $('referral').value.trim();
       if (referral) payload.referral_code = referral;
       var res = await Api.verify(payload);
-      Api.setToken(res.session_token);
+      Api.setToken(res.session_token);     // token 变化会自动清掉旧身份的本地缓存
+      AppData.sessionChanged();
+      if (res && res.user) AppData.me.save({ user: res.user });
+      // 同步订阅并激活，但最多等 5 秒：CRM 慢不能把登录卡住；没完成的话
+      // 主界面首次连接时还会再取一次订阅并激活。
+      await Promise.race([
+        syncActivation(),
+        new Promise(function (resolve) { setTimeout(resolve, 5000); }),
+      ]);
       var next = new URLSearchParams(location.search).get('next');
       location.replace(next === 'plans.html' ? 'plans.html' : 'index.html');
     } catch (e) {
@@ -156,6 +174,22 @@ UI.page(function () {
       $('btnVerify').disabled = false;
       $('btnVerify').textContent = '登录';
     }
+  }
+
+  // 登录成功后同步订阅→激活：有 active 订阅且带 code 就交给壳（重复调用是幂等的）。
+  // 订阅接口失败（CRM 不可达）不阻塞登录。
+  async function syncActivation() {
+    if (!window.bridge) return;
+    try {
+      var s = await Api.subscription();
+      AppData.subscription.save(s);   // 去 code 后落本地，首页可先画
+      if (!s || s.status !== 'active' || !s.code) return;
+      var st = await bridge.state().catch(function () { return null; });
+      if (st && (st.status === 'connected' || st.status === 'connecting')) {
+        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续尝试激活 */ }
+      }
+      try { await bridge.activate(s.code); } catch (e) { /* 激活失败不挡登录 */ }
+    } catch (e) { /* CRM 不可达：登录照常完成 */ }
   }
 
   $('btnSend').onclick = send;

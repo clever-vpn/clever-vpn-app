@@ -30,18 +30,12 @@ public sealed class KitBackend : IShellBackend
         _crmBase = crmBase;
     }
 
-    /// <summary>初始化 kit（含 broker 服务自装）。失败抛 InvalidOperationException。</summary>
+    /// <summary>
+    /// 接线 kit。`Client.Init` 已由 <see cref="App"/> 在 OnLaunched 里调用（和原 Windows app 一致）；
+    /// 这里只建 client、订阅事件。
+    /// </summary>
     public static async Task<KitBackend> CreateAsync(AppManifest manifest)
     {
-        var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CleverVpn");
-        Directory.CreateDirectory(dataDir);
-
-        var initError = await Clever_Vpn_Windows_Kit.Client.Client.Init(dataDir, manifest.Version);
-        if (initError is not null)
-        {
-            throw new InvalidOperationException($"闭源核心初始化失败：{initError.Message}");
-        }
-
         var client = new Clever_Vpn_Windows_Kit.Client.Client();
         var backend = new KitBackend(client, manifest.CrmBase);
 
@@ -51,15 +45,8 @@ public sealed class KitBackend : IShellBackend
         client.ConnectionStartTimeChanged += (_, _) => backend.RaiseStateChanged();
         client.TrafficChanged += (_, _) => backend.RaiseStateChanged();
 
-        try
-        {
-            await client.SetTrafficSubscriptionEnabled(true);
-        }
-        catch (Exception e)
-        {
-            Debug.WriteLine($"traffic subscription failed: {e.Message}");
-        }
-
+        // 原 Windows app 只在流量卡片可见时才开 traffic 订阅；壳不主动开，
+        // 避免启动/停止时 libbox 的订阅通道影响连接。
         return backend;
     }
 

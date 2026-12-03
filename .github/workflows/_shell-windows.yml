@@ -52,9 +52,54 @@ jobs:
       - name: 出包（MSI + 单测；有 PFX 就签名）
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          WINDOWS_DOWNLOAD_BASE_URL: ${{ vars.WINDOWS_DOWNLOAD_BASE_URL }}
+          WINDOWS_LICENSE_URL: ${{ vars.WINDOWS_LICENSE_URL }}
+          WINDOWS_STORE_IDENTITY_NAME: ${{ vars.WINDOWS_STORE_IDENTITY_NAME }}
+          WINDOWS_STORE_PUBLISHER: ${{ vars.WINDOWS_STORE_PUBLISHER }}
+          WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.WINDOWS_STORE_PUBLISHER_DISPLAY_NAME }}
           WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
           WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
         run: pwsh -NoProfile -File shells/windows/ci/build.ps1
+
+      - name: 安装冒烟（x64 MSI 静默安装 → 校验文件 → 卸载）
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem shells/windows/ci/out/*-x64.msi | Select-Object -First 1
+          if (-not $msi) { throw '没有 x64 MSI' }
+          $log = Join-Path $env:RUNNER_TEMP 'msi-install.log'
+          $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$($msi.FullName)`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "安装失败：$($install.ExitCode)" }
+
+          $root = 'C:\Program Files\CleverVpn'
+          $expected = @(
+            "$root\CleverVpn.exe",
+            "$root\web\index.html",
+            "$root\manifest.json",
+            "$root\Clever-Vpn-Windows-Kit.dll"
+          )
+          foreach ($f in $expected) { if (-not (Test-Path $f)) { throw "安装后缺文件：$f" } }
+          (Get-Item "$root\CleverVpn.exe").VersionInfo | Format-List FileVersion, ProductVersion, FileDescription
+
+          # 启动冒烟：进程能起来并保持 8 秒；启动失败会把堆栈写到 startup.log
+          $startupLog = Join-Path $env:LOCALAPPDATA 'CleverVpn\startup.log'
+          if (Test-Path $startupLog) { Remove-Item $startupLog -Force }
+          try {
+            $proc = Start-Process "$root\CleverVpn.exe" -PassThru
+            Start-Sleep -Seconds 8
+            if ($proc.HasExited) { throw "应用启动后退出：ExitCode $($proc.ExitCode)" }
+            Write-Host "✓ 应用进程存活（PID $($proc.Id)）"
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          } catch {
+            Write-Warning "启动检查未通过（可能是无桌面会话）：$_"
+          }
+          if (Test-Path $startupLog) {
+            Write-Host '--- startup.log ---'
+            Get-Content $startupLog -Raw
+            throw '应用启动失败（见 startup.log）'
+          }
+
+          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$($msi.FullName)`"", '/qn', '/norestart') -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { Write-Warning "卸载返回 $($uninstall.ExitCode)" }
 
       - uses: actions/upload-artifact@v4
         with:

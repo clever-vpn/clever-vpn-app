@@ -1,4 +1,7 @@
+using System.Runtime.InteropServices;
+using Clever_Vpn_Windows_Kit.Client;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
 namespace CleverVpn.App;
 
@@ -6,13 +9,61 @@ public partial class App : Application
 {
     private Window? _window;
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
     public App()
     {
         InitializeComponent();
+        AppEnvironment.SetAppUserModelId();
+        AppEnvironment.PrepareWebView2();
+
+        UnhandledException += (_, e) =>
+        {
+            AppEnvironment.Log("UI", e.Exception);
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppEnvironment.Log("AppDomain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppEnvironment.Log("TaskScheduler", e.Exception);
+            e.SetObserved();
+        };
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // 单实例：第二次启动把激活转给已有窗口（需要先设 AUMID，非打包版才有效）。
+        try
+        {
+            var instance = AppInstance.FindOrRegisterForKey("CleverVpn");
+            if (!instance.IsCurrent)
+            {
+                await instance.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+                Environment.Exit(0);
+                return;
+            }
+
+            instance.Activated += (_, _) => (_window as MainWindow)?.ShowFromTray();
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.Log("SingleInstance", ex);
+        }
+
+        // 和原 Windows app 一致：先初始化 kit（安装/校验 broker 服务），失败直接退出。
+        var initError = await Client.Init(AppEnvironment.DataDir, AppEnvironment.AppVersion);
+        if (initError is not null)
+        {
+            AppEnvironment.Log("Client.Init", new InvalidOperationException(initError.Message));
+            MessageBoxW(IntPtr.Zero,
+                $"安装/初始化 VPN 服务失败，应用将退出。\n\n{initError.Message}",
+                "Clever VPN", 0x00000010 /* MB_ICONERROR */);
+            Environment.Exit(-1);
+            return;
+        }
+
         _window = new MainWindow();
         _window.Activate();
     }

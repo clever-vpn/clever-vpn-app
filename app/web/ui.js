@@ -1,6 +1,6 @@
 /* 页面公共层：品牌注入 / 主题 / 底部导航 / 确认弹窗 / toast / 格式化 / 启动守卫。
  *
- * 依赖顺序（每个页面的 <head>）：_brand.js → icons.js → bridge.js → api.js → ui.js
+ * 依赖顺序（每个页面的 <head>）：_brand.js → icons.js → shell-guard.js → api.js → ui.js
  * 页面的业务脚本只通过 UI.page(fn) 注册，启动后再跑。
  */
 (function () {
@@ -50,11 +50,83 @@
 
   var ERROR_COPY = {
     EXPIRED: { title: '订阅已到期', text: '续费后可继续使用。', action: '去续费', href: 'plans.html' },
-    FROZEN: { title: '账号暂时不可用', text: '请联系客服处理。', action: '联系客服', support: true },
-    DEVICE_LIMIT: { title: '设备数已达上限', text: '请联系客服处理。', action: '联系客服', support: true },
+    FROZEN: { title: '账号暂时不可用', text: '', action: '联系客服', support: true },
+    DEVICE_LIMIT: { title: '设备数已达上限', text: '', action: '联系客服', support: true },
     NETWORK: { title: '网络不可达', text: '检查网络后再试一次。', action: '重试', retry: true },
-    INTERNAL: { title: '连接失败', text: '稍后再试一次。', action: '重试', retry: true },
+    INTERNAL: { title: '连接失败', text: '请再试一次。', action: '重试', retry: true },
   };
+
+  // 连接失败的分类：读取服务端字段（订阅状态）+ kit 错误码/原始 message。
+  // 返回 user / provider / network 三类，页面只渲染这里给的标题与出口。
+  function classifyError(input) {
+    var code = input && input.code;
+    var message = (input && input.message) || '';
+    var sub = input && input.sub;
+    var detail = message ? String(message) : '';
+
+    // 订阅状态优先：到期/用完 → 买套餐；冻结 → 账户/客服
+    if (sub && sub.status === 'inactive') {
+      if (sub.reason === 'frozen') {
+        return {
+          kind: 'user',
+          title: sub.tag || '账号暂时不可用',
+          text: sub.status_text || '请联系服务商处理。',
+          action: '查看账户',
+          href: 'account.html',
+          detail: detail,
+        };
+      }
+      return {
+        kind: 'user',
+        title: sub.tag || '订阅不可用',
+        text: sub.status_text || '续费后可继续使用。',
+        action: '去续费',
+        href: 'plans.html',
+        detail: detail,
+      };
+    }
+
+    if (code === 'EXPIRED') return merge(ERROR_COPY.EXPIRED, 'user', detail);
+    if (code === 'FROZEN' || code === 'DEVICE_LIMIT') return merge(ERROR_COPY[code], 'user', detail);
+    if (code === 'NETWORK') {
+      // 本地服务/线路不可用：不是用户的网络问题，也不是订阅问题
+      if (/invalid argument|libbox|broker|no\s+.*server|没有.*服务器/i.test(message)) {
+        return {
+          kind: 'provider',
+          title: '服务暂时不可用',
+          text: '这不是你的网络问题。',
+          action: '联系服务商',
+          support: true,
+          retry: true,
+          detail: detail,
+        };
+      }
+      return merge(ERROR_COPY.NETWORK, 'network', detail);
+    }
+    if (code === 'INTERNAL') return merge(ERROR_COPY.INTERNAL, 'provider', detail);
+    return {
+      kind: 'provider',
+      title: '连接失败',
+      text: '连接没有建立。',
+      action: '联系服务商',
+      support: true,
+      retry: true,
+      detail: detail,
+    };
+  }
+
+  function merge(copy, kind, detail) {
+    return {
+      kind: kind,
+      title: copy.title,
+      text: copy.text,
+      action: copy.action,
+      href: copy.href,
+      support: copy.support,
+      retry: copy.retry,
+      detail: detail,
+    };
+  }
 
   // 国家和地区（分流 → 地区）。客户端只负责呈现与搜索；选中值进 bridge 的 split.region.code。
   var REGIONS = [
@@ -117,6 +189,203 @@
       return;
     }
     window.open(url, '_blank', 'noopener');
+  }
+
+  // ── app 本地诊断日志 ───────────────────────────────────────
+  // 只记录本机页面/连接/同步事件；不记响应体、邮箱、token、激活码。
+  var LOG_KEY = 'app.diag.v1';
+  var LOG_MAX = 200;
+  var DISMISS_KEY = 'app.notice.dismissed';
+
+  function sanitizeLog(text) {
+    var out = String(text == null ? '' : text).slice(0, 1000);
+    out = out.replace(/(bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1***');
+    out = out.replace(/\b(session_token|turnstile_token|code)\s*[:=]\s*[^\s,;]+/gi, '$1=***');
+    return out;
+  }
+
+  function readLogs() {
+    try {
+      var raw = localStorage.getItem(LOG_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (e) {
+        return e && typeof e.t === 'number' && typeof e.m === 'string';
+      });
+    } catch (e) { return []; }
+  }
+
+  function log(level, message) {
+    if (!message) return;
+    var entry = { t: Date.now(), l: level, m: sanitizeLog(message) };
+    if (entry.l !== 'error' && entry.l !== 'warn' && entry.l !== 'debug') entry.l = 'info';
+    var list = readLogs();
+    list.push(entry);
+    if (list.length > LOG_MAX) list = list.slice(list.length - LOG_MAX);
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(list)); } catch (e) { /* 忽略 */ }
+  }
+
+  function logs() { return readLogs().slice().reverse(); }
+  function clearLogs() { try { localStorage.removeItem(LOG_KEY); } catch (e) { /* 忽略 */ } }
+
+  // 日志/流量订阅通道失败不是“连接失败”：kit 会把它写进 LastError，
+  // Windows 壳再映射成 status:error。这里只认 message，不放宽到所有 INTERNAL。
+  var NOISE_ERROR = /(?:log|traffic)\s*subscription|日志订阅|订阅通道/i;
+  function isNoiseError(err) {
+    return !!err && NOISE_ERROR.test(String((err && err.message) || ''));
+  }
+
+  // ── 同步条（加载提示 + 刷新）───────────────────────────────
+  function syncLabel(at) {
+    var t = Number(at);
+    if (!t) return '—';
+    var d = new Date(t);
+    if (Number.isNaN(d.getTime())) return '—';
+    var diff = Math.max(0, Date.now() - t);
+    if (diff < 60 * 1000) return '刚刚';
+    if (diff < 60 * 60 * 1000) return Math.floor(diff / (60 * 1000)) + ' 分钟前';
+    var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var now = new Date();
+    if (d.toDateString() === now.toDateString()) return hm;
+    return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hm;
+  }
+
+  function syncBar(root, onRefresh) {
+    var el = typeof root === 'string' ? document.querySelector(root) : root;
+    if (!el) return null;
+    var text = el.querySelector('[data-sync-text]');
+    var btn = el.querySelector('[data-sync-refresh]');
+    var running = false;
+
+    function set(state, message) {
+      el.setAttribute('data-state', state);
+      if (text) text.textContent = message;
+      if (btn) btn.disabled = state === 'loading';
+      el.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
+    }
+
+    function run() {
+      if (running || typeof onRefresh !== 'function') return;
+      running = true;
+      set('loading', '正在同步…');
+      Promise.resolve()
+        .then(function () { return onRefresh(); })
+        .then(function (result) {
+          running = false;
+          if (result && result.message) {
+            set(result.state || 'fresh', result.message);
+          } else if (result && result.at) {
+            set('fresh', '上次同步 ' + syncLabel(result.at));
+          } else {
+            set('fresh', '已是最新');
+          }
+        })
+        .catch(function (err) {
+          running = false;
+          set('error', '同步失败，点刷新重试');
+          log('warn', '同步失败：' + ((err && err.message) || '未知错误'));
+        });
+    }
+
+    if (btn) btn.onclick = run;
+    return {
+      loading: function (msg) { set('loading', msg || '正在同步…'); },
+      fresh: function (at, msg) { set('fresh', msg || (at ? '上次同步 ' + syncLabel(at) : '已是最新')); },
+      stale: function (at, msg) { set('stale', msg || ('上次同步 ' + syncLabel(at) + ' · 可能不是最新')); },
+      offline: function (at, msg) { set('offline', msg || ('离线 · 上次同步 ' + syncLabel(at))); },
+      error: function (msg) { set('error', msg || '同步失败，点刷新重试'); },
+      run: run,
+      el: el,
+    };
+  }
+
+  // ── 可关闭/不闪的错误块 ────────────────────────────────────
+  function dismissedSig() {
+    try { return sessionStorage.getItem(DISMISS_KEY) || ''; } catch (e) { return ''; }
+  }
+  function dismissSig(sig) {
+    try {
+      if (sig) sessionStorage.setItem(DISMISS_KEY, sig);
+      else sessionStorage.removeItem(DISMISS_KEY);
+    } catch (e) { /* 忽略 */ }
+  }
+  function clearDismissed() { dismissSig(''); }
+
+  /**
+   * 统一提示块。同 sig 不重写 DOM（状态事件每秒推也不会把 <details> 关掉）；
+   * 关闭后同 sig 不再出现；sig 变了才重新出现。
+   */
+  function alert(root, model) {
+    var el = typeof root === 'string' ? document.querySelector(root) : root;
+    if (!el) return;
+    var m = model || {};
+    var sig = String(m.sig || '');
+    if (!m.title && !m.text) {
+      el.innerHTML = '';
+      el.removeAttribute('data-alert-sig');
+      return;
+    }
+    if (sig && dismissedSig() === sig) {
+      el.innerHTML = '';
+      el.setAttribute('data-alert-sig', sig);
+      return;
+    }
+    if (sig && el.getAttribute('data-alert-sig') === sig && el.firstChild) return;
+
+    var wasOpen = false;
+    var oldDetail = el.querySelector('details');
+    if (oldDetail) wasOpen = oldDetail.open;
+
+    var tone = m.tone === 'bad' ? ' bad' : m.tone === 'warn' ? ' warn' : m.tone === 'ok' ? ' ok' : '';
+    var actions = (Array.isArray(m.actions) ? m.actions : []).filter(Boolean).map(function (a) {
+      if (a.href) {
+        return '<a class="act" href="' + esc(a.href) + '"' +
+          (a.act ? ' data-act="' + esc(a.act) + '"' : '') + '>' + esc(a.label) + '</a>';
+      }
+      return '<button class="act" type="button" data-act="' + esc(a.act || '') + '">' + esc(a.label) + '</button>';
+    }).join('');
+    var detail = m.detail
+      ? '<details class="err-detail"><summary>详情</summary><code>' + esc(m.detail) + '</code></details>'
+      : '';
+    var close = m.dismissible === false ? ''
+      : '<button class="alert-x" type="button" data-dismiss aria-label="关闭提示">×</button>';
+
+    el.innerHTML = '<div class="alert' + tone + ' has-acts" role="' + esc(m.role || 'alert') + '">' +
+      '<span class="alert-main"><b class="alert-title">' + esc(m.title || '') + '</b>' +
+      (m.text ? '<span class="alert-text">' + esc(m.text) + '</span>' : '') +
+      detail + '</span>' +
+      (actions ? '<span class="alert-acts">' + actions + '</span>' : '') +
+      close + '</div>';
+    el.setAttribute('data-alert-sig', sig);
+
+    if (wasOpen) {
+      var d = el.querySelector('details');
+      if (d) d.open = true;
+    }
+
+    el.querySelectorAll('[data-dismiss]').forEach(function (b) {
+      b.onclick = function () {
+        if (sig) dismissSig(sig);
+        el.innerHTML = '';
+        el.setAttribute('data-alert-sig', sig);
+        if (typeof m.onDismiss === 'function') m.onDismiss();
+      };
+    });
+    el.querySelectorAll('[data-act]').forEach(function (b) {
+      if (b.tagName === 'A') return; // 内链照常跳转
+      b.onclick = function () {
+        var act = b.getAttribute('data-act');
+        if (typeof m.onAction === 'function') m.onAction(act);
+      };
+    });
+  }
+
+  // ── 只跳一次（401/门禁重定向）──────────────────────────────
+  var redirecting = false;
+  function go(url) {
+    if (redirecting) return;
+    redirecting = true;
+    location.replace(url);
   }
 
   // ── 品牌 ──────────────────────────────────────────────────
@@ -188,11 +457,16 @@
   function renderTabs() {
     var nav = document.querySelector('nav[data-tabs]');
     if (!nav) return;
-    if (!window.Api || !Api.hasToken()) {
-      nav.remove();
+    // 登录是外层门禁：没有会话就不进主界面，导航自然也不渲染。
+    var authed = !!(window.Api && Api.hasToken());
+    if (!authed) {
+      // 可恢复地隐藏：登录/激活后刷新页面即可恢复，不把节点删掉。
+      nav.hidden = true;
+      nav.innerHTML = '';
       document.body.classList.add('no-tabs');
       return;
     }
+    nav.hidden = false;
     var active = nav.getAttribute('data-tabs');
     nav.className = 'tabs';
     nav.innerHTML = TABS.map(function (t) {
@@ -315,6 +589,13 @@
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
+  /** 时间戳 → 本地 HH:MM:SS（诊断日志用） */
+  function time(ts) {
+    var d = new Date(Number(ts));
+    if (Number.isNaN(d.getTime())) return '';
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
   function duration(sec) {
     var s = Math.max(0, Math.floor(sec || 0));
     return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60);
@@ -387,13 +668,10 @@
       location.replace('index.html');
       return;
     }
-    if (auth === 'in' && window.Api && !Api.hasToken()) {
-      // 已激活的隧道允许离线进主界面（契约 §6：CRM 不可达时照常连接）
-      if (window.bridge) {
-        bridge.state().then(function (s) { if (s && s.activated) start(); else location.replace('welcome.html'); },
-          function () { location.replace('welcome.html'); });
-        return;
-      }
+    if (auth === 'in' && (!window.Api || !Api.hasToken())) {
+      // 登录是外层状态：没有会话只能回欢迎/登录页，和是否已激活无关。
+      location.replace('welcome.html');
+      return;
     }
     start();
   }
@@ -406,6 +684,7 @@
     toast: toast,
     money: money,
     date: date,
+    time: time,
     duration: duration,
     bytes: bytes,
     errText: errText,
@@ -416,11 +695,30 @@
     theme: theme,
     setTheme: setTheme,
     errorCopy: function (code) { return ERROR_COPY[code] || ERROR_COPY.INTERNAL; },
+    classifyError: classifyError,
+    syncBar: syncBar,
+    syncLabel: syncLabel,
+    alert: alert,
+    log: log,
+    logs: logs,
+    clearLogs: clearLogs,
+    isNoiseError: isNoiseError,
+    clearDismissed: clearDismissed,
+    go: go,
     page: function (fn) {
       if (started) fn();
       else pages.push(fn);
     },
   };
+
+  // 页面/未处理异常只写诊断日志，不 console.error（e2e 要求运行时零 console error）。
+  window.addEventListener('error', function (e) {
+    log('error', '页面错误：' + ((e && e.message) || '未知错误'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    log('error', '未处理异常：' + ((r && (r.message || r.code)) || String(r || '未知异常')));
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

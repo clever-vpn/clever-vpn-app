@@ -41,8 +41,8 @@ VERSION_CODE="$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))"
 
 log "版本 ${RELEASE_TAG}（${VERSION} / code ${VERSION_CODE}）· kit ${KIT_VERSION} · ${APP_NAME} (${APP_ID})"
 
-# 图标（生成到 res/mipmap-*，不入库）
-"$CI_DIR/make-icons.sh" "$DIST/icon.png" "$ANDROID_DIR/app/src/main/res"
+# 图标（生成到 res/mipmap-*，不入库；有平台源图覆盖时一并生成自适应图标）
+"$CI_DIR/make-icons.sh" "$DIST/icon.png" "$ANDROID_DIR/app/src/main/res" "$DIST"
 
 # 签名材料（没有就出未签名包）
 SIGN_ARGS=()
@@ -76,20 +76,58 @@ log "单测 + 出包"
   :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease)
 
 mkdir -p "$OUT"
-APK="$(ls "$ANDROID_DIR"/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)"
+APKS=()
+while IFS= read -r f; do
+  [ -n "$f" ] && APKS+=("$f")
+done < <(ls "$ANDROID_DIR"/app/build/outputs/apk/release/*.apk 2>/dev/null || true)
 AAB="$(ls "$ANDROID_DIR"/app/build/outputs/bundle/release/*.aab 2>/dev/null | head -1 || true)"
-[ -n "$APK" ] || die "没有找到 release apk"
+[ ${#APKS[@]} -gt 0 ] || die "没有找到 release apk"
 [ -n "$AAB" ] || die "没有找到 release aab"
 
-cp "$APK" "$OUT/clever-vpn-app-android-$RELEASE_TAG.apk"
+# 按 ABI 命名：app-arm64-v8a-release.apk → clever-vpn-app-android-<tag>-arm64-v8a.apk
+for apk in "${APKS[@]}"; do
+  base="$(basename "$apk" .apk)"
+  abi="${base#app-}"
+  # AGP 会拼上 build type 与签名后缀：app-arm64-v8a-release-unsigned.apk
+  abi="${abi%-unsigned}"
+  abi="${abi%-signed}"
+  case "$abi" in
+    *-release) abi="${abi%-release}" ;;
+    *-debug) abi="${abi%-debug}" ;;
+  esac
+  case "$abi" in
+    '' | release | debug) abi="universal" ;;
+  esac
+  cp "$apk" "$OUT/clever-vpn-app-android-$RELEASE_TAG-$abi.apk"
+done
 cp "$AAB" "$OUT/clever-vpn-app-android-$RELEASE_TAG.aab"
 
 # 签名自检（只有签名时才需要）
 if [ ${#SIGN_ARGS[@]} -gt 0 ]; then
   APKSIGNER="$(ls "${ANDROID_HOME:-$HOME/Android/Sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
   [ -n "$APKSIGNER" ] || die "找不到 apksigner"
-  "$APKSIGNER" verify --print-certs "$OUT/clever-vpn-app-android-$RELEASE_TAG.apk" >/dev/null
+  for apk in "$OUT"/clever-vpn-app-android-"$RELEASE_TAG"-*.apk; do
+    "$APKSIGNER" verify --print-certs "$apk" >/dev/null
+  done
   log "apksigner verify 通过"
+else
+  log "⚠ 未签名：AAB 不能上传 Play；要手工上传请先配 ANDROID_KEYSTORE_*"
+fi
+
+# 手动 dispatch 时额外出一个 debug 签名 APK：没有正式 keystore 也能侧载到设备联调。
+# 不是发布产物（debug key，不能上架、不能覆盖正式版）。
+if [ "${BUILD_DEBUG_APK:-}" = "1" ]; then
+  log "debug APK（测试用，Android 调试签名）"
+  (cd "$ANDROID_DIR" && "$GRADLE" --no-daemon \
+    -PkitVersion="$KIT_VERSION" \
+    -PappId="$APP_ID" \
+    -PappName="$APP_NAME" \
+    -PappVersionName="$VERSION" \
+    -PappVersionCode="$VERSION_CODE" \
+    :app:assembleDebug)
+  DEBUG_APK="$(ls "$ANDROID_DIR"/app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)"
+  [ -n "$DEBUG_APK" ] || die "没有找到 debug apk"
+  cp "$DEBUG_APK" "$OUT/clever-vpn-app-android-$RELEASE_TAG-debug.apk"
 fi
 
 log "✓ 产物："

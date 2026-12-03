@@ -54,7 +54,7 @@ test('场景 expired：状态直接是 error + EXPIRED（预览/冒烟引用同�
   assert.equal(state.error.code, 'EXPIRED');
 });
 
-test('shell:false 时不定义 window.bridge（让 app/web/bridge.js 接管）', () => {
+test('shell:false 时不定义 window.bridge（让 shell-guard.js 接管）', () => {
   const win = run({ shell: false });
   assert.equal(win.bridge, undefined);
   assert.equal(typeof win.__callsByMethod, 'function', '测试钩子仍然可用');

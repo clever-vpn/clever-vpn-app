@@ -99,6 +99,46 @@ test('app.logo：PNG 不是正方形', () => {
   assert.deepEqual(failedIds(r), ['app.logo']);
 });
 
+test('app.platform-assets：未提供时不报错（全部由 icon 派生）', () => {
+  const r = runWebCheck(fixture());
+  assert.ok(r.checks.some((c) => c.id === 'app.platform-assets' && c.status === 'pass'));
+});
+
+test('app.platform-assets：合法的 Android 前景（432²、允许 alpha）', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/platform/android/foreground.png', bytes: png(432, 432, 6) }] }),
+  );
+  assert.equal(r.ok, true, JSON.stringify(r.violations, null, 2));
+});
+
+test('app.platform-assets：白名单外的文件', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/platform/android/extra.png', bytes: png(432, 432, 2) }] }),
+  );
+  assert.deepEqual(failedIds(r), ['app.platform-assets']);
+});
+
+test('app.platform-assets：尺寸不对', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/platform/macos/icon.png', bytes: png(512, 512, 2) }] }),
+  );
+  assert.deepEqual(failedIds(r), ['app.platform-assets']);
+});
+
+test('app.platform-assets：macOS 图标不能带 alpha', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/platform/macos/icon.png', bytes: png(1024, 1024, 6) }] }),
+  );
+  assert.deepEqual(failedIds(r), ['app.platform-assets']);
+});
+
+test('app.platform-assets：非 PNG', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/platform/ios/icon.png', bytes: Buffer.from('not a png at all') }] }),
+  );
+  assert.deepEqual(failedIds(r), ['app.platform-assets']);
+});
+
 test('brand.vars：缺一个品牌变量', () => {
   const broken = css().replace('  --radius: inherit;\n', '');
   const r = runWebCheck(fixture({ files: [{ path: 'web/app.css', content: broken }] }));
