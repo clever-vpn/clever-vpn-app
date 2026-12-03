@@ -9,6 +9,7 @@
 <script src="icons.js"></script>
 <script src="bridge.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- tab 根页面：没有返回；切页只走底部导航。状态在下面大圆钮那里，顶栏不重复。 -->
@@ -360,13 +361,13 @@ UI.page(function () {
     }
   }
 
-  // 原始 /subscription：含 code，只用于激活/分类；展示走 Api.cached。
+  // 原始 /subscription：含 code，只用于激活/分类；展示走 AppData.subscription。
   function loadSub() {
     if (!window.Api || !Api.available()) return Promise.resolve(null);
     return Api.subscription().then(function (s) {
       sub = s;
       subLoaded = true;
-      Api.cached.remember('subscription', s);   // 去 code 后落本地
+      AppData.subscription.save(s);   // 去 code 后落本地
       paintSubbar();
       paintNotice();
       return s;
@@ -381,19 +382,19 @@ UI.page(function () {
   function syncSub(force) {
     if (!window.Api || !Api.available()) return Promise.resolve(null);
     if (sync) sync.loading('正在同步订阅…');
-    return Api.cached.load('subscription', { force: !!force }).then(function (r) {
+    return AppData.subscription.get({ refresh: !!force }).then(function (r) {
       if (r && r.data) {
         sub = r.data;
         paintSubbar();
         paintNotice();
       }
       if (r && r.error) {
-        if (sync) sync.offline(r.at);
+        if (sync) sync.offline(r.meta.updatedAt);
         UI.log('warn', '订阅同步失败：' + ((r.error && r.error.message) || '未知错误'));
-      } else if (r && r.stale) {
-        if (sync) sync.stale(r.at);
+      } else if (r && r.meta.stale) {
+        if (sync) sync.stale(r.meta.updatedAt);
       } else if (r) {
-        if (sync) sync.fresh(r.at);
+        if (sync) sync.fresh(r.meta.updatedAt);
       }
       return r;
     }).catch(function (e) {
@@ -421,7 +422,7 @@ UI.page(function () {
     }));
 
     if (window.Api && Api.available()) {
-      jobs.push(Api.cached.load('subscription', { force: true }).then(function (r) {
+      jobs.push(AppData.subscription.get({ refresh: true }).then(function (r) {
         if (r && r.data) {
           sub = r.data;
           paintSubbar();
@@ -509,7 +510,7 @@ UI.page(function () {
 
   // 启动：先画本地缓存；缺失/dirty/手动才联网。首次无缓存不主动请求 CRM。
   var cachedSub = null;
-  try { cachedSub = (window.Api && Api.available()) ? Api.cached.read('subscription') : null; } catch (e) { cachedSub = null; }
+  try { cachedSub = (window.AppData && Api.available()) ? AppData.subscription.peek() : null; } catch (e) { cachedSub = null; }
   if (cachedSub && cachedSub.data) {
     sub = cachedSub.data;
     paintSubbar();
@@ -521,13 +522,13 @@ UI.page(function () {
     bootPending -= 1;
     if (bootPending > 0) return;
     // dirty 时由 syncSub 自己维护同步条，避免 bootDone 把“正在同步/离线”覆盖成旧时间。
-    if (cachedSub && cachedSub.dirty) return;
+    if (cachedSub && (cachedSub.meta.dirty || cachedSub.meta.staleReason === 'business_expired')) return;
     if (subSyncing) return;
     var now = null;
-    try { now = (window.Api && Api.available()) ? Api.cached.read('subscription') : null; } catch (e) { now = null; }
+    try { now = (window.AppData && Api.available()) ? AppData.subscription.peek() : null; } catch (e) { now = null; }
     if (now) {
-      if (now.stale) sync.stale(now.at);
-      else sync.fresh(now.at);
+      if (now.meta.stale) sync.stale(now.meta.updatedAt);
+      else sync.fresh(now.meta.updatedAt);
       return;
     }
     if (linesFailed) { sync.error('线路加载失败，点刷新重试'); return; }
@@ -552,7 +553,7 @@ UI.page(function () {
     bootDone();
   });
 
-  if (cachedSub && cachedSub.dirty) {
+  if (cachedSub && (cachedSub.meta.dirty || cachedSub.meta.staleReason === 'business_expired')) {
     subSyncing = true;
     syncSub().then(function () { subSyncing = false; }, function () { subSyncing = false; });
   }

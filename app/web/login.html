@@ -9,6 +9,7 @@
 <script src="icons.js"></script>
 <script src="bridge.js"></script>
 <script src="api.js"></script>
+<script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
 <!-- 登录 = 邮箱 → 验证码。只回答三个问题：这里填什么、按了会发生什么、刚才发生了什么。 -->
@@ -76,14 +77,12 @@ UI.page(function () {
   }
 
   // 试用文案只来自 /meta.trial_text（空 = 不出现）；先读 app 本地缓存，缺失才拉。
-  if (Api.available()) {
+  if (window.AppData && Api.available()) {
     var metaHit = null;
-    try { metaHit = Api.cached.read('meta'); } catch (e) { metaHit = null; }
+    try { metaHit = AppData.meta.peek(); } catch (e) { metaHit = null; }
     if (metaHit) applyMeta(metaHit.data);
-    if (!metaHit || metaHit.dirty) {
-      Api.cached.load('meta').then(function (r) { applyMeta(r && r.data); })
-        .catch(function () { /* 离线不影响登录入口的呈现 */ });
-    }
+    AppData.meta.get().then(function (r) { applyMeta(r && r.data); })
+      .catch(function () { /* 离线不影响登录入口的呈现 */ });
   }
 
   function showError(msg) { $('err').textContent = msg; $('err').hidden = !msg; }
@@ -159,8 +158,8 @@ UI.page(function () {
       if (referral) payload.referral_code = referral;
       var res = await Api.verify(payload);
       Api.setToken(res.session_token);     // token 变化会自动清掉旧身份的本地缓存
-      Api.cached.clear();
-      if (res && res.user) Api.cached.remember('me', { user: res.user });
+      AppData.sessionChanged();
+      if (res && res.user) AppData.me.save({ user: res.user });
       // 同步订阅并激活，但最多等 5 秒：CRM 慢不能把登录卡住；没完成的话
       // 主界面首次连接时还会再取一次订阅并激活。
       await Promise.race([
@@ -183,7 +182,7 @@ UI.page(function () {
     if (!window.bridge) return;
     try {
       var s = await Api.subscription();
-      Api.cached.remember('subscription', s);   // 去 code 后落本地，首页可先画
+      AppData.subscription.save(s);   // 去 code 后落本地，首页可先画
       if (!s || s.status !== 'active' || !s.code) return;
       var st = await bridge.state().catch(function () { return null; });
       if (st && (st.status === 'connected' || st.status === 'connecting')) {

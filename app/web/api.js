@@ -17,7 +17,8 @@
   // 不按时间过期。只有业务标记失效（invalidate）或用户手动刷新（force）
   // 才重新同步；时间只用于 UI 提示“可能不是最新”。
   // 写入前递归删除 code / session_token / turnstile_token。
-  var CACHE_PREFIX = 'app.crm.v1.';
+  var CACHE_PREFIX = 'app.crm.v2.';
+  var LEGACY_CACHE_PREFIX = 'app.crm.v1.';
   var CACHE_HINT_AFTER = {
     meta: 7 * 24 * 60 * 60 * 1000,
     me: 7 * 24 * 60 * 60 * 1000,
@@ -28,17 +29,20 @@
   };
   // 只包展示读取。真值/命令（/quote、/orders 创建、/orders/{code}、claim、redeem、
   // 登录）一律走 Api 的原始方法；不要按 GET/POST 推断能不能缓存。
+  // scope：instance = 实例公开；identity = 有会话按用户、无会话按匿名。
+  // 页面不选 scope，AppData 负责；登录/登出/token 变化清空所有 CRM 展示缓存。
   var CACHE_READS = {
-    meta: { path: '/meta', auth: false, hintAfter: CACHE_HINT_AFTER.meta },
-    me: { path: '/me', hintAfter: CACHE_HINT_AFTER.me },
-    subscription: { path: '/subscription', hintAfter: CACHE_HINT_AFTER.subscription },
-    plans: { path: '/plans', hintAfter: CACHE_HINT_AFTER.plans },
-    orders: { path: '/orders?limit=20', hintAfter: CACHE_HINT_AFTER.orders },
-    gifts: { path: '/me/gifts', hintAfter: CACHE_HINT_AFTER.gifts },
+    meta: { path: '/meta', auth: false, hintAfter: CACHE_HINT_AFTER.meta, scope: 'instance' },
+    me: { path: '/me', hintAfter: CACHE_HINT_AFTER.me, scope: 'identity' },
+    subscription: { path: '/subscription', hintAfter: CACHE_HINT_AFTER.subscription, scope: 'identity' },
+    plans: { path: '/plans', hintAfter: CACHE_HINT_AFTER.plans, scope: 'identity' },
+    orders: { path: '/orders?limit=20', hintAfter: CACHE_HINT_AFTER.orders, scope: 'identity' },
+    gifts: { path: '/me/gifts', hintAfter: CACHE_HINT_AFTER.gifts, scope: 'identity' },
   };
 
   var token = null;
   try { token = localStorage.getItem(KEY) || null; } catch (e) { token = null; }
+  clearLegacyCache();
 
   function base() {
     var b = window.BRAND && window.BRAND.crm && window.BRAND.crm.base;
@@ -172,12 +176,15 @@
     return (h >>> 0).toString(36);
   }
 
-  function cacheScope() {
-    var who = token ? 'u' + hashString(token) : 'anon';
+  function cacheScope(name) {
+    var def = CACHE_READS[name];
+    var who = def && def.scope === 'instance'
+      ? 'instance'
+      : (token ? 'u' + hashString(token) : 'anon');
     return CACHE_PREFIX + hashString(base() || '-') + '.' + who + '.';
   }
 
-  function cacheKey(name) { return cacheScope() + name; }
+  function cacheKey(name) { return cacheScope(name) + name; }
 
   // 只保留展示字段：激活码/会话 token 不落盘，嵌套的旧 /me.subscription 也清掉。
   function cleanValue(value) {
@@ -205,12 +212,16 @@
         return null;
       }
       var age = Math.max(0, Date.now() - entry.at);
+      var staleReason = entry.dirty
+        ? 'dirty'
+        : (def.hintAfter > 0 && age > def.hintAfter ? 'age' : null);
       return {
         data: entry.data,
         at: entry.at,
         age: age,
         dirty: !!entry.dirty,
-        stale: !!entry.dirty || (def.hintAfter > 0 && age > def.hintAfter),
+        stale: !!staleReason,
+        staleReason: staleReason,
       };
     } catch (e) {
       return null;
@@ -227,16 +238,24 @@
     } catch (e) { /* 隐私模式 / 配额满：降级纯网络 */ }
   }
 
-  function clearCache() {
+  function clearPrefix(prefix) {
     try {
       var keys = [];
       for (var i = 0; i < localStorage.length; i += 1) {
         var k = localStorage.key(i);
-        if (k && k.indexOf(CACHE_PREFIX) === 0) keys.push(k);
+        if (k && k.indexOf(prefix) === 0) keys.push(k);
       }
       keys.forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) { /* 忽略 */ }
   }
+
+  function clearCache() {
+    clearPrefix(CACHE_PREFIX);
+    clearPrefix(LEGACY_CACHE_PREFIX);
+  }
+
+  // v1 只有 authScope、没有 instance/identity 的区分；升级后不再读取，顺手清掉。
+  function clearLegacyCache() { clearPrefix(LEGACY_CACHE_PREFIX); }
 
   // 读展示缓存：同步、不联网。页面先画它，再按 missing/dirty/force 决定是否 load。
   function readCached(name) {
@@ -250,7 +269,7 @@
    * - 缓存缺失 / dirty / force ⇒ GET；
    * - 失败但有缓存 ⇒ 返回旧数据 + error，不抛（页面显示 offline）；
    * - 失败且无缓存 ⇒ 抛（页面显示错误块）。
-   * 返回 {data, at, age, dirty, stale, fromCache, changed, error?}
+   * 返回 {data, at, age, dirty, stale, staleReason, fromCache, changed, error?}
    */
   function loadCached(name, opts) {
     var def = CACHE_READS[name];
@@ -268,6 +287,7 @@
         age: hit.age,
         dirty: false,
         stale: hit.stale,
+        staleReason: hit.staleReason,
         fromCache: true,
         changed: false,
       });
@@ -285,6 +305,7 @@
           age: 0,
           dirty: false,
           stale: false,
+          staleReason: null,
           fromCache: false,
           changed: changed,
         };
@@ -299,6 +320,7 @@
             age: hit.age,
             dirty: hit.dirty,
             stale: true,
+            staleReason: hit.staleReason,
             fromCache: true,
             changed: false,
             error: err,
