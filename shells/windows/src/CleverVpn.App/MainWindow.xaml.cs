@@ -52,7 +52,15 @@ public sealed partial class MainWindow : Window
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
-        AppEnvironment.LogText("MainWindow", "tray done");
+        try
+        {
+            CreateTray();
+            AppEnvironment.LogText("MainWindow", "tray created in ctor");
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
+        }
     }
 
     [DllImport("user32.dll")]

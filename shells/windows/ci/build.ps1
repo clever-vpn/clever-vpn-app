@@ -256,8 +256,7 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
     & dotnet build $AppProject -c $Configuration `
       -p:Platform=$($arch.Platform) `
       -p:WindowsPackageType=MSIX `
-      -p:WindowsAppSDKSelfContained=false `
-      -p:SelfContained=false `
+      -p:WindowsAppSDKSelfContained=true `
       -p:GenerateAppxPackageOnBuild=true `
       -p:AppxBundle=Never `
       -p:AppxPackageSigningEnabled=false `
