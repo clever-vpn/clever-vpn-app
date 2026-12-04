@@ -209,16 +209,23 @@ public sealed partial class MainWindow : Window
         // 对齐官方样例：使用 XAML 中声明的 WebView2，而不是代码 new 后塞进树。
         _web = Web;
         _web.Visibility = Visibility.Visible;
-        _web.CoreWebView2Initialized += (_, args) =>
-        {
-            if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
-        };
         AppEnvironment.LogText("WebView2", "xaml webview ready");
 
-        // 不强制自定义 environment/UDF：packaged 下用 WebView2 的包默认目录。
-        AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async begin (default env)");
-        await _web.EnsureCoreWebView2Async();
-        AppEnvironment.LogText("WebView2", "EnsureCoreWebView2Async done");
+        // 官方样例方式：设置 Source 触发初始化，不手动调用 EnsureCoreWebView2Async
+        // （packaged + 单工程 MSIX 下 Ensure 会在环境创建后直接退出）。 
+        if (_web.CoreWebView2 is null)
+        {
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnInit(WebView2 sender, CoreWebView2InitializedEventArgs args)
+            {
+                sender.CoreWebView2Initialized -= OnInit;
+                if (args.Exception is not null) tcs.TrySetException(args.Exception);
+                else tcs.TrySetResult(true);
+            }
+            _web.CoreWebView2Initialized += OnInit;
+            _web.Source = new Uri("about:blank");
+            await tcs.Task;
+        }
 
         var core = _web.CoreWebView2;
         if (core is null)
