@@ -108,8 +108,7 @@ public sealed partial class MainWindow : Window
         {
             AppEnvironment.LogText("MainWindow", "ApplyWindowLayout failed: " + ex.Message);
         }
-        // 诊断：暂时不创建托盘，验证 H.NotifyIcon 是否干扰 WebView2。
-        AppEnvironment.LogText("MainWindow", "tray skipped for diagnostic");
+        // 托盘延后到 WebView2 core ready 之后创建（H.NotifyIcon 在 packaged 下会干扰 WebView2 初始化）。
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -137,9 +136,29 @@ public sealed partial class MainWindow : Window
 
     private async Task StartAsync()
     {
-        // 诊断：跳过 KitBackend，仅验证窗口 + WebView2。
-        AppEnvironment.LogText("MainWindow", "StartAsync diagnostic: skip backend");
+        try
+        {
+            Loading.Text = "正在启动闭源核心…";
+            _backend = await KitBackend.CreateAsync(_manifest);
+            _dispatcher = new BridgeDispatcher(_backend);
+            _backend.StateChanged += OnBackendStateChanged;
+        }
+        catch (Exception ex)
+        {
+            ShowStartupError("核心初始化失败", ex, retry: null);
+            return;
+        }
+
         await InitWebViewWithRetryAsync();
+        try
+        {
+            CreateTray();
+            AppEnvironment.LogText("MainWindow", "tray created after webview");
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
+        }
     }
 
     private async Task InitWebViewWithRetryAsync()
