@@ -325,54 +325,55 @@ security import certificate.p12 -k /tmp/test.keychain -P '<password>' -T /usr/bi
 - [ ] 没有把证书/密码提交进仓库；
 - [ ] 下一次发布**不创建任何新证书**。
 
-## 12. Xcode 自动签名在 CI 中能用吗？
+## 12. 统一要求：测试 fork 和 CI 一律手动签名
 
-能用，但**不建议作为正式 `app-release` 的签名方式**。
+本仓所有需要签名的自动化构建，包括**测试 fork**、租户 `app-release`、以及任何 CI 出包，
+统一使用**手动签名**。不使用“自动签名/自动创建证书”作为 CI 方案。
 
-### 它能简化什么
+### 硬性要求
 
-- 自动下载/更新 provisioning profile；
-- 自动注册测试设备；
-- 自动匹配 Bundle ID 与 Team；
-- 用 App Store Connect API Key 代替 Apple ID 登录：
-  ```bash
-  xcodebuild ... \
-    -allowProvisioningUpdates \
-    -authenticationKeyPath AuthKey_XXXX.p8 \
-    -authenticationKeyID "$APPLE_ASC_KEY_ID" \
-    -authenticationKeyIssuerID "$APPLE_ASC_ISSUER_ID"
-  ```
+1. CI 必须使用固定的 `.p12` + 固定的 provisioning profile，来自 Secrets 或受控的签名材料目录；
+2. 构建时设置 `CODE_SIGN_STYLE=Manual`，显式指定 `DEVELOPMENT_TEAM`、证书和 profile；
+3. 禁止在 CI 使用：
+   - `-allowProvisioningUpdates`
+   - `-allowProvisioningDeviceRegistration`
+   - Xcode “Automatically manage signing”
+4. CI 不得调用 Apple API 创建证书或 profile；
+5. 测试 fork 必须使用测试 Bundle ID + 测试证书/profile，但仍然是**手动签名**；
+6. 证书/Profile/API Key 只创建一次并复用；发布多少次都不新建证书。
 
-### 它不能简化什么
+### 为什么不用自动签名
 
-- 仍然需要 **签名证书和私钥**（`.p12`）在 CI Keychain 里；
-- 仍然需要 App ID、App Store Connect App 记录、ASC API Key；
-- macOS 公证仍然需要 ASC API Key；
-- 它不会减少 Bundle ID/profile/API Key 的准备工作。
+- 自动签名会修改 Apple Developer 账户，可能在 CI 没有证书时**自动创建新证书**；
+- 并发/重试/多分支会重复创建，Apple Distribution 只有 3 个名额，很快用满；
+- 构建结果依赖账户当前状态，不可复现；
+- 与“证书只创建一次、所有版本复用”的规则冲突。
 
-### 风险（正是之前踩过的坑）
+### 本地 Xcode
 
-- `-allowProvisioningUpdates` 允许 Xcode 修改 Apple Developer 账户；
-- 如果 CI 没有证书，Xcode **可能自动创建新证书**；
-- 并发/重试/不同分支构建可能重复创建证书或 profile；
-- Apple Distribution 只有 3 个名额，Developer ID Application 只有 5 个；自动创建很容易用满；
-- 构建结果依赖 Apple 账户当前状态，不可复现。
+本地 Xcode 可以使用自动签名做日常调试，但：
 
-### 推荐策略
+- 不能把本地自动签名产物当作 CI/测试 fork 的签名结果；
+- 不得为了调试新建 Apple Distribution/Developer ID 证书；
+- 调试用开发证书也要尽量复用；
+- 如果把本地工程配置带进 CI，必须在 CI 命令里强制覆盖为手动签名。
 
-| 场景 | 建议 |
-|---|---|
-| 本地 Xcode 开发 | 可以用自动签名；但固定使用同一张开发证书，不要每个分支新建 |
-| 测试 fork 的临时构建 | 可选自动签名；必须先导入固定 `.p12`，并监控没有新建证书 |
-| 正式 `app-release` | **手动签名**：固定 `.p12` + 固定 profile（当前脚本就是这样） |
-| macOS 直发 | 手动 Developer ID + profile；不要依赖自动创建 |
+### 手动签名的最低检查
 
-如果确实要在 CI 用自动签名：
+```bash
+# 证书存在且带私钥
+security find-identity -v -p codesigning
 
-1. 先手工创建并导入一张有效证书；
-2. 把 `.p12`、密码、ASC Key 放进 Secrets；
-3. 构建时只允许 `-allowProvisioningUpdates` 更新 profile，不允许它在没有证书时继续；
-4. 串行执行 Apple 发布，避免并发；
-5. 发布后检查 Apple Developer → Certificates，确认没有新增证书。
+# 构建命令必须显式手动签名（示例）
+xcodebuild ... \
+  CODE_SIGN_STYLE=Manual \
+  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+  CODE_SIGN_IDENTITY="Developer ID Application" \
+  PROVISIONING_PROFILE_SPECIFIER="<profile name>"
 
-**结论：自动签名适合本地图省事，不适合作为正式发布的唯一签名来源。**
+# 不要出现
+# -allowProvisioningUpdates
+# -allowProvisioningDeviceRegistration
+```
+
+**结论：自动签名只允许本地开发使用；测试 fork 和正式发布一律手动签名。**
