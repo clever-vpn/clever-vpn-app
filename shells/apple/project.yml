@@ -128,8 +128,8 @@ targets:
       base:
         INFOPLIST_FILE: CleverVpnEx/Info.plist
         ENABLE_HARDENED_RUNTIME: YES
-        # 直发版与商店版必须是不同的 bundle id（同机可并存）；缺省 = macos + ".ex"
-        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS_EX__"
+        # 直发 App 用 <macos_ex>.standalone；BasePackageIdentifier/App Group 用 <macos_ex>
+        PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS_EX__.standalone"
         APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS_EX__"
         APP_GROUP_ID: "__APP_GROUP_ID_MACOS_EX__"
         KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS_EX__"
