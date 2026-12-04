@@ -104,7 +104,7 @@ log "生成 Xcode 工程"
 generate_project "$APP_DIR"
 
 log "SwiftPM 单测（Core）"
-swift test --package-path "$ROOT/shells/core/Core"
+swift test --package-path "$ROOT/shells/apple/core/Core"
 
 # ── 5) archive / export ──────────────────────────────────
 ARCH="$WORK/CleverVpnIos.xcarchive"

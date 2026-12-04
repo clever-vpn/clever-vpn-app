@@ -5,7 +5,8 @@ Last updated: 2026-12-01
 > 唯一路径是 **GitHub Actions → `app-release` → Run workflow**（只接受 `studio/build/*`）。
 > 本地 `node scripts/build.mjs` 只用于预览与排障，产出的包不算发布。
 > 品牌配置见 [`TENANT-GUIDE.md`](TENANT-GUIDE.md)，壳与 UI 的接口见 [`BRIDGE.md`](BRIDGE.md)，
-> 壳的目录与构建入口见 [`../shells/README.md`](../shells/README.md)。
+> 壳的目录与构建入口见 [`../shells/README.md`](../shells/README.md)；
+> 测试/验收分层（基库 unsigned 只做构建、Apple 功能验收走签名测试通道）见 [`TESTING.md`](TESTING.md)。
 
 ## 0. 两种 tag
 
