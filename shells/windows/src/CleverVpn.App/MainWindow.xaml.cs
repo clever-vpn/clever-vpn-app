@@ -135,7 +135,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            Loading.Text = "正在启动闭源核心…";
+            Loading.Text = "正在启动…";
             _backend = await KitBackend.CreateAsync(_manifest);
             _dispatcher = new BridgeDispatcher(_backend);
             _backend.StateChanged += OnBackendStateChanged;
@@ -227,6 +227,7 @@ public sealed partial class MainWindow : Window
                 $"CoreWebView2 为空（WebView2 运行时 {version}，用户数据目录 {udf}）");
         }
         AppEnvironment.LogText("WebView2", $"core ready; runtime={version}");
+        Loading.Visibility = Visibility.Collapsed;
 
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
