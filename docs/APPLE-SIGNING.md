@@ -25,13 +25,14 @@ Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+
 
 | 组件 | Bundle ID | App ID 能力 | Profile |
 |---|---|---|---|
-| 主 App | `<macos_ex>` | **System Extension**、**Network Extensions**、App Groups | 1 份 Developer ID |
+| 主 App | `<macos_ex>.standalone` | **System Extension**、**Network Extensions**、App Groups | 1 份 Developer ID |
 | 系统扩展 | `<macos_ex>.system` | **Network Extensions**、App Groups | 1 份 Developer ID |
 
 - 主 App 和系统扩展分别创建 App ID。
-- 主 App 也带 `packet-tunnel-provider`，主 App profile 必须包含 Network Extensions。
+- 主 App entitlement 是 `packet-tunnel-provider-systemextension`，主 App profile 必须包含 Network Extensions。
 - 系统扩展 Bundle ID 必须以主 App Bundle ID 为前缀。
-- 两个 App ID 使用同一个 App Group。
+- 两个 App ID 使用同一个 App Group：`<TEAMID>.group.<macos_ex>`。
+- App Group / BasePackageIdentifier 用 `<macos_ex>`，不带 `.standalone`。
 
 ### 2.2 iOS / Mac App Store
 
@@ -79,7 +80,7 @@ Apple Developer → Profiles → **+**，按表创建并下载：
 
 | 渠道 | Profile 类型 | 绑定 |
 |---|---|---|
-| macOS 直发主 App | Developer ID | `<macos_ex>` + Developer ID 证书 |
+| macOS 直发主 App | Developer ID | `<macos_ex>.standalone` + Developer ID 证书 |
 | macOS 直发系统扩展 | Developer ID | `<macos_ex>.system` + 同一证书 |
 | macOS MAS 主 App | Mac App Store | `<macos>` + Apple Distribution |
 | macOS MAS 扩展 | Mac App Store | `<macos>.network-extension` + Apple Distribution |
