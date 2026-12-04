@@ -118,18 +118,33 @@ spctl -a -vv /path/to/App.app
 
 ### macOS 直发
 
+Variables：
+
 ```text
 APPLE_TEAM_ID
+APPLE_ASC_KEY_ID
+APPLE_ASC_ISSUER_ID
+```
+
+Secrets：
+
+```text
 APPLE_CERT_P12_BASE64
 APPLE_CERT_PASSWORD
 APPLE_PROFILE_APP_BASE64
 APPLE_PROFILE_SYSEXT_BASE64
-APPLE_ASC_KEY_ID
-APPLE_ASC_ISSUER_ID
 APPLE_ASC_KEY_P8_BASE64
 ```
 
 ### iOS / Mac App Store
+
+Variable：
+
+```text
+APPLE_TEAM_ID
+```
+
+Secrets：
 
 ```text
 APPLE_DIST_CERT_P12_BASE64
