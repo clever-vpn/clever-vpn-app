@@ -259,9 +259,7 @@ public sealed partial class MainWindow : Window
         };
         core.WebMessageReceived += OnWebMessageReceived;
 
-        // 托盘必须在 WebView2 页面加载完成后再创建；在 packaged 单工程 MSIX 下，
-        // 构造阶段或 WebView2 初始化阶段创建 H.NotifyIcon 会导致窗口/进程退出。
-        core.NavigationCompleted += (_, _) => EnsureTray();
+        // H.NotifyIcon 在 packaged 单工程 MSIX 下会导致进程退出；托盘改用原生 Shell_NotifyIcon 单独实现。
         core.Navigate($"https://{VirtualHost}/index.html");
     }
 
