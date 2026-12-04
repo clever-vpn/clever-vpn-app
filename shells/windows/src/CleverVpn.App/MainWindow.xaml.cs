@@ -108,15 +108,8 @@ public sealed partial class MainWindow : Window
         {
             AppEnvironment.LogText("MainWindow", "ApplyWindowLayout failed: " + ex.Message);
         }
-        try
-        {
-            CreateTray();
-            AppEnvironment.LogText("MainWindow", "tray created");
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
-        }
+        // 诊断：暂时不创建托盘，验证 H.NotifyIcon 是否干扰 WebView2。
+        AppEnvironment.LogText("MainWindow", "tray skipped for diagnostic");
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
