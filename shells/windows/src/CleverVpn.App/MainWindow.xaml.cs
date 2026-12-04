@@ -150,15 +150,7 @@ public sealed partial class MainWindow : Window
         }
 
         await InitWebViewWithRetryAsync();
-        try
-        {
-            CreateTray();
-            AppEnvironment.LogText("MainWindow", "tray created after webview");
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
-        }
+        // 诊断：完全不创建托盘，验证进程是否存活。
     }
 
     private async Task InitWebViewWithRetryAsync()
