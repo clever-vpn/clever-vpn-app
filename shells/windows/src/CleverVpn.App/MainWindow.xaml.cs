@@ -144,19 +144,8 @@ public sealed partial class MainWindow : Window
 
     private async Task StartAsync()
     {
-        try
-        {
-            Loading.Text = "正在启动闭源核心…";
-            _backend = await KitBackend.CreateAsync(_manifest);
-            _dispatcher = new BridgeDispatcher(_backend);
-            _backend.StateChanged += OnBackendStateChanged;
-        }
-        catch (Exception ex)
-        {
-            ShowStartupError("核心初始化失败", ex, retry: null);
-            return;
-        }
-
+        // 诊断：跳过 KitBackend，仅验证窗口 + WebView2。
+        AppEnvironment.LogText("MainWindow", "StartAsync diagnostic: skip backend");
         await InitWebViewWithRetryAsync();
     }
 
