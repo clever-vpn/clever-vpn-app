@@ -353,10 +353,10 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
-        AppEnvironment.LogText("MainWindow", "Closed event; allowClose=" + _allowClose);
-        if (!_allowClose)
+        AppEnvironment.LogText("MainWindow", "Closed event; allowClose=" + _allowClose + " tray=" + (_tray is not null));
+        if (!_allowClose && _tray is not null)
         {
-            // 和原 app 一致：点 X 只是收进托盘，不退出。
+            // 有托盘时点 X 收进托盘；无托盘（当前 MSIX）时正常退出。
             args.Handled = true;
             AppWindow.Hide();
             return;
