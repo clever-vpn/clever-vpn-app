@@ -62,7 +62,8 @@ bash shells/apple/ci/build.sh ios
 3. 测试 bundle id 使用独立值（不要用真实租户的包名）；
 4. 在测试 fork 中构造 `studio/app` + `studio/build/*` + 完整 `app.lock.json`
    （可由后续的 `tenant-rehearsal` 脚本自动完成）；
-5. 跑 `app-validate`，再跑 `app-release`（dry-run 或正式 `vX.Y.Z`）。
+5. 跑 `app-validate`，再跑 `app-release`（dry-run 或正式 `vX.Y.Z`）；
+6. 测试 fork 同样使用**手动签名**（固定测试证书/profile），不使用自动签名。
 
 验收内容：
 
