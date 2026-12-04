@@ -25,10 +25,11 @@ Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+
 
 | 组件 | Bundle ID | App ID 能力 | Profile |
 |---|---|---|---|
-| 主 App | `<macos_ex>` | **System Extension**、App Groups | 1 份 Developer ID |
+| 主 App | `<macos_ex>` | **System Extension**、**Network Extensions**、App Groups | 1 份 Developer ID |
 | 系统扩展 | `<macos_ex>.system` | **Network Extensions**、App Groups | 1 份 Developer ID |
 
 - 主 App 和系统扩展分别创建 App ID。
+- 主 App 也带 `packet-tunnel-provider`，主 App profile 必须包含 Network Extensions。
 - 系统扩展 Bundle ID 必须以主 App Bundle ID 为前缀。
 - 两个 App ID 使用同一个 App Group。
 
