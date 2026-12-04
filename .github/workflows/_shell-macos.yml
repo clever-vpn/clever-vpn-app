@@ -70,15 +70,15 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || 'v0.0.0-dev' }}
           APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
           APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           APPLE_PROFILE_APP_BASE64: ${{ secrets.APPLE_PROFILE_APP_BASE64 }}
           APPLE_PROFILE_SYSEXT_BASE64: ${{ secrets.APPLE_PROFILE_SYSEXT_BASE64 }}
           APPLE_DIST_CERT_P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
           APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
           APPLE_MAS_PROFILE_APP_BASE64: ${{ secrets.APPLE_MAS_PROFILE_APP_BASE64 }}
           APPLE_MAS_PROFILE_EXT_BASE64: ${{ secrets.APPLE_MAS_PROFILE_EXT_BASE64 }}
-          APPLE_ASC_KEY_ID: ${{ secrets.APPLE_ASC_KEY_ID }}
-          APPLE_ASC_ISSUER_ID: ${{ secrets.APPLE_ASC_ISSUER_ID }}
+          APPLE_ASC_KEY_ID: ${{ vars.APPLE_ASC_KEY_ID }}
+          APPLE_ASC_ISSUER_ID: ${{ vars.APPLE_ASC_ISSUER_ID }}
           APPLE_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
         run: |
           if [ "$MODE" = store ]; then
