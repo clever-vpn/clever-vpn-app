@@ -6,11 +6,9 @@ using CleverVpn.Core.Bridge;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using H.NotifyIcon;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using Microsoft.UI.Text;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
 
@@ -34,26 +32,33 @@ public sealed partial class MainWindow : Window
     private WebView2? _web;
     private KitBackend? _backend;
     private BridgeDispatcher? _dispatcher;
-    private TaskbarIcon? _tray;
+    private NativeTrayIcon? _tray;
     private bool _allowClose;
 
     public MainWindow()
     {
+        AppEnvironment.LogText("MainWindow", "ctor start");
         InitializeComponent();
+        AppEnvironment.LogText("MainWindow", "InitializeComponent done");
+        // 官方样例：在构造阶段设置 Source，让 WebView2 随窗口初始化；OnLoaded 只做配置/导航。
+        Web.Source = new Uri("about:blank");
+        AppEnvironment.LogText("MainWindow", "Web.Source init");
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
+        AppEnvironment.LogText("MainWindow", "manifest loaded");
+        // 在窗口显示前设置尺寸，避免用户看到“先默认尺寸、再跳到 420x800”。
         try
         {
             ApplyWindowLayout();
+            AppEnvironment.LogText("MainWindow", "pre-activate layout done; appWindow=" + AppWindow.Size.Width + "x" + AppWindow.Size.Height);
         }
         catch (Exception ex)
         {
-            // 尺寸调整失败不该挡住启动：退回系统默认窗口大小。
-            System.Diagnostics.Debug.WriteLine($"ApplyWindowLayout failed: {ex}");
+            AppEnvironment.LogText("MainWindow", "pre-activate ApplyWindowLayout failed: " + ex.Message);
         }
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
-        CreateTray();
+        Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
     }
 
     [DllImport("user32.dll")]
@@ -93,13 +98,43 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e) => await StartAsync();
+    private bool _started;
+    private bool _chromeInitialized;
+
+    private void EnsureWindowChrome()
+    {
+        // 尺寸已在构造阶段（Activate 之前）设置；这里不再重复调整。
+        AppEnvironment.LogText("MainWindow", "chrome ready");
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_started) return;
+        _started = true;
+        AppEnvironment.LogText("MainWindow", "OnLoaded");
+        EnsureWindowChrome();
+        await StartAsync();
+    }
+
+    public void EnsureLoadedFallback()
+    {
+        AppEnvironment.LogText("MainWindow",
+            $"fallback IsLoaded={Root.IsLoaded} content={Content?.GetType().Name} parent={Root.Parent?.GetType().Name} size={Root.ActualWidth}x{Root.ActualHeight}");
+        if (_started) return;
+        if (Root.IsLoaded)
+        {
+            _started = true;
+            AppEnvironment.LogText("MainWindow", "fallback starting WebView");
+            EnsureWindowChrome();
+            _ = StartAsync();
+        }
+    }
 
     private async Task StartAsync()
     {
         try
         {
-            Loading.Text = "正在启动闭源核心…";
+            Loading.Text = "正在启动…";
             _backend = await KitBackend.CreateAsync(_manifest);
             _dispatcher = new BridgeDispatcher(_backend);
             _backend.StateChanged += OnBackendStateChanged;
@@ -162,24 +197,26 @@ public sealed partial class MainWindow : Window
         File.Delete(probe);
         AppEnvironment.LogText("WebView2", $"runtime={version}; udf={udf}");
 
-        if (_web is not null)
+        // 对齐官方样例：使用 XAML 中声明的 WebView2，而不是代码 new 后塞进树。
+        _web = Web;
+        _web.Visibility = Visibility.Visible;
+        AppEnvironment.LogText("WebView2", "xaml webview ready");
+
+        // 官方样例方式：设置 Source 触发初始化，不手动调用 EnsureCoreWebView2Async
+        // （packaged + 单工程 MSIX 下 Ensure 会在环境创建后直接退出）。 
+        if (_web.CoreWebView2 is null)
         {
-            _web.Close();
-            _web = null;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnInit(WebView2 sender, CoreWebView2InitializedEventArgs args)
+            {
+                sender.CoreWebView2Initialized -= OnInit;
+                if (args.Exception is not null) tcs.TrySetException(args.Exception);
+                else tcs.TrySetResult(true);
+            }
+            _web.CoreWebView2Initialized += OnInit;
+            _web.Source = new Uri("about:blank");
+            await tcs.Task;
         }
-
-        _web = new WebView2();
-        // 用 lambda 让编译器推断事件参数类型（WinUI 的 WebView2 包装类型与 Core 的类型名不同）
-        _web.CoreWebView2Initialized += (_, args) =>
-        {
-            if (args.Exception is not null) AppEnvironment.Log("WebView2.Initialized", args.Exception);
-        };
-        Root.Children.Clear();
-        Root.Children.Add(_web);
-
-        // 用户数据目录由 AppEnvironment.PrepareWebView2() 设的
-        // WEBVIEW2_USER_DATA_FOLDER 指定
-        await _web.EnsureCoreWebView2Async();
 
         var core = _web.CoreWebView2;
         if (core is null)
@@ -188,6 +225,7 @@ public sealed partial class MainWindow : Window
                 $"CoreWebView2 为空（WebView2 运行时 {version}，用户数据目录 {udf}）");
         }
         AppEnvironment.LogText("WebView2", $"core ready; runtime={version}");
+        Loading.Visibility = Visibility.Collapsed;
 
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
@@ -218,6 +256,7 @@ public sealed partial class MainWindow : Window
         };
         core.WebMessageReceived += OnWebMessageReceived;
 
+        core.NavigationCompleted += (_, _) => EnsureTray();
         core.Navigate($"https://{VirtualHost}/index.html");
     }
 
@@ -311,9 +350,10 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
-        if (!_allowClose)
+        AppEnvironment.LogText("MainWindow", "Closed event; allowClose=" + _allowClose + " tray=" + (_tray is not null));
+        if (!_allowClose && _tray is not null)
         {
-            // 和原 app 一致：点 X 只是收进托盘，不退出。
+            // 有托盘时点 X 收进托盘；无托盘（当前 MSIX）时正常退出。
             args.Handled = true;
             AppWindow.Hide();
             return;
@@ -324,46 +364,31 @@ public sealed partial class MainWindow : Window
         _web?.Close();
     }
 
-    private void CreateTray()
+    private bool _trayInitialized;
+
+    private void EnsureTray()
     {
+        if (_trayInitialized) return;
+        _trayInitialized = true;
         try
         {
-            _tray = new TaskbarIcon
-            {
-                ToolTipText = _manifest.Name,
-                NoLeftClickDelay = true,
-            };
-
-            var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
-            if (File.Exists(iconPath))
-            {
-                _tray.IconSource = new BitmapImage(new Uri(iconPath));
-            }
-
-            // H.NotifyIcon 默认 ContextMenuMode=PopupMenu 会把 MenuFlyout 转成 Win32 菜单，
-            // 激活时只执行 Command、不触发 Click；所以这里必须用 Command。
-            var menu = new MenuFlyout();
-            var showHide = new MenuFlyoutItem
-            {
-                Text = "显示/隐藏窗口",
-                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ToggleWindow)),
-            };
-            var exit = new MenuFlyoutItem
-            {
-                Text = "退出",
-                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ExitFromTray)),
-            };
-            menu.Items.Add(showHide);
-            menu.Items.Add(exit);
-            _tray.ContextFlyout = menu;
-
-            _tray.LeftClickCommand = new DelegateCommand(ToggleWindow);
-            _tray.ForceCreate();
+            CreateTray();
+            AppEnvironment.LogText("MainWindow", "tray created after navigation");
         }
         catch (Exception ex)
         {
-            AppEnvironment.Log("Tray", ex);
+            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
         }
+    }
+
+    private void CreateTray()
+    {
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
+        _tray = new NativeTrayIcon(
+            _manifest.Name,
+            iconPath,
+            () => DispatcherQueue.TryEnqueue(ToggleWindow),
+            () => DispatcherQueue.TryEnqueue(ExitFromTray));
     }
 
     private void ToggleWindow()
@@ -390,13 +415,6 @@ public sealed partial class MainWindow : Window
         _tray?.Dispose();
         Close();
         Application.Current.Exit();
-    }
-
-    private sealed class DelegateCommand(Action action) : System.Windows.Input.ICommand
-    {
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => action();
     }
 
 }

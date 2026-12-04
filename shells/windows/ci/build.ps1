@@ -11,7 +11,9 @@
     - clever-vpn-app-windows-setup-<tag>.exe（按架构下载并安装对应 MSI）
 #>
 param(
-  [string]$Configuration = 'Release'
+  [string]$Configuration = 'Release',
+  [switch]$MsixOnly,
+  [string]$MsixArch = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +33,10 @@ $Archs = @(
   [pscustomobject]@{ Platform = 'x86';   Rid = 'win-x86';   FileArch = 'x86' },
   [pscustomobject]@{ Platform = 'ARM64'; Rid = 'win-arm64'; FileArch = 'arm64' }
 )
+if ($MsixOnly -and $MsixArch -ne 'all') {
+  $Archs = @($Archs | Where-Object { $_.Platform -eq $MsixArch })
+  if ($Archs.Count -eq 0) { throw "未知架构：$MsixArch（可选 x64/x86/ARM64/all）" }
+}
 
 $ManifestPath = Join-Path $DistDir 'manifest.json'
 if (-not (Test-Path $ManifestPath)) {
@@ -70,8 +76,10 @@ if (-not (Test-Path $iconSrc)) { $iconSrc = Join-Path $DistDir 'icon.png' }
 & pwsh -NoProfile -File (Join-Path $CiDir 'make-icon.ps1') -Source $iconSrc -Dest $ico
 
 # 2) 单元测试（纯 Core，不碰 WinUI）
+if (-not $MsixOnly) {
 & dotnet test (Join-Path $WindowsDir 'tests/CleverVpn.Core.Tests/CleverVpn.Core.Tests.csproj') -c $Configuration --nologo
 if ($LASTEXITCODE -ne 0) { throw '单元测试失败' }
+}
 
 # 3) 下载地址：Setup.exe 在安装时从这里取对应架构的 MSI
 $downloadBase = $env:WINDOWS_DOWNLOAD_BASE_URL
@@ -113,12 +121,15 @@ function XmlEscape([string]$value) {
 # 5) WinUI 的 PRI 生成任务（ExpandPriContent）由 EnableMsixTooling 解析；如果机器上有 VS，
 #    顺手把它的 AppxPackage 目录显式指过去（dotnet SDK 8.0.4xx 起不再自带这个任务）。
 $vsRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ -and (Test-Path $_) }
-$appxTasks = @(foreach ($root in $vsRoots) {
+$appxCandidates = @(foreach ($root in $vsRoots) {
   $vs = Join-Path $root 'Microsoft Visual Studio'
   if (Test-Path $vs) {
     Get-ChildItem $vs -Recurse -Filter 'Microsoft.Build.Packaging.Pri.Tasks.dll' -ErrorAction SilentlyContinue
   }
-}) | Select-Object -First 1
+})
+# 优先稳定版 VS2022；VS18 Insiders 的 AppxPackage 任务与 WindowsAppSDK 1.7 不兼容。
+$appxTasks = $appxCandidates | Where-Object { $_.FullName -match '\\2022\\' } | Select-Object -First 1
+if (-not $appxTasks) { $appxTasks = $appxCandidates | Select-Object -First 1 }
 
 $extra = @()
 if ($appxTasks) {
@@ -133,6 +144,7 @@ $msiBin = Join-Path $WindowsDir 'installer/bin'
 $publishRoot = Join-Path $WindowsDir 'src/CleverVpn.App/bin/publish'
 
 # 6) 每个架构：publish → 签名 exe → MSI
+if (-not $MsixOnly) {
 foreach ($arch in $Archs) {
   Write-Host "→ [$($arch.Platform)] publish"
   $publishDir = Join-Path $publishRoot $arch.FileArch
@@ -210,6 +222,7 @@ Copy-Item $setupExe.FullName $setupAsset -Force
 Sign-File $setupAsset
 
 if ($pfxPath) { Remove-Item $pfxPath -Force }
+}
 
 # 8) MSIX 商店包（可选：需要 Partner Center 的 Identity/Publisher）
 $storeName = $env:WINDOWS_STORE_IDENTITY_NAME
@@ -243,6 +256,7 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
     & dotnet build $AppProject -c $Configuration `
       -p:Platform=$($arch.Platform) `
       -p:WindowsPackageType=MSIX `
+      -p:WindowsAppSDKSelfContained=true `
       -p:GenerateAppxPackageOnBuild=true `
       -p:AppxBundle=Never `
       -p:AppxPackageSigningEnabled=false `
@@ -252,11 +266,14 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
       "-p:Version=$version" `
       "-p:FileVersion=$version.0" `
       "-p:AssemblyVersion=$version.0" `
-      --nologo
+      --nologo @extra
     if ($LASTEXITCODE -ne 0) { throw "MSIX 构建失败（$($arch.Platform)）" }
   }
 
-  $msixFiles = @(Get-ChildItem $msixWork -Recurse -Filter '*.msix')
+  # 框架依赖构建会把 WindowsAppRuntime 依赖包也放在 Dependencies\ 下；
+  # bundle 只放我们的 app 包，依赖由 manifest 的 PackageDependency 声明、Store/运行时安装。
+  $msixFiles = @(Get-ChildItem $msixWork -Recurse -Filter '*.msix' |
+    Where-Object { $_.FullName -notlike '*\Dependencies\*' })
   if ($msixFiles.Count -lt 1) { throw 'MSIX 构建成功但没找到 .msix' }
 
   $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
@@ -269,7 +286,8 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
   Set-Content -Path $map -Value $lines -Encoding UTF8
 
   $bundlePath = Join-Path $msixWork "CleverVpn_$tag.msixbundle"
-  & $makeappx.FullName bundle /f $map /p $bundlePath
+  # /bv：bundle 版本用 tag 版本（makeappx 默认会生成 2026.1203.622.0 这种日期版本）
+  & $makeappx.FullName bundle /f $map /p $bundlePath /bv $setupVersion
   if ($LASTEXITCODE -ne 0) { throw 'makeappx bundle 失败' }
 
   $bundleAsset = Join-Path $OutDir "clever-vpn-app-windows-$tag.msixbundle"
