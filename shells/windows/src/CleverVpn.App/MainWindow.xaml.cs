@@ -46,7 +46,16 @@ public sealed partial class MainWindow : Window
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
         AppEnvironment.LogText("MainWindow", "manifest loaded");
-        // 隔离测试：Activate 之前不碰 AppWindow / 不创建托盘，验证是否影响内容加载。
+        // 在窗口显示前设置尺寸，避免用户看到“先默认尺寸、再跳到 420x800”。
+        try
+        {
+            ApplyWindowLayout();
+            AppEnvironment.LogText("MainWindow", "pre-activate layout done; appWindow=" + AppWindow.Size.Width + "x" + AppWindow.Size.Height);
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "pre-activate ApplyWindowLayout failed: " + ex.Message);
+        }
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
@@ -94,18 +103,8 @@ public sealed partial class MainWindow : Window
 
     private void EnsureWindowChrome()
     {
-        if (_chromeInitialized) return;
-        _chromeInitialized = true;
-        try
-        {
-            ApplyWindowLayout();
-            AppEnvironment.LogText("MainWindow", $"layout done; appWindow={AppWindow.Size.Width}x{AppWindow.Size.Height}");
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.LogText("MainWindow", "ApplyWindowLayout failed: " + ex.Message);
-        }
-        // 托盘在 WebView2 导航完成后创建（原生 Shell_NotifyIcon，不干扰 WebView2）。
+        // 尺寸已在构造阶段（Activate 之前）设置；这里不再重复调整。
+        AppEnvironment.LogText("MainWindow", "chrome ready");
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
