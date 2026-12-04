@@ -68,6 +68,10 @@ Last updated: 2026-12-01
 
 在仓库 Settings → Secrets and variables → Actions 添加。名字已被工作流透传，脚本直接读环境变量。
 
+> Apple 材料怎么在 Apple Developer 账户里创建、如何编码、如何避免证书数量超限，
+> 见 [`APPLE-SIGNING.md`](APPLE-SIGNING.md)。**证书/Profile/API Key 只创建一次并复用，
+> 不要每发布一次新建一张证书。**
+
 | 平台 | Secrets |
 |---|---|
 | android | `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；**可选** `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64`（自动上传 Play） |
@@ -102,7 +106,7 @@ Last updated: 2026-12-01
   `APPLE_DIST_CERT_*`（p12 里最好同时含 Apple Distribution 与 Mac Installer Distribution）。
 - 免费账户的 fork：公开仓库的 Actions 分钟数免费，macOS runner 按 10 倍计（`apple` 最贵）。
 - 商店上传（Play / App Store Connect）不在这条工作流里；`release` 只产可下载的安装包。
-- 缺签名材料时脚本应**跳过签名**出未签名包（仅用于功能验收），而不是假装成功。
+- 缺签名材料时脚本应**跳过签名**出未签名包（仅用于构建验证，不能做 Apple 功能验收），而不是假装成功。
 
 ## 5. kit 版本
 

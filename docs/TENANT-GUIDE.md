@@ -13,7 +13,7 @@
 > **保证边界**：我们只保证缺省配置（只改 `app/` 下本文允许的文件）下的构建与
 > 发布正确；改 `shells/`、`scripts/` 就要自己维护。
 > **发布只走 GitHub Actions（`app-release`，build 分支）**，不要在本地 build 后手工上传当正式发布。
-> 测试/验收分层见 [`TESTING.md`](TESTING.md)。
+> 测试/验收分层见 [`TESTING.md`](TESTING.md)；Apple 签名材料准备见 [`APPLE-SIGNING.md`](APPLE-SIGNING.md)。
 
 ## 零、只有在你自己维护仓库时：把门禁打开
 

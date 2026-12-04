@@ -46,5 +46,5 @@ bash shells/apple/ci/build.sh ios           # 没配证书 ⇒ 只做 unsigned a
 ```
 
 - kit 版本：`shells/versions.json` 的 `apple`（iOS 与 macOS 共用同一个 Apple kit）。
-- 签名 secrets 见 `docs/RELEASE.md` §4；测试/验收分层见 [`docs/TESTING.md`](../../docs/TESTING.md)。
+- 签名 secrets 见 `docs/RELEASE.md` §4；材料准备与证书复用见 [`docs/APPLE-SIGNING.md`](../../docs/APPLE-SIGNING.md)；测试/验收分层见 [`docs/TESTING.md`](../../docs/TESTING.md)。
 - CI：`.github/workflows/_shell-macos.yml` / `_shell-ios.yml`（`app-release.yml` 调用，也可单独 dispatch）。
