@@ -101,13 +101,18 @@ Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+
 
 1. 选 **App IDs** → **App**；
 2. 填 Description 和 Explicit Bundle ID；
-3. 勾选能力：
+3. 勾选真正需要 App ID 开关的能力：
    - **Network Extensions**（iOS/macOS NE）；
    - **System Extension**（macOS 直发）；
    - **App Groups**；
-   - **Keychain Sharing**；
-   - 如要测试内购：**In-App Purchase**；
 4. 保存。
+
+> **In-App Purchase**：Apple 对显式 App ID **默认启用**，通常不需要也不能单独勾选；portal 里显示为已启用是正常的。
+> 内购商品本身在 App Store Connect 配置，不在 App ID 页面。
+>
+> **Keychain Sharing**：App ID 页面**没有这个开关**。每个 App ID 自动拥有 Keychain Access；
+> Xcode 的 Keychain Sharing 只是把 group 写进 `keychain-access-groups` entitlement，
+> 不会修改 App ID。本项目的 entitlements 已经包含该键；portal 里找不到是正常的。
 
 为每个 Bundle ID 重复一次（主 App、直发 App、NE 扩展、系统扩展）。**不要每个版本重建 App ID。**
 
@@ -308,6 +313,8 @@ security import certificate.p12 -k /tmp/test.keychain -P '<password>' -T /usr/bi
 | `Maximum number of certificates generated` | 同类证书创建太多 | 复用已有证书；先清理确认无用的重复/过期证书 |
 | `No signing certificate found` | `.p12` 没带私钥 | 从创建 CSR 的 Mac 重新导出，必须包含私钥 |
 | `Provisioning profile doesn't match` | Bundle ID/证书/能力不一致 | 检查 App ID、profile、证书三者 |
+| App ID 页面找不到 Keychain Sharing | 它本来就不是 App ID 开关 | 不需要找；Keychain groups 在 entitlements 里，App ID 自动有 Keychain Access |
+| In-App Purchase 显示已启用/不可点 | 显式 App ID 默认启用 IAP | 正常；内购商品去 App Store Connect 配 |
 | `Certificate not trusted` | 缺 Apple WWDR/中间证书 | 安装 Apple 中间证书后重试 |
 | 新版本突然不能签名 | 旧证书被吊销/过期 | 先恢复/替换证书，再重建 profile |
 | CI 自动创建证书 | 用了自动签名/`-allowProvisioningUpdates` | 改用固定 p12 + profile；CI 禁止自动签名 |
@@ -315,7 +322,9 @@ security import certificate.p12 -k /tmp/test.keychain -P '<password>' -T /usr/bi
 ## 11. 租户自检清单
 
 - [ ] Team ID 已记录；
-- [ ] 所有 Bundle ID/App ID 已创建，能力已勾选；
+- [ ] 所有 Bundle ID/App ID 已创建；Network Extensions / System Extension / App Groups 已启用；
+- [ ] 没有在 App ID 页面找 Keychain Sharing（它不在那里；entitlements 已带）；
+- [ ] In-App Purchase 默认启用属正常，内购商品已在 App Store Connect 配好；
 - [ ] Apple Distribution 证书只有 1 张（最多 3）；
 - [ ] Developer ID Application 证书只有 1 张（最多 5）；
 - [ ] `.p12` 带私钥，密码已备份；
