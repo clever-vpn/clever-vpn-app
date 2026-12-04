@@ -6,11 +6,9 @@ using CleverVpn.Core.Bridge;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using H.NotifyIcon;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using Microsoft.UI.Text;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
 
@@ -34,7 +32,7 @@ public sealed partial class MainWindow : Window
     private WebView2? _web;
     private KitBackend? _backend;
     private BridgeDispatcher? _dispatcher;
-    private TaskbarIcon? _tray;
+    private NativeTrayIcon? _tray;
     private bool _allowClose;
 
     public MainWindow()
@@ -259,7 +257,7 @@ public sealed partial class MainWindow : Window
         };
         core.WebMessageReceived += OnWebMessageReceived;
 
-        // H.NotifyIcon 在 packaged 单工程 MSIX 下会导致进程退出；托盘改用原生 Shell_NotifyIcon 单独实现。
+        core.NavigationCompleted += (_, _) => EnsureTray();
         core.Navigate($"https://{VirtualHost}/index.html");
     }
 
@@ -386,44 +384,12 @@ public sealed partial class MainWindow : Window
 
     private void CreateTray()
     {
-        try
-        {
-            _tray = new TaskbarIcon
-            {
-                ToolTipText = _manifest.Name,
-                NoLeftClickDelay = true,
-            };
-
-            var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
-            if (File.Exists(iconPath))
-            {
-                _tray.IconSource = new BitmapImage(new Uri(iconPath));
-            }
-
-            // H.NotifyIcon 默认 ContextMenuMode=PopupMenu 会把 MenuFlyout 转成 Win32 菜单，
-            // 激活时只执行 Command、不触发 Click；所以这里必须用 Command。
-            var menu = new MenuFlyout();
-            var showHide = new MenuFlyoutItem
-            {
-                Text = "显示/隐藏窗口",
-                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ToggleWindow)),
-            };
-            var exit = new MenuFlyoutItem
-            {
-                Text = "退出",
-                Command = new DelegateCommand(() => DispatcherQueue.TryEnqueue(ExitFromTray)),
-            };
-            menu.Items.Add(showHide);
-            menu.Items.Add(exit);
-            _tray.ContextFlyout = menu;
-
-            _tray.LeftClickCommand = new DelegateCommand(ToggleWindow);
-            _tray.ForceCreate();
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.Log("Tray", ex);
-        }
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "app.ico");
+        _tray = new NativeTrayIcon(
+            _manifest.Name,
+            iconPath,
+            () => DispatcherQueue.TryEnqueue(ToggleWindow),
+            () => DispatcherQueue.TryEnqueue(ExitFromTray));
     }
 
     private void ToggleWindow()
@@ -450,13 +416,6 @@ public sealed partial class MainWindow : Window
         _tray?.Dispose();
         Close();
         Application.Current.Exit();
-    }
-
-    private sealed class DelegateCommand(Action action) : System.Windows.Input.ICommand
-    {
-        public event EventHandler? CanExecuteChanged { add { } remove { } }
-        public bool CanExecute(object? parameter) => true;
-        public void Execute(object? parameter) => action();
     }
 
 }
