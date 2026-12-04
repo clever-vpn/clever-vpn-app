@@ -52,15 +52,6 @@ public sealed partial class MainWindow : Window
         Root.Loaded += OnLoaded;
         Closed += OnClosed;
         Activated += (_, _) => AppEnvironment.LogText("MainWindow", "Activated");
-        try
-        {
-            CreateTray();
-            AppEnvironment.LogText("MainWindow", "tray created in ctor");
-        }
-        catch (Exception ex)
-        {
-            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
-        }
     }
 
     [DllImport("user32.dll")]
@@ -268,6 +259,9 @@ public sealed partial class MainWindow : Window
         };
         core.WebMessageReceived += OnWebMessageReceived;
 
+        // 托盘必须在 WebView2 页面加载完成后再创建；在 packaged 单工程 MSIX 下，
+        // 构造阶段或 WebView2 初始化阶段创建 H.NotifyIcon 会导致窗口/进程退出。
+        core.NavigationCompleted += (_, _) => EnsureTray();
         core.Navigate($"https://{VirtualHost}/index.html");
     }
 
@@ -373,6 +367,23 @@ public sealed partial class MainWindow : Window
         if (_backend is not null) _backend.StateChanged -= OnBackendStateChanged;
         _tray?.Dispose();
         _web?.Close();
+    }
+
+    private bool _trayInitialized;
+
+    private void EnsureTray()
+    {
+        if (_trayInitialized) return;
+        _trayInitialized = true;
+        try
+        {
+            CreateTray();
+            AppEnvironment.LogText("MainWindow", "tray created after navigation");
+        }
+        catch (Exception ex)
+        {
+            AppEnvironment.LogText("MainWindow", "CreateTray failed: " + ex.Message);
+        }
     }
 
     private void CreateTray()
