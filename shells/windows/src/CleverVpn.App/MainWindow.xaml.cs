@@ -42,6 +42,9 @@ public sealed partial class MainWindow : Window
         AppEnvironment.LogText("MainWindow", "ctor start");
         InitializeComponent();
         AppEnvironment.LogText("MainWindow", "InitializeComponent done");
+        // 官方样例：在构造阶段设置 Source，让 WebView2 随窗口初始化；OnLoaded 只做配置/导航。
+        Web.Source = new Uri("about:blank");
+        AppEnvironment.LogText("MainWindow", "Web.Source init");
         _manifest = ManifestReader.Load(Path.Combine(AppContext.BaseDirectory, "manifest.json"));
         Title = _manifest.Name;
         AppEnvironment.LogText("MainWindow", "manifest loaded");
