@@ -191,7 +191,12 @@ Apple Developer → Profiles → **+**：
 App Store Connect → Users and Access → Integrations → **App Store Connect API**：
 
 1. 生成一个 Key；
-2. 角色：Notarization 用 Developer/App Manager；上传/TestFlight 用 App Manager/Admin；
+2. 角色选择：
+   - **必须是 Team API Key**；Individual Key 不能用于 notarytool；
+   - 推荐：**App Manager** 一把，覆盖 notarization + 上传/TestFlight；
+   - 最小权限：notarization 用 **Developer**，上传/TestFlight 用 **App Manager**，两把分开；
+   - **不需要 Admin**；Admin 权限过大；
+   - 当前 CI 只做 notarization 时，Developer 角色已足够；考虑后续 iOS/TestFlight，建议直接用 App Manager；
 3. 记录 **Key ID** 和 **Issuer ID**；
 4. 下载 `.p8`（**只能下载一次**），放入密码库；
 5. 不要每发布一次新建 Key；一把 Key 可以长期用于 notarization/上传。
@@ -216,6 +221,19 @@ Profiles:
 ASC Key ID:
 ASC Issuer ID:
 ```
+
+### 4.5.1 角色怎么选
+
+| 用途 | 最低角色 | 说明 |
+|---|---|---|
+| notarization（notarytool） | **Developer** | 必须是 Team Key；Individual Key 不支持 |
+| 上传 / TestFlight | **App Manager** | 能上传、管理 TestFlight；Admin 不是必需 |
+| 两者都做 | **App Manager** | 推荐一把 Key，减少轮换 |
+
+- `App Manager` 权限覆盖上传和 TestFlight，也满足 notarization；
+- `Developer` 可以 notarize，但不能完整管理 TestFlight；
+- `Admin` 只在你确实需要管理用户/密钥时使用，不用于日常构建；
+- API Key 不占证书名额，不要每次发布新建；一把 Key 长期复用。
 
 ## 5. 对应到 GitHub Secrets
 
