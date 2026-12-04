@@ -83,6 +83,9 @@ bash shells/apple/ci/build.sh ios
 
 ## 4. Apple 签名与功能验收
 
+租户如何在 Apple Developer 账户里创建 App ID、证书、Profile、ASC API Key，见
+[`APPLE-SIGNING.md`](APPLE-SIGNING.md)。**证书只创建一次，所有版本复用；不要每次发布新建证书。**
+
 | 渠道 | 需要的材料 | 用途 |
 |---|---|---|
 | macOS 直发 | `APPLE_CERT_P12_BASE64` / `APPLE_CERT_PASSWORD`、`APPLE_PROFILE_APP_BASE64`、`APPLE_PROFILE_SYSEXT_BASE64`、`APPLE_TEAM_ID` | Developer ID 签名 |

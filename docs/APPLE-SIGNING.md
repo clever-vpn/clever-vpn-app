@@ -1,0 +1,326 @@
+# Apple App 签名与发布材料准备指南（租户）
+
+Last updated: 2026-12-04
+
+本文面向**租户 / fork 维护者**：如何在 Apple Developer 账户里一次性准备好 Clever VPN 的签名、
+profile 和 App Store Connect 材料，并安全地提供给构建流程。
+
+> **最重要的一条：证书只创建一次，之后所有版本、所有 App 复用同一张。**
+> 不要每发布一次就新建一张证书。Apple 对证书数量有硬上限，用满后会直接无法继续发布。
+> 这不是 Clever VPN 的限制，是 Apple 账号的限制。
+
+## 0. 先分清四样东西
+
+| 东西 | 是什么 | 是否按版本创建 |
+|---|---|---|
+| **Certificate** | 团队级签名证书（Apple Distribution / Developer ID） | **不**；创建一次，复用 |
+| **App ID / Bundle ID** | 一个 App 的唯一标识 | 不；一个 App 一个 |
+| **Provisioning Profile** | 把 App ID、证书、设备/能力绑在一起 | 不；能力/证书不变就复用 |
+| **App Store Connect API Key** | notarization / 上传用的 API 凭据 | 不；一个团队一把，长期复用 |
+
+证书是**团队级**的，不是 App 级、不是版本级。同一张 Apple Distribution 证书可以签这个团队下的
+所有 App；同一个 Developer ID Application 证书也可以签所有 macOS 直发 App。
+
+## 1. 证书类型和数量上限
+
+以下数字来自 Apple 官方帮助/开发者支持；最终以你账号的 Certificates 页面显示为准：
+
+| 证书类型 | Apple Developer Program | Enterprise | 用途 |
+|---|---:|---:|---|
+| Apple Development | 2 | 2 | 本地开发/真机调试 |
+| **Apple Distribution** | **3** | **2** | iOS App Store / TestFlight / Mac App Store |
+| Developer ID Application | 5 | 5 | macOS 直发（DMG） |
+| Developer ID Installer | 5 | 5 | macOS `.pkg` 安装器（如需要） |
+| Mac Installer Distribution | 以 portal 为准 | 以 portal 为准 | Mac App Store `.pkg` |
+
+参考：[Apple 官方 app signing 帮助](https://help.apple.com/xcode/mac/current/#/dev3a05256b8)、
+[Developer ID 证书说明](https://developer.apple.com/forums/thread/657993)。
+
+实践建议：
+
+- 一个团队只保留：
+  - **1 张 Apple Distribution**（最多 3 张，留余量）；
+  - **1 张 Developer ID Application**（最多 5 张，留余量）；
+- 不要“每个版本一张”“每个租户一张”“每个 App 一张”；
+- 证书快到期时再创建下一张，旧证书在新证书验证通过后再处理；
+- 不要把 3 个 Apple Distribution 名额用满；否则下次轮换/新增会失败。
+
+## 2. 发布渠道与材料矩阵
+
+| 渠道 | 证书 | Profile | 其他 |
+|---|---|---|---|
+| macOS 直发 DMG | Developer ID Application | 主 App + System Extension 两份 Developer ID profile | ASC API Key（公证） |
+| macOS App Store `.pkg` | Apple Distribution + Mac Installer Distribution | 主 App + NE 扩展两份 MAS profile | App Store Connect App 记录 |
+| iOS App Store / TestFlight | Apple Distribution | 主 App + NE 扩展两份 iOS profile | App Store Connect App 记录 |
+| iOS 真机开发/Ad Hoc | Apple Development 或 Development 证书 | Development / Ad Hoc profile + 设备 UDID | 当前脚本只支持 app-store 导出，Ad Hoc 是后续能力 |
+
+macOS 直发和 App Store 是**两套不同的证书/profile**，不能混用：
+
+- Developer ID Application → 直发 DMG；
+- Apple Distribution → App Store / TestFlight / MAS。
+
+## 3. Bundle ID 规划
+
+先确定测试/生产包名，再创建 App ID。示例（测试用）：
+
+```text
+主 App（iOS/MAS）：com.example.clevervpn.test
+macOS 直发：      com.example.clevervpn.test.ex
+macOS 系统扩展：  com.example.clevervpn.test.ex.system
+iOS NE 扩展：     com.example.clevervpn.test.network-extension
+```
+
+规则：
+
+- 直发版和商店版用**不同** Bundle ID，才能同机并存（`app.lock.json` 的 `macos_ex`）；
+- iOS/MAS 的 NE 应用扩展是 `<app>.network-extension`；
+- macOS 直发的系统扩展是 `<macos_ex>.system`；
+- 测试和生产使用不同 Bundle ID，但**可以复用同一张证书**；
+- App ID 一旦用于 App Store 上架，不要再改 Bundle ID。
+
+## 4. 租户准备步骤
+
+### 4.1 账号与角色
+
+需要 Apple Developer Program 账号（个人/组织均可）：
+
+- 创建证书：Account Holder 或 Admin；
+- 创建 App ID / profile：Admin 或 App Manager（以 portal 权限为准）；
+- App Store Connect：Admin/App Manager（上传、TestFlight、App 记录）。
+
+记录：
+
+```text
+Team ID（Membership details）: ____________________
+账号类型（Individual/Organization/Enterprise）: ____
+```
+
+### 4.2 创建 App ID（只做一次）
+
+Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+**：
+
+1. 选 **App IDs** → **App**；
+2. 填 Description 和 Explicit Bundle ID；
+3. 勾选能力：
+   - **Network Extensions**（iOS/macOS NE）；
+   - **System Extension**（macOS 直发）；
+   - **App Groups**；
+   - **Keychain Sharing**；
+   - 如要测试内购：**In-App Purchase**；
+4. 保存。
+
+为每个 Bundle ID 重复一次（主 App、直发 App、NE 扩展、系统扩展）。**不要每个版本重建 App ID。**
+
+### 4.3 创建证书（只做一次）
+
+> 如果团队里已经有有效的 Apple Distribution / Developer ID Application 证书，
+> **直接导出它的 `.p12` 复用，不要新建。**
+
+没有有效证书时：
+
+1. 在 Mac 的 **Keychain Access** → Certificate Assistant → **Request a Certificate From a
+   Certificate Authority**，生成 CSR；
+2. Apple Developer → Certificates → **+**；
+3. 选择类型：
+   - macOS 直发：**Developer ID Application**；
+   - iOS/MAS：**Apple Distribution**；
+   - macOS `.pkg`：另需 **Mac Installer Distribution**（可放在同一个 `.p12` 里）；
+4. 上传 CSR，下载 `.cer`，双击安装到 Keychain；
+5. 确认证书**带私钥**（Keychain 里展开能看到私钥）；
+6. 右键导出 `.p12`，设置一个强密码；
+7. **备份 `.p12` 和密码**到团队密码库；不要只留在一台 Mac 上。
+
+证书创建后：
+
+- 所有后续版本都用它；
+- 只有到期、私钥丢失/泄露、或需要轮换时才创建下一张；
+- 不要为了“新版本”创建新证书。
+
+### 4.4 创建 Provisioning Profile（每个 Bundle ID 一份，复用）
+
+Apple Developer → Profiles → **+**：
+
+| 渠道 | Profile 类型 | 绑定 |
+|---|---|---|
+| macOS 直发主 App | Developer ID | `bundle_id.macos_ex` + Developer ID 证书 |
+| macOS 直发系统扩展 | Developer ID | `<macos_ex>.system` + 同一证书 |
+| macOS MAS 主 App | Mac App Store | `bundle_id.macos` + Apple Distribution |
+| macOS MAS 扩展 | Mac App Store | `<macos>.network-extension` + Apple Distribution |
+| iOS 主 App | iOS App Store | `bundle_id.ios` + Apple Distribution |
+| iOS 扩展 | iOS App Store | `<ios>.network-extension` + Apple Distribution |
+| iOS 真机调试 | iOS Development / Ad Hoc | 对应 App ID + 证书 + 设备 UDID |
+
+- 能力必须和 App ID 勾选的一致；
+- 下载 `.provisionprofile`（macOS）或 `.mobileprovision`（iOS）；
+- **不要每次发布重新生成 profile**；证书/能力/设备不变就一直用；
+- 证书轮换或能力变化后，才重新生成 profile。
+
+### 4.5 创建 App Store Connect API Key（只做一次）
+
+App Store Connect → Users and Access → Integrations → **App Store Connect API**：
+
+1. 生成一个 Key；
+2. 角色：Notarization 用 Developer/App Manager；上传/TestFlight 用 App Manager/Admin；
+3. 记录 **Key ID** 和 **Issuer ID**；
+4. 下载 `.p8`（**只能下载一次**），放入密码库；
+5. 不要每发布一次新建 Key；一把 Key 可以长期用于 notarization/上传。
+
+### 4.6 记录交付值
+
+```text
+Team ID:
+Apple Distribution 证书序列号/到期日:
+Developer ID Application 证书序列号/到期日:
+Bundle IDs:
+  macOS:
+  macOS 直发:
+  iOS:
+  NE 扩展:
+  System Extension:
+Profiles:
+  macOS 主 App:
+  macOS 系统扩展:
+  iOS 主 App:
+  iOS 扩展:
+ASC Key ID:
+ASC Issuer ID:
+```
+
+## 5. 对应到 GitHub Secrets
+
+把材料交给构建流程时，使用以下名字（不要改）：
+
+### macOS 直发
+
+```text
+APPLE_TEAM_ID
+APPLE_CERT_P12_BASE64
+APPLE_CERT_PASSWORD
+APPLE_PROFILE_APP_BASE64
+APPLE_PROFILE_SYSEXT_BASE64
+APPLE_ASC_KEY_ID
+APPLE_ASC_ISSUER_ID
+APPLE_ASC_KEY_P8_BASE64
+```
+
+### iOS / Mac App Store
+
+```text
+APPLE_DIST_CERT_P12_BASE64
+APPLE_DIST_CERT_PASSWORD
+APPLE_IOS_PROFILE_APP_BASE64
+APPLE_IOS_PROFILE_EXT_BASE64
+APPLE_MAS_PROFILE_APP_BASE64
+APPLE_MAS_PROFILE_EXT_BASE64
+```
+
+`APPLE_TEAM_ID`、ASC Key ID/Issuer 两个渠道共用。
+
+编码方式（macOS）：
+
+```bash
+base64 -i certificate.p12 | tr -d '\n' > certificate.p12.b64
+base64 -i app.provisionprofile | tr -d '\n' > app.provisionprofile.b64
+base64 -i AuthKey_XXXX.p8 | tr -d '\n' > AuthKey.p8.b64
+```
+
+- `.p12` 密码单独作为 `APPLE_*_PASSWORD`；
+- 私钥/密码不要提交到仓库，不要放进 issue/聊天记录；
+- 用 Studio 的签名材料入口或 fork 的 Secrets 写入。
+
+## 6. CI 如何使用这些材料
+
+当前 Apple 构建脚本只做：
+
+1. 把 `*.p12` 导入临时 Keychain；
+2. 把 profile 安装到临时目录；
+3. 用固定证书/profile 签名、导出、公证。
+
+CI **不会**：
+
+- 调用 Apple API 创建新证书；
+- 调用 `xcodebuild -allowProvisioningUpdates` 自动创建证书/profile；
+- 按版本/租户生成新证书。
+
+所以只要 Secrets 里的证书不变，每次发布都复用同一张证书，不会消耗 Apple 的证书名额。
+
+## 7. 复用、轮换与限额恢复
+
+### 正常发布
+
+- 不创建证书、不创建 profile、不创建 API Key；
+- 只打 tag、构建、上传。
+
+### 证书到期
+
+1. 提前创建下一张证书（只一张）；
+2. 导出 `.p12`，更新 Secrets；
+3. 用新证书重建/更新 profile（旧 profile 绑旧证书）；
+4. 验证新包；
+5. 再处理旧证书；不要在未验证前吊销旧证书。
+
+### 已经到达证书上限
+
+1. 先打开 Apple Developer → Certificates，列出所有证书；
+2. 导出仍然有效的证书 `.p12` 复用，不要新建；
+3. 只吊销**确认没被任何 profile/线上包使用**的重复/过期证书；
+4. 吊销证书会让依赖它的 profile 失效；先准备替代证书/profile，再吊销；
+5. 不要为了“清理”而删掉正在使用的证书。
+
+### 证书泄露/私钥丢失
+
+- 立即在 Apple Developer 吊销该证书；
+- 创建替代证书（如果名额允许）；
+- 重新生成所有依赖它的 profile；
+- 重新发布受影响的 App；
+- 记录事件并轮换 API Key（如怀疑泄露）。
+
+## 8. 本地验证
+
+```bash
+# 证书是否在 keychain、是否带私钥
+security find-identity -v -p codesigning
+
+# profile 内容/绑定
+security cms -D -i app.provisionprofile | plutil -p -
+
+# 签名/公证检查
+codesign -dvvv /path/to/App.app
+spctl -a -vv /path/to/App.app
+xcrun notarytool history --key AuthKey_XXXX.p8 --key-id <KEY_ID> --issuer <ISSUER_ID>
+
+# p12 是否能被导入
+security import certificate.p12 -k /tmp/test.keychain -P '<password>' -T /usr/bin/codesign
+```
+
+## 9. 发布流程中的位置
+
+- 基库 `template-build`：只做 unsigned 构建验证，不需要这些材料；
+- 测试 fork：用**测试证书**做功能验收；
+- 租户 fork：用本文材料做正式 `app-release`。
+
+测试证书和生产证书可以是同一张（推荐复用），但测试 Bundle ID 要与生产分开；不要为了测试再建一张证书。
+
+## 10. 常见错误
+
+| 错误 | 原因 | 处理 |
+|---|---|---|
+| `Maximum number of certificates generated` | 同类证书创建太多 | 复用已有证书；先清理确认无用的重复/过期证书 |
+| `No signing certificate found` | `.p12` 没带私钥 | 从创建 CSR 的 Mac 重新导出，必须包含私钥 |
+| `Provisioning profile doesn't match` | Bundle ID/证书/能力不一致 | 检查 App ID、profile、证书三者 |
+| `Certificate not trusted` | 缺 Apple WWDR/中间证书 | 安装 Apple 中间证书后重试 |
+| 新版本突然不能签名 | 旧证书被吊销/过期 | 先恢复/替换证书，再重建 profile |
+| CI 自动创建证书 | 用了自动签名/`-allowProvisioningUpdates` | 改用固定 p12 + profile；CI 禁止自动签名 |
+
+## 11. 租户自检清单
+
+- [ ] Team ID 已记录；
+- [ ] 所有 Bundle ID/App ID 已创建，能力已勾选；
+- [ ] Apple Distribution 证书只有 1 张（最多 3）；
+- [ ] Developer ID Application 证书只有 1 张（最多 5）；
+- [ ] `.p12` 带私钥，密码已备份；
+- [ ] 每个 Bundle ID 的 profile 已创建并下载；
+- [ ] ASC API Key 已创建，`.p8` 已备份；
+- [ ] 所有材料已按 §5 写入 Secrets；
+- [ ] 没有把证书/密码提交进仓库；
+- [ ] 下一次发布**不创建任何新证书**。
