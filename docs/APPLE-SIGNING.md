@@ -116,6 +116,32 @@ Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+
 
 为每个 Bundle ID 重复一次（主 App、直发 App、NE 扩展、系统扩展）。**不要每个版本重建 App ID。**
 
+### 4.2.1 主 App、系统扩展、NE 扩展的 App ID
+
+**每个 Bundle ID 都要单独创建 App ID，不能用主 App ID 代替扩展。**
+扩展 Bundle ID 必须以主 App 的 Bundle ID 为前缀。
+
+macOS 直发（DMG）：
+
+| 组件 | Bundle ID 示例 | App ID 能力 | 独立 profile |
+|---|---|---|---|
+| 主 App | `com.example.clevervpn.test.ex` | **System Extension**、App Groups | 一份 Developer ID profile |
+| 系统扩展 | `com.example.clevervpn.test.ex.system` | **Network Extensions**、App Groups | 一份 Developer ID profile |
+
+- 主 App 的 `com.apple.developer.system-extension.install` 来自 **System Extension** capability；
+- 系统扩展的 `packet-tunnel-provider-systemextension` 来自 **Network Extensions** capability；
+- Keychain 不需要 portal 开关；App ID 自动有 Keychain Access；
+- 两个 App ID 使用**同一个 App Group**（`<TEAMID>.group.<macos_ex>`）。
+
+iOS / Mac App Store（NE 应用扩展）：
+
+| 组件 | Bundle ID 示例 | App ID 能力 | 独立 profile |
+|---|---|---|---|
+| 主 App | `com.example.clevervpn.test` | App Groups、IAP（默认） | 一份 iOS/MAS profile |
+| NE 应用扩展 | `com.example.clevervpn.test.network-extension` | **Network Extensions**、App Groups | 一份 iOS/MAS profile |
+
+系统扩展只用于 macOS 直发；iOS/MAS 用的是 NE 应用扩展，不要创建 system extension。
+
 ### 4.3 创建证书（只做一次）
 
 > 如果团队里已经有有效的 Apple Distribution / Developer ID Application 证书，
@@ -322,7 +348,7 @@ security import certificate.p12 -k /tmp/test.keychain -P '<password>' -T /usr/bi
 ## 11. 租户自检清单
 
 - [ ] Team ID 已记录；
-- [ ] 所有 Bundle ID/App ID 已创建；Network Extensions / System Extension / App Groups 已启用；
+- [ ] 所有 Bundle ID/App ID 已创建（主 App、系统扩展/NE 扩展各自独立 App ID）；Network Extensions / System Extension / App Groups 已启用；
 - [ ] 没有在 App ID 页面找 Keychain Sharing（它不在那里；entitlements 已带）；
 - [ ] In-App Purchase 默认启用属正常，内购商品已在 App Store Connect 配好；
 - [ ] Apple Distribution 证书只有 1 张（最多 3）；
