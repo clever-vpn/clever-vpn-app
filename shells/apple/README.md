@@ -9,7 +9,7 @@ CleverVpn/Resources/  构建期拷入的 web/ + manifest.json + AppIcon.icns（�
 CleverVpn/Assets.xcassets/  iOS AppIcon（单尺寸 1024，构建期生成；不入库）
 CleverVpnExtension/   universal NE 应用扩展（iOS + macOS MAS）
 CleverVpnEx/          macOS 直发 App（Developer ID；含 ExtensionInstaller）
-CleverVpnEx.system/   macOS 系统扩展（直发版内嵌）
+CleverVpnExSystem/    macOS 系统扩展（直发版内嵌）
 core/Core/           共享 SwiftPM 包（bridge 分发器 / 类型 / manifest，macOS + iOS）
 shared/              macOS 与 iOS 共用的 Swift（bridge shim / scheme handler / kit 适配）
 ci/build.sh           统一入口：`macos`（DMG）| `macos-store`（pkg）| `ios`（IPA）
@@ -26,7 +26,7 @@ project.yml           XcodeGen 定义（ci 先替换 __…__ 再生成 .xcodepro
 | `CleverVpn` | iOS + macOS | App Store / MAS | 内嵌 `CleverVpnExtension`（NE 应用扩展） | `bundle_id.ios` / `bundle_id.macos` |
 | `CleverVpnExtension` | iOS + macOS | 随 App | NE 应用扩展 | `<app>.network-extension` |
 | `CleverVpnEx` | macOS | Developer ID 直发 | 内嵌 `CleverVpnEx.system` | `bundle_id.macos_ex`（缺省 `<macos>.ex`） |
-| `CleverVpnEx.system` | macOS | 随 App | **系统扩展** | `<macos_ex>.system` |
+| `CleverVpnExSystem` | macOS | 随 App | **系统扩展** | `<macos_ex>.system` |
 
 - **为什么直接版必须单独 target**：macOS 直发只能装 system extension，而 MAS/iOS 只能用
   NE 应用扩展；两者不能是同一个 target（原项目也是这么拆的）。
@@ -45,6 +45,7 @@ bash shells/apple/ci/build.sh macos-store   # 没配证书 ⇒ 只做 unsigned a
 bash shells/apple/ci/build.sh ios           # 没配证书 ⇒ 只做 unsigned archive，不出 IPA
 ```
 
+- 首次运行直发版：系统设置 → 通用 → 登录项与扩展 → 网络扩展，启用 `Next VPN Network Extension`；
 - kit 版本：`shells/versions.json` 的 `apple`（iOS 与 macOS 共用同一个 Apple kit）。
 - 签名 secrets 见 `docs/RELEASE.md` §4；材料准备与证书复用见 [`docs/APPLE-SIGNING.md`](../../docs/APPLE-SIGNING.md)；测试/验收分层见 [`docs/TESTING.md`](../../docs/TESTING.md)。
 - CI：`.github/workflows/_shell-macos.yml` / `_shell-ios.yml`（`app-release.yml` 调用，也可单独 dispatch）。
