@@ -230,10 +230,14 @@ test('平台源图：尺寸不对被拦下', () => {
 test('bundle_id.macos_ex：缺省 = macos + ".ex"（写进 manifest）', () => {
   const dir = tempRepo();
   try {
+    // 不依赖基库 seed 的包名：用当前 lock 的 macos 派生。
+    const lock = JSON.parse(readFileSync(join(dir, 'app.lock.json'), 'utf8'));
+    const expected = `${lock.bundle_id.macos}.ex`;
+    editJson(dir, 'app.lock.json', (l) => { delete l.bundle_id.macos_ex; });
     const r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: dir, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr + r.stdout);
     const manifest = JSON.parse(readFileSync(join(dir, 'dist/manifest.json'), 'utf8'));
-    assert.equal(manifest.bundle_id.macos_ex, 'com.example.nextvpn.ex');
+    assert.equal(manifest.bundle_id.macos_ex, expected);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
