@@ -105,7 +105,7 @@ public sealed partial class MainWindow : Window
         {
             AppEnvironment.LogText("MainWindow", "ApplyWindowLayout failed: " + ex.Message);
         }
-        // 托盘延后到 WebView2 core ready 之后创建（H.NotifyIcon 在 packaged 下会干扰 WebView2 初始化）。
+        // 托盘在 WebView2 导航完成后创建（原生 Shell_NotifyIcon，不干扰 WebView2）。
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
