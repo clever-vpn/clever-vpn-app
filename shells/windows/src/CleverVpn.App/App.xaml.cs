@@ -48,7 +48,8 @@ public partial class App : Application
             ? AppEnvironment.AppVersion
             : $"{kitVersion.Major}.{kitVersion.Minor}.{kitVersion.Build}";
         AppEnvironment.LogText("App", "Client.Init version=" + serviceVersion);
-        var initError = await Client.Init(AppEnvironment.DataDir, serviceVersion);
+        Clever_Vpn_Windows_Kit.Client.CleverVpnError? initError = null; // 诊断：临时跳过 Client.Init，验证 WebView2
+        await Task.CompletedTask;
         AppEnvironment.LogText("App", "Client.Init done: " + (initError is null ? "ok" : initError.Message));
         if (initError is not null)
         {
