@@ -146,7 +146,6 @@ public sealed partial class MainWindow : Window
         }
 
         await InitWebViewWithRetryAsync();
-        // 诊断：完全不创建托盘，验证进程是否存活。
     }
 
     private async Task InitWebViewWithRetryAsync()
