@@ -15,8 +15,9 @@ struct CleverVpnApp: App {
     var body: some Scene {
         #if os(macOS)
             WindowGroup {
-                content.frame(minWidth: 360, minHeight: 600)
+                content.frame(minWidth: 420, idealWidth: 420, minHeight: 800, idealHeight: 800)
             }
+            .defaultSize(width: 420, height: 800)
             .windowResizability(.contentMinSize)
         #else
             // 页面自己用 env(safe-area-inset-*) 处理刘海/底部手势区（viewport-fit=cover）
