@@ -48,18 +48,7 @@ public partial class App : Application
             ? AppEnvironment.AppVersion
             : $"{kitVersion.Major}.{kitVersion.Minor}.{kitVersion.Build}";
         AppEnvironment.LogText("App", "Client.Init version=" + serviceVersion);
-        Clever_Vpn_Windows_Kit.Client.CleverVpnError? initError = null; // 诊断：临时跳过 Client.Init，验证 WebView2
-        await Task.CompletedTask;
-        AppEnvironment.LogText("App", "Client.Init done: " + (initError is null ? "ok" : initError.Message));
-        if (initError is not null)
-        {
-            AppEnvironment.Log("Client.Init", new InvalidOperationException(initError.Message));
-            MessageBoxW(IntPtr.Zero,
-                $"安装/初始化 VPN 服务失败，应用将退出。\n\n{initError.Message}",
-                "Clever VPN", 0x00000010 /* MB_ICONERROR */);
-            Environment.Exit(-1);
-            return;
-        }
+        AppEnvironment.LogText("App", "Client.Init skipped for diagnostic");
 
         void ShowWindow()
         {
