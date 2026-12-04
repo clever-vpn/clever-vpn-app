@@ -6,11 +6,11 @@
 shells/
   versions.json      kit 版本矩阵（平台维护；每个壳的 ci 脚本读自己那一项）
   mock/bridge.js     模拟壳：Studio 预览 + web-smoke 共用（不随安装包发布）
-  core/Core/         共享 SwiftPM 包（bridge 分发器 / 类型 / manifest，macOS + iOS）
-  shared/            macOS 与 iOS 共用的 Swift（bridge shim / scheme handler / kit 适配）
-  windows/           WinUI 3 + WebView2            ci/build.ps1
   apple/             一个工程四个 target（iOS/MAS 通用 App + NE 应用扩展 + macOS 直发 + 系统扩展）
-                     ci/build.sh macos | ios
+    core/Core/       共享 SwiftPM 包（bridge 分发器 / 类型 / manifest，macOS + iOS）
+    shared/          macOS 与 iOS 共用的 Swift（bridge shim / scheme handler / kit 适配）
+    ci/build.sh      macos | macos-store | ios
+  windows/           WinUI 3 + WebView2            ci/build.ps1
   android/           Kotlin + WebView + VpnService  ci/build.sh
 ```
 

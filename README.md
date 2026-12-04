@@ -7,6 +7,8 @@
 - **本仓库开源**：外壳 + UI。租户 fork 后只改 `app/`（里面是 `settings.json`、`assets/`、`web/`）
 - **核心闭源**：`clever-vpn-*-kit`（Go），以 Maven / SPM / NuGet 分发（版本由平台维护）
 
+> 测试/验收/发布分层见 [`docs/TESTING.md`](docs/TESTING.md)：基库 unsigned 只做构建，Apple 功能验收走签名测试通道。
+
 ## 结构
 
 ```
@@ -26,9 +28,11 @@ scripts/check-paths.mjs    分支前缀 ↔ 允许路径
 shells/mock/bridge.js      模拟壳（app-studio 模拟运行；CI 只复用做契约校验）
 shells/windows/     WinUI 3 + WebView2
 shells/apple/       一个工程四个 target：iOS/MAS 通用 App + NE 应用扩展 + macOS 直发 + 系统扩展
+    core/Core/       Apple 共享 SwiftPM 包
+    shared/          Apple 公共 Swift 源码
 shells/android/     Kotlin + WebView + VpnService
 shells/versions.json  kit 版本矩阵（平台维护）
-docs/               架构、bridge 契约、UI 原则、租户指南
+docs/               架构、bridge 契约、测试/发布规范、UI 原则、租户指南
 ```
 
 ## 租户三步

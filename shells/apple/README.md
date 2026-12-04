@@ -10,6 +10,8 @@ CleverVpn/Assets.xcassets/  iOS AppIcon（单尺寸 1024，构建期生成；不
 CleverVpnExtension/   universal NE 应用扩展（iOS + macOS MAS）
 CleverVpnEx/          macOS 直发 App（Developer ID；含 ExtensionInstaller）
 CleverVpnEx.system/   macOS 系统扩展（直发版内嵌）
+core/Core/           共享 SwiftPM 包（bridge 分发器 / 类型 / manifest，macOS + iOS）
+shared/              macOS 与 iOS 共用的 Swift（bridge shim / scheme handler / kit 适配）
 ci/build.sh           统一入口：`macos`（DMG）| `macos-store`（pkg）| `ios`（IPA）
 ci/build-macos.sh     archive（CleverVpnEx）→ DMG → 公证
 ci/build-macos-store.sh  archive（CleverVpn 的 macOS 切片）→ 导出 .pkg（ASC）
@@ -38,11 +40,11 @@ project.yml           XcodeGen 定义（ci 先替换 __…__ 再生成 .xcodepro
 
 ```bash
 node scripts/build.mjs
-bash shells/apple/ci/build.sh macos         # 没配证书 ⇒ 未签名 DMG（只做构建/功能验收）
+bash shells/apple/ci/build.sh macos         # 没配证书 ⇒ 未签名 DMG（只做构建验证，不能做功能验收）
 bash shells/apple/ci/build.sh macos-store   # 没配证书 ⇒ 只做 unsigned archive，不出 pkg
 bash shells/apple/ci/build.sh ios           # 没配证书 ⇒ 只做 unsigned archive，不出 IPA
 ```
 
 - kit 版本：`shells/versions.json` 的 `apple`（iOS 与 macOS 共用同一个 Apple kit）。
-- 签名 secrets 见 `docs/RELEASE.md` §4。
+- 签名 secrets 见 `docs/RELEASE.md` §4；测试/验收分层见 [`docs/TESTING.md`](../../docs/TESTING.md)。
 - CI：`.github/workflows/_shell-macos.yml` / `_shell-ios.yml`（`app-release.yml` 调用，也可单独 dispatch）。

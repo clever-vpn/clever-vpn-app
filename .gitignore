@@ -36,8 +36,6 @@ shells/windows/build/
 shells/windows/src/CleverVpn.App/Package.appxmanifest
 shells/windows/src/CleverVpn.App/Assets/
 shells/windows/src/CleverVpn.App/app.ico
-shells/core/Core/.build/
-shells/core/Core/.swiftpm/
 shells/android/app/build/
 shells/android/app/src/main/res/mipmap-*/
 shells/*/ci/out/
