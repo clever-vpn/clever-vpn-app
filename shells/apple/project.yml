@@ -3,7 +3,7 @@
 #   CleverVpn             universal app：iOS（App Store）+ macOS（Mac App Store）
 #   CleverVpnExtension    universal NE 应用扩展（iOS + macOS MAS）
 #   CleverVpnEx           macOS only：Developer ID 直发
-#   CleverVpnEx.system    macOS only：系统扩展（直发版内嵌；MAS/iOS 不允许 system extension）
+#   CleverVpnExSystem     macOS only：系统扩展（直发版内嵌；MAS/iOS 不允许 system extension）
 #
 # 两个平台的 bundle id / App Group / profile 都不同：用 `[sdk=…]` 条件各自给值，
 # 一个 target 出两个平台（`SUPPORTED_PLATFORMS` 等价物是 supportedDestinations）。
@@ -147,19 +147,21 @@ targets:
     type: system-extension
     platform: macOS
     sources:
-      - path: CleverVpnEx.system
+      - path: CleverVpnExSystem
         excludes:
           - "Info.plist"
           - "*.entitlements"
     settings:
       base:
-        INFOPLIST_FILE: CleverVpnEx.system/Info.plist
+        INFOPLIST_FILE: CleverVpnExSystem/Info.plist
         ENABLE_HARDENED_RUNTIME: YES
         PRODUCT_BUNDLE_IDENTIFIER: "__APP_BUNDLE_ID_MACOS_EX__.system"
+        PRODUCT_NAME: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+        PRODUCT_MODULE_NAME: "CleverVpnExSystem"
         APP_BUNDLE_ID: "__APP_BUNDLE_ID_MACOS_EX__"
         APP_GROUP_ID: "__APP_GROUP_ID_MACOS_EX__"
         KEYCHAIN_GROUP_ID: "__KEYCHAIN_GROUP_ID_MACOS_EX__"
-        CODE_SIGN_ENTITLEMENTS: CleverVpnEx.system/CleverVpnExtension.entitlements
+        CODE_SIGN_ENTITLEMENTS: CleverVpnExSystem/CleverVpnExtension.entitlements
         CODE_SIGN_IDENTITY: "Developer ID Application"
         PROVISIONING_PROFILE_SPECIFIER: "__APP_PROFILE_SYSEXT__"
         SKIP_INSTALL: YES

@@ -20,13 +20,18 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>NSExtension</key>
+	<key>NetworkExtension</key>
 	<dict>
-		<key>NSExtensionPointIdentifier</key>
-		<string>com.apple.networkextension.packet-tunnel</string>
-		<key>NSExtensionPrincipalClass</key>
-		<string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
+		<key>NEMachServiceName</key>
+		<string>$(APP_GROUP_ID).system</string>
+		<key>NEProviderClasses</key>
+		<dict>
+			<key>com.apple.networkextension.packet-tunnel</key>
+			<string>$(PRODUCT_MODULE_NAME).PacketTunnelProvider</string>
+		</dict>
 	</dict>
+	<key>NSSystemExtensionUsageDescription</key>
+	<string>$(APP_DISPLAY_NAME) 需要安装网络扩展以建立 VPN 连接。</string>
 	<key>com.clever_vpn_kit.keychain_group_id</key>
 	<string>$(APP_GROUP_ID)</string>
 </dict>
