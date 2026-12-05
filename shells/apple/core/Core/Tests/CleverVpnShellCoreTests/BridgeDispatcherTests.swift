@@ -8,6 +8,7 @@ private final class FakeBackend: ShellBackend {
     var lastSplit: SplitResult?
     var lastLine: Int?
     var lastCrm: CrmRequestInfo?
+    var onLog: (([LogLineInfo]) -> Void)?
 
     func capabilities() async -> [String: Any] { ["bridge": "3", "platform": "macos", "store": NSNull()] }
     func activate(key: String) async throws { lastKey = key }
@@ -31,9 +32,14 @@ private final class FakeBackend: ShellBackend {
         lastCrm = request
         return CrmResultInfo(status: 200, body: "{}")
     }
+    func logs(limit: Int) async -> [LogLineInfo] {
+        [LogLineInfo(time: 1, level: "info", message: "mock")]
+    }
 }
 
 private final class ThrowingBackend: ShellBackend {
+    var onLog: (([LogLineInfo]) -> Void)?
+    func logs(limit: Int) async -> [LogLineInfo] { [] }
     func capabilities() async -> [String: Any] { [:] }
     func activate(key: String) async throws {}
     func deactivate() async throws {}
@@ -62,11 +68,12 @@ private func req(_ id: String, _ method: String, _ args: [String: Any]? = nil) -
 
 @MainActor
 final class BridgeDispatcherTests: XCTestCase {
-    func testMethodsAreThe14ContractMethods() {
-        XCTAssertEqual(BridgeDispatcher.methods.count, 14)
+    func testMethodsAreThe15ContractMethods() {
+        XCTAssertEqual(BridgeDispatcher.methods.count, 15)
         XCTAssertEqual(BridgeDispatcher.methods, [
             "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
-            "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on", "crmRequest",
+            "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
+            "crmRequest", "logs",
         ])
     }
 

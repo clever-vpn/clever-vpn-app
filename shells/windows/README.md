@@ -1,6 +1,6 @@
 # shells/windows
 
-WinUI 3 + WebView2 薄壳。窗口里只有一个 WebView2，承载 `dist/web`；14 个 bridge 方法由
+WinUI 3 + WebView2 薄壳。窗口里只有一个 WebView2，承载 `dist/web`；15 个 bridge 方法由
 `CleverVpn.Core` 的 dispatcher 校验，能力来自闭源 kit（`CleverVpn.App/Kit/KitBackend.cs`）。
 
 ```

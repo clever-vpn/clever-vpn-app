@@ -12,7 +12,7 @@
 > `clever-vpn-docs` 的 `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
 > @2 里线路是**壳的一等概念**，页面只说“选哪条线路”，不碰节点。
 
-## 1. 方法与类型（14 个，全部返回 Promise）
+## 1. 方法与类型（15 个，全部返回 Promise）
 
 ```ts
 interface Line {
@@ -64,6 +64,12 @@ interface CrmResponse {
   body: string;                       // 原始响应体
 }
 
+interface KitLogLine {
+  time: number;                 // 壳收到该行的本地时间（毫秒）
+  level: 'error' | 'warn' | 'info' | 'debug';
+  message: string;
+}
+
 interface Bridge {
   capabilities(): Promise<{ bridge: '3'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
   activate(key: string): Promise<void>;   // key = GET /subscription 的 code；**不得展示 / 记录 / 进 URL**
@@ -78,7 +84,9 @@ interface Bridge {
   setSplit(s: Split): Promise<void>;
   open?(url: string): Promise<void>;      // 可选能力；只收 https，交给系统浏览器
   crmRequest(req: CrmRequest): Promise<CrmResponse>; // CRM 的唯一网络出口（见下）
+  logs(opts?: { limit?: number }): Promise<{ logs: KitLogLine[] }>; // kit 最近日志快照
   on(evt: 'state', cb: (s: State) => void): void;
+  on(evt: 'log', cb: (line: KitLogLine) => void): void;
 }
 ```
 
@@ -94,15 +102,19 @@ interface Bridge {
   （浏览器 / Studio 预览 / Site / 旧壳）时才回退 `fetch`——`web/api.js` 做特性检测。
 - **不再是“登录/注册/计费不走 bridge”**：这三类都是 CRM 请求，默认走 `crmRequest`。
 
-## 2. 事件（1 个）
+## 2. 事件（2 个）
 
 ```js
 bridge.on('state', (snapshot) => { /* 与 state() 结构一致 */ });
+bridge.on('log', (line) => { /* KitLogLine */ });
 ```
 
 - 壳在**任何状态变化**时推送（连接、断开、失败、重连）。
 - 回调**必须在主线程**（壳负责切线程）。
 - 事件是「通知」，不是「真相」；真相永远以 `state()` 为准。
+- `logs()` 返回当前壳缓存的最近 kit 日志（默认 500，最多 1000）；`log` 事件只推送新行，不重放。
+- 页面打开日志页时应先 `logs()` 取快照，再订阅 `log`；旧壳没有 `logs()` 时只显示本地诊断。
+- 时间戳是壳收到该行的本地时间（kit 日志本身不带时间）。
 
 ## 3. 错误码（UI 据此显示文案，不要自己判断业务）
 
@@ -156,12 +168,13 @@ bridge.on('state', (snapshot) => { /* 与 state() 结构一致 */ });
 | `setProtocol` | `updateProtocolType` |
 | `setSplit` | `updateSplitInfo` |
 | `crmRequest` | `crmRequest(base, method, path, headers, body, timeoutMs)` |
+| `logs` | `VPNLogModel`（Apple）/ `logFlow`（Android）/ `Logs`（Windows） |
 
 ## 5. 安全约束（壳侧强制）
 
 | 必须 | 说明 |
 |---|---|
-| **方法白名单** | 仅本文件 §1 的 14 个字符串；下划线开头的数据字段不是方法 |
+| **方法白名单** | 仅本文件 §1 的 15 个字符串；下划线开头的数据字段不是方法 |
 | **资源目录白名单** | 只允许加载内置资源目录 + `kit://line-icon/…` |
 | **内部导航锁** | 页面之间只允许相对路径；`window.open` / 外部跳转一律拦下 |
 | **外链只走系统浏览器** | 客服 / 官网 / 条款 / 收银台只能由 `open()` 打开（页面有降级分支） |

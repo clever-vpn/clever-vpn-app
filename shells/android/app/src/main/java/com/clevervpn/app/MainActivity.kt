@@ -19,6 +19,7 @@ import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.clevervpn.app.bridge.BridgeDispatcher
+import com.clevervpn.app.bridge.LogInfo
 import com.clevervpn.app.bridge.ShellErrorKind
 import com.clevervpn.app.bridge.ShellException
 import com.clevervpn.app.kit.KitBackend
@@ -83,6 +84,7 @@ class MainActivity : Activity() {
             openExternal = ::openExternal,
         )
         dispatcher = BridgeDispatcher(backend)
+        backend.onLog = { lines -> scope.launch { pushLogs(lines) } }
 
         webView = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -157,6 +159,11 @@ class MainActivity : Activity() {
         scope.launch {
             proxy.postMessage(dispatcher.stateEventJson())
         }
+    }
+
+    private fun pushLogs(lines: List<LogInfo>) {
+        val proxy = replyProxy ?: return
+        lines.forEach { line -> proxy.postMessage(dispatcher.logEventJson(line)) }
     }
 
     /** VpnService 授权：kit 的 start() 之前必须先拿到用户同意。 */

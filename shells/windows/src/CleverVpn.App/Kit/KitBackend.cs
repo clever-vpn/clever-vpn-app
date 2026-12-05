@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq;
 using Clever_Vpn_Windows_Kit.Data;
 using KitIpRule = Clever_Vpn_Windows_Kit.Data.IpRule;
 using KitDomainRule = Clever_Vpn_Windows_Kit.Data.DomainRule;
@@ -6,6 +7,7 @@ using BridgeIpRule = CleverVpn.Core.Bridge.IpRule;
 using BridgeDomainRule = CleverVpn.Core.Bridge.DomainRule;
 using CleverVpn.Core;
 using CleverVpn.Core.Bridge;
+using CommonLogEntry = Clever_Vpn_Windows_Kit.Common.LogEntry;
 using Microsoft.UI.Dispatching;
 using Windows.System;
 
@@ -23,6 +25,12 @@ public sealed class KitBackend : IShellBackend
     private readonly string _crmBase;
 
     public event EventHandler? StateChanged;
+    public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
+
+    private readonly Queue<LogLineInfo> _logBuffer = new();
+    private readonly object _logLock = new();
+    private int _logCursor;
+    private const int LogLimit = 1000;
 
     private KitBackend(Clever_Vpn_Windows_Kit.Client.Client client, string crmBase)
     {
@@ -44,6 +52,8 @@ public sealed class KitBackend : IShellBackend
         client.UserInfoChanged += (_, _) => backend.RaiseStateChanged();
         client.ConnectionStartTimeChanged += (_, _) => backend.RaiseStateChanged();
         client.TrafficChanged += (_, _) => backend.RaiseStateChanged();
+        client.LogsChanged += backend.OnLogsChanged;
+        await client.SetLogSubscriptionEnabled(true);
 
         // 原 Windows app 只在流量卡片可见时才开 traffic 订阅；壳不主动开，
         // 避免启动/停止时 libbox 的订阅通道影响连接。
@@ -51,6 +61,46 @@ public sealed class KitBackend : IShellBackend
     }
 
     private void RaiseStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
+
+    private void OnLogsChanged(object? sender, List<CommonLogEntry> entries)
+    {
+        if (entries.Count < _logCursor)
+        {
+            lock (_logLock) _logBuffer.Clear();
+            _logCursor = 0;
+        }
+        if (entries.Count <= _logCursor) return;
+
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var fresh = entries.Skip(_logCursor)
+            .Select(entry => new LogLineInfo(now, LogLevel(entry.Level), entry.Message))
+            .ToList();
+        _logCursor = entries.Count;
+
+        lock (_logLock)
+        {
+            foreach (var line in fresh) _logBuffer.Enqueue(line);
+            while (_logBuffer.Count > LogLimit) _logBuffer.Dequeue();
+        }
+        LogsReceived?.Invoke(this, fresh);
+    }
+
+    private static string LogLevel(Clever_Vpn_Windows_Kit.Common.Level level)
+    {
+        var value = (int)level;
+        if (value <= (int)Clever_Vpn_Windows_Kit.Common.Level.LevelError) return "error";
+        if (value == (int)Clever_Vpn_Windows_Kit.Common.Level.LevelWarn) return "warn";
+        if (value == (int)Clever_Vpn_Windows_Kit.Common.Level.LevelInfo) return "info";
+        return "debug";
+    }
+
+    public Task<IReadOnlyList<LogLineInfo>> LogsAsync(int limit)
+    {
+        lock (_logLock)
+        {
+            return Task.FromResult<IReadOnlyList<LogLineInfo>>(_logBuffer.TakeLast(Math.Clamp(limit, 1, LogLimit)).ToList());
+        }
+    }
 
     public Task<CapabilitiesResult> CapabilitiesAsync() =>
         Task.FromResult(new CapabilitiesResult("3", "windows", null));

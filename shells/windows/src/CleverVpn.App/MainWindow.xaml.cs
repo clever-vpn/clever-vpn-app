@@ -138,6 +138,7 @@ public sealed partial class MainWindow : Window
             _backend = await KitBackend.CreateAsync(_manifest);
             _dispatcher = new BridgeDispatcher(_backend);
             _backend.StateChanged += OnBackendStateChanged;
+            _backend.LogsReceived += OnBackendLogsReceived;
         }
         catch (Exception ex)
         {
@@ -348,6 +349,28 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private void OnBackendLogsReceived(object? sender, IReadOnlyList<LogLineInfo> lines)
+    {
+        var dispatcher = _dispatcher;
+        var webView = _web;
+        if (dispatcher is null || webView is null) return;
+
+        webView.DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                foreach (var line in lines)
+                {
+                    webView.CoreWebView2?.PostWebMessageAsJson(dispatcher.LogEventJson(line));
+                }
+            }
+            catch
+            {
+                // 窗口已关：不再投递。
+            }
+        });
+    }
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
         AppEnvironment.LogText("MainWindow", "Closed event; allowClose=" + _allowClose + " tray=" + (_tray is not null));
@@ -359,7 +382,11 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (_backend is not null) _backend.StateChanged -= OnBackendStateChanged;
+        if (_backend is not null)
+        {
+            _backend.StateChanged -= OnBackendStateChanged;
+            _backend.LogsReceived -= OnBackendLogsReceived;
+        }
         _tray?.Dispose();
         _web?.Close();
     }

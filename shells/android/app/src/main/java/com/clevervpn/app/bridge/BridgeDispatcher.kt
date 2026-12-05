@@ -32,6 +32,9 @@ class BridgeDispatcher(private val backend: ShellBackend) {
         return JSONObject().put("event", "state").put("payload", payload).toString()
     }
 
+    fun logEventJson(line: LogInfo): String =
+        JSONObject().put("event", "log").put("payload", line.toJson()).toString()
+
     private suspend fun dispatch(method: String, args: JSONObject?): Any? = when (method) {
         "capabilities" -> backend.capabilities()
         "activate" -> { backend.activate(requireString(args, "key")); null }
@@ -56,6 +59,10 @@ class BridgeDispatcher(private val backend: ShellBackend) {
         "open" -> { backend.open(requireHttps(args)); null }
         "on" -> null
         "crmRequest" -> backend.crmRequest(parseCrmRequest(args)).toJson()
+        "logs" -> {
+            val limit = (args?.optInt("limit", 500) ?: 500).coerceIn(1, 1000)
+            JSONObject().put("logs", JSONArray(backend.logs(limit).map { it.toJson() }))
+        }
         else -> throw ShellException(ShellErrorKind.INTERNAL, "未知方法 $method")
     }
 
@@ -138,7 +145,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
         val METHODS = listOf(
             "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-            "crmRequest",
+            "crmRequest", "logs",
         )
         private val PROTOCOLS = setOf("auto", "udpTunnel", "udpFast", "udpStable", "tcpFast", "tcpStable")
         private val ALLOWED_HEADERS = setOf("authorization", "accept", "content-type")

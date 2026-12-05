@@ -3,6 +3,7 @@ package com.clevervpn.app.kit
 import com.clevervpn.app.bridge.CrmRequestInfo
 import com.clevervpn.app.bridge.CrmResultInfo
 import com.clevervpn.app.bridge.LineInfo
+import com.clevervpn.app.bridge.LogInfo
 import com.clevervpn.app.bridge.SettingsInfo
 import com.clevervpn.app.bridge.ShellBackend
 import com.clevervpn.app.bridge.ShellErrorKind
@@ -18,7 +19,12 @@ import com.clevervpn.kit.common.Protocol
 import com.clevervpn.kit.common.Region
 import com.clevervpn.kit.common.Split
 import com.clevervpn.kit.common.Status
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -33,6 +39,49 @@ class KitBackend(
     private val ensureVpnPermission: suspend () -> Unit,
     private val openExternal: (String) -> Unit,
 ) : ShellBackend {
+
+    override var onLog: ((List<LogInfo>) -> Unit)? = null
+    private val logScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val logBuffer = mutableListOf<LogInfo>()
+    private var logCursor = 0
+    private val logLimit = 1000
+
+    init {
+        logScope.launch {
+            client.logFlow.collect { entries -> ingestLogs(entries) }
+        }
+        client.subscribeLogs()
+    }
+
+    private fun ingestLogs(entries: List<com.clevervpn.kit.common.LogLine>) {
+        if (entries.size < logCursor) {
+            synchronized(logBuffer) { logBuffer.clear() }
+            logCursor = 0
+        }
+        if (entries.size <= logCursor) return
+        val now = System.currentTimeMillis()
+        val fresh = entries.drop(logCursor).map {
+            LogInfo(time = now, level = logLevel(it.level), message = it.message)
+        }
+        logCursor = entries.size
+        synchronized(logBuffer) {
+            logBuffer.addAll(fresh)
+            if (logBuffer.size > logLimit) logBuffer.subList(0, logBuffer.size - logLimit).clear()
+        }
+        onLog?.invoke(fresh)
+    }
+
+    private fun logLevel(value: Int): String = when {
+        value <= 2 -> "error"
+        value == 3 -> "warn"
+        value == 4 -> "info"
+        else -> "debug"
+    }
+
+    override suspend fun logs(limit: Int): List<LogInfo> {
+        val count = limit.coerceIn(1, logLimit)
+        return synchronized(logBuffer) { logBuffer.takeLast(count) }
+    }
 
     override suspend fun capabilities(): JSONObject = JSONObject()
         .put("bridge", "3")

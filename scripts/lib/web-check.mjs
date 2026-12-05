@@ -21,7 +21,7 @@ export const BRIDGE_VERSION = 3;
 export const BRIDGE_METHODS = [
   'capabilities', 'activate', 'deactivate', 'lines', 'setLine', 'connect',
   'disconnect', 'state', 'settings', 'setProtocol', 'setSplit', 'open', 'on',
-  'crmRequest',
+  'crmRequest', 'logs',
 ];
 
 export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INTERNAL'];

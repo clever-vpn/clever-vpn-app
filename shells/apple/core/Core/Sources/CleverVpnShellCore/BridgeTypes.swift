@@ -174,6 +174,23 @@ public struct SettingsResult {
     }
 }
 
+/// kit 日志的一条。`time` 是壳收到该行的本地时间（毫秒）；kit 自己的日志没有时间戳。
+public struct LogLineInfo {
+    public var time: Int64
+    public var level: String
+    public var message: String
+
+    public init(time: Int64, level: String, message: String) {
+        self.time = time
+        self.level = level
+        self.message = message
+    }
+
+    public var json: [String: Any] {
+        ["time": time, "level": level, "message": message]
+    }
+}
+
 public struct CrmRequestInfo {
     public var method: String
     public var path: String

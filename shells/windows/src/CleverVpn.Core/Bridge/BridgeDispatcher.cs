@@ -15,7 +15,7 @@ public sealed class BridgeDispatcher
     {
         "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-        "crmRequest",
+        "crmRequest", "logs",
     };
 
     private static readonly HashSet<string> AllowedMethods = new(Methods, StringComparer.Ordinal);
@@ -91,6 +91,10 @@ public sealed class BridgeDispatcher
         return JsonSerializer.Serialize(new { @event = "state", payload = state }, BridgeJson.Options);
     }
 
+    /// <summary>`log` 事件的一帧。</summary>
+    public string LogEventJson(LogLineInfo line) =>
+        JsonSerializer.Serialize(new { @event = "log", payload = line }, BridgeJson.Options);
+
     private async Task<object?> DispatchAsync(string method, JsonElement? args)
     {
         switch (method)
@@ -145,6 +149,19 @@ public sealed class BridgeDispatcher
 
             case "crmRequest":
                 return await _backend.CrmRequestAsync(ParseCrmRequest(args));
+
+            case "logs":
+            {
+                var limit = 500;
+                if (args is { ValueKind: JsonValueKind.Object } logArgs
+                    && logArgs.TryGetProperty("limit", out var limitEl)
+                    && limitEl.TryGetInt32(out var n))
+                {
+                    limit = n;
+                }
+                limit = Math.Clamp(limit, 1, 1000);
+                return new { logs = await _backend.LogsAsync(limit) };
+            }
 
             default:
                 throw ShellException.Internal($"未知方法 {method}");

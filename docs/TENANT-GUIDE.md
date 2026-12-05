@@ -185,7 +185,7 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 | `web.index` | `web/index.html` 存在 |
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |
 | `assets.no-external` | 不得引用任何外部 URL（CDN / 字体 / 图片 / import） |
-| `bridge.methods` | 只调用 `bridge@3` 的 14 个方法；不得直接碰原生注入点 |
+| `bridge.methods` | 只调用 `bridge@3` 的 15 个方法；不得直接碰原生注入点 |
 | `bridge.state-on-load` | 加载后必须调一次 `state()`（事件不会重放） |
 | `bridge.error-copy` | 5 个错误码都有用户可见文案 |
 | `bridge.frozen-neutral` | `FROZEN` 必须中性（不得出现违规/封禁） |
