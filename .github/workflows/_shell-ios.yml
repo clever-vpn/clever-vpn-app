@@ -80,7 +80,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/private_keys"
           printf '%s' "$APPLE_ASC_KEY_P8_BASE64" | openssl base64 -d -A > "$RUNNER_TEMP/private_keys/AuthKey_${APPLE_ASC_KEY_ID}.p8"
           chmod 600 "$RUNNER_TEMP/private_keys/AuthKey_${APPLE_ASC_KEY_ID}.p8"
-          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-app -f "$FILE" \
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-app -f "$FILE" -t ios \
             --apiKey "$APPLE_ASC_KEY_ID" --apiIssuer "$APPLE_ASC_ISSUER_ID"
 
       - uses: actions/upload-artifact@v4
