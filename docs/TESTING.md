@@ -68,7 +68,7 @@ bash shells/apple/ci/build.sh ios
 验收内容：
 
 - macOS：签名 + 公证的 DMG 可安装，系统扩展可加载，能登录/连接；
-- iOS：`app-release` 的 `channel=store` 导出并上传 TestFlight；开发/Ad Hoc 导出是后续模式；
+- iOS：`app-release` 的 `channel=store` 导出并上传 TestFlight；测试 fork 已验证真机安装/登录/连接；开发/Ad Hoc 导出是后续模式；
 - Android：debug APK 可安装，能登录/连接；
 - Windows：MSI/MSIX 可安装，UAC 服务安装、登录、连接。
 
