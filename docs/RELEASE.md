@@ -109,23 +109,23 @@ Last updated: 2026-12-01
   store 模式用 universal target 的 macOS 切片（沙盒 + NE 应用扩展），证书与 iOS 共用
   `APPLE_DIST_CERT_*`（p12 里最好同时含 Apple Distribution 与 Mac Installer Distribution）。
 - 免费账户的 fork：公开仓库的 Actions 分钟数免费，macOS runner 按 10 倍计（`apple` 最贵）。
-- GitHub Release 只产可下载安装包；App Store Connect / TestFlight 上传走独立 `testflight.yml`（见 §4.1）。
+- GitHub Release 只产可下载安装包；App Store Connect / TestFlight 上传随 `app-release` 的 `channel=store` 执行（见 §4.1）。
 - 缺签名材料时脚本应**跳过签名**出未签名包（仅用于构建验证，不能做 Apple 功能验收），而不是假装成功。
 
 ### 4.1 TestFlight（iOS / macOS）
 
-App Store / TestFlight 上传有两条入口：
-
-- 租户正式 `app-release` 选 `channel=store`（或 `all`）：构建并上传 TestFlight，同时按既有规则创建 **GitHub tag/Release**（只是产物归档，不是 App Store 发布）；
-- 只想单独验证 TestFlight、不建 GitHub Release：用 `testflight.yml`。
-
-`testflight.yml` 只构建并上传 App Store Connect，不创建 GitHub tag/Release：
+只使用 `app-release`：
 
 ```text
-platform=apple  → mode=store → .pkg → altool --upload-package
-platform=ios    → app-store-connect .ipa → altool --upload-app
-platform=all    → 两者
+platform=apple  → channel=store → mode=store → .pkg → altool --upload-package
+platform=ios    → channel=store → app-store-connect .ipa → altool --upload-app
+platform=all    → channel=store → 两者
 ```
+
+- `dry_run=true`：构建并上传 TestFlight，但**不创建 GitHub tag/Release**，用于 TestFlight 验收；
+- `dry_run=false`：构建并上传 TestFlight，同时按既有规则创建 **GitHub tag/Release**（只是产物归档，不是 App Store 发布）。
+
+没有独立的 `testflight.yml`。
 
 前置条件：
 

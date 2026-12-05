@@ -178,7 +178,7 @@ base64 -i AuthKey_XXXX.p8 | tr -d '\n' > AuthKey.p8.b64
 
 ## 9. TestFlight 上传
 
-iOS 和 macOS 的 TestFlight 上传走 `.github/workflows/testflight.yml`：
+iOS 和 macOS 的 TestFlight 上传走 `app-release` 的 `channel=store`：
 
 - iOS：`altool --upload-app` 上传 `.ipa`；
 - macOS：`altool --upload-package` 上传 MAS `.pkg`；
