@@ -97,8 +97,10 @@ Last updated: 2026-12-01
   System Extension、App Group。
 - macOS **App Store / TestFlight** 和 iOS 一样使用 NE **应用扩展**：
   app → `<bundle_id.macos|ios>`，extension → `<bundle_id.macos|ios>.network-extension`。
-  能力：Network Extensions、App Group（iOS 另需 Keychain Sharing）。App Group 是
-  `group.<bundle_id>`，keychain access group 是 `<TEAMID>.group.<bundle_id>`。
+  主 App ID 和扩展 App ID 都要开 **Network Extensions**（Packet Tunnel）、App Group；
+  iOS 另需 Keychain Sharing。App Group 是 `group.<bundle_id>`，
+  keychain access group 是 `<TEAMID>.group.<bundle_id>`。App Store 校验要求主 App
+  bundle 也带 `com.apple.developer.networking.networkextension`。
 - 直发、iOS、Mac App Store 是三套不同的 profile 类型：Developer ID / App Store / Mac App Store；
   证书可以复用，profile 不能混用。
 - iOS **没有非商店渠道**：产物只能是 `.ipa`（App Store Connect / TestFlight）；没有签名材料时脚本

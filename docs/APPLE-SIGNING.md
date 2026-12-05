@@ -195,6 +195,9 @@ iOS 和 macOS 的 TestFlight 上传走 `app-release` 的 `channel=store`：
 | macOS MAS | `APPLE_DIST_CERT_*` + MAS app / `.network-extension` profiles |
 | 上传 | `APPLE_ASC_KEY_ID` / `APPLE_ASC_ISSUER_ID`（Variables）+ `APPLE_ASC_KEY_P8_BASE64`（Secret） |
 
+iOS/MAS 的主 App ID 除了 App Groups/Keychain 外，还要启用 **Network Extensions（Packet Tunnel）**；
+App Store 会校验主 App bundle 的 `com.apple.developer.networking.networkextension`。
+
 ## 10. 禁止事项
 
 - 不使用 Admin API Key。
