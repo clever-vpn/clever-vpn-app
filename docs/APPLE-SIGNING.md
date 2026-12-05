@@ -191,8 +191,8 @@ iOS 和 macOS 的 TestFlight 上传走 `.github/workflows/testflight.yml`：
 
 | 平台 | 签名材料 |
 |---|---|
-| iOS | `APPLE_DIST_CERT_*` + iOS app/extension profiles |
-| macOS MAS | `APPLE_DIST_CERT_*` + MAS app/system-extension profiles |
+| iOS | `APPLE_DIST_CERT_*` + iOS app / `.network-extension` profiles |
+| macOS MAS | `APPLE_DIST_CERT_*` + MAS app / `.network-extension` profiles |
 | 上传 | `APPLE_ASC_KEY_ID` / `APPLE_ASC_ISSUER_ID`（Variables）+ `APPLE_ASC_KEY_P8_BASE64`（Secret） |
 
 ## 10. 禁止事项
