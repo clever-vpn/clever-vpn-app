@@ -100,6 +100,9 @@ targets:
         "PROVISIONING_PROFILE_SPECIFIER[sdk=macosx*]": "__APP_PROFILE_MAS_EXT__"
         "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "CleverVpnExtension/CleverVpnExtension-iOS.entitlements"
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "CleverVpnExtension/CleverVpnExtension-macOS.entitlements"
+        # macOS appex 在 Contents/MacOS 下，到 App/Contents/Frameworks 需要四层
+        "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../../../../Frameworks @executable_path/../Frameworks"
+        "LD_RUNPATH_SEARCH_PATHS[sdk=iphoneos*]": "@executable_path/Frameworks @executable_path/../../Frameworks"
         SKIP_INSTALL: YES
     dependencies:
       - package: CleverVpnKit
