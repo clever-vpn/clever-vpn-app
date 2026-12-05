@@ -49,9 +49,9 @@ Last updated: 2026-12-01
 | 平台 | 入口 | runner | kit 版本 | 产物目录 |
 |---|---|---|---|---|
 | android | `shells/android/ci/build.sh` | `ubuntu-latest` | `shells/versions.json` 的 `android` | `shells/android/ci/out/` |
-| apple | `shells/apple/ci/build.sh macos` | `macos-15` | `shells/versions.json` 的 `apple` | `shells/apple/ci/out/` |
+| apple | `shells/apple/ci/build.sh macos` | `macos-26` | `shells/versions.json` 的 `apple` | `shells/apple/ci/out/` |
 | windows | `shells/windows/ci/build.ps1` | `windows-2022`（WinUI 1.7 需要 VS2022 的 PRI/MSIX 任务；`windows-latest` 已是 VS2026） | `shells/versions.json` 的 `windows` | `shells/windows/ci/out/` |
-| ios | `shells/apple/ci/build.sh ios` | `macos-15` | `shells/versions.json` 的 `apple`（同一个 Apple kit） | `shells/apple/ci/out/` |
+| ios | `shells/apple/ci/build.sh ios` | `macos-26` | `shells/versions.json` 的 `apple`（同一个 Apple kit） | `shells/apple/ci/out/` |
 
 脚本必须满足：
 
