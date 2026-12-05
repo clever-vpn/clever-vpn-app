@@ -180,8 +180,8 @@ base64 -i AuthKey_XXXX.p8 | tr -d '\n' > AuthKey.p8.b64
 
 iOS 和 macOS 的 TestFlight 上传走 `app-release` 的 `channel=store`：
 
-- iOS：`altool --upload-app` 上传 `.ipa`；
-- macOS：`altool --upload-package` 上传 MAS `.pkg`；
+- iOS：`altool --upload-app -f <ipa> -t ios` 上传 `.ipa`；
+- macOS：`altool --upload-app -f <pkg> -t macos` 上传 MAS `.pkg`；
 - 认证使用 App Store Connect API Key（App Manager），与公证共用；
 - 需要先在 App Store Connect 为对应 bundle id 建 App 记录；
 - `tag` 是短版本号，build number 用 run number + attempt 生成，同一版本不能重复上传；
@@ -197,6 +197,19 @@ iOS 和 macOS 的 TestFlight 上传走 `app-release` 的 `channel=store`：
 
 iOS/MAS 的主 App ID 除了 App Groups/Keychain 外，还要启用 **Network Extensions（Packet Tunnel）**；
 App Store 会校验主 App bundle 的 `com.apple.developer.networking.networkextension`。
+
+常见失败（已踩过）：
+
+| 现象 | 根因/修法 |
+|---|---|
+| `iOS 18.5 SDK` 被拒绝 | Apple runner 必须用 Xcode 26；workflow 用 `macos-26` |
+| `Missing Entitlement ... networkextension` | 主 App ID 也要开 Network Extensions（Packet Tunnel），并重新生成主 App profile |
+| exportArchive 说 profile 不含 Installer 证书 | ExportOptions 显式写 `signingCertificate` / `installerSigningCertificate` |
+| `altool` 不识别 `--api-key` | 用 `--apiKey` / `--apiIssuer` |
+| `altool --upload-package` 缺 metadata | 用 `--upload-app -f <pkg> -t macos` / `-t ios` |
+| `Missing asset catalog` | 构建时生成 `Assets.xcassets/AppIcon`，确保包内有 `Assets.car` |
+| 启动 dyld 找不到 `CleverVpnKit` | 主 App 用 `@executable_path/../Frameworks`；macOS appex 用 `@executable_path/../../../../Frameworks` |
+| 上传成功但 App Store 不显示 build | 先在 App Store Connect 建对应 App 记录；用 `altool --build-status --delivery-id ...` 查处理错误 |
 
 ## 10. 禁止事项
 
