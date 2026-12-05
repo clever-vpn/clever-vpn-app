@@ -83,7 +83,7 @@ const s = await bridge.state()     // 状态快照（页面刷新后必调）
 bridge.on('state', s => {})        // 状态变化事件
 ```
 
-`bridge@3` 共 14 个方法（含 `capabilities` / `settings` / `setProtocol` / `setSplit` / 可选的 `open`，以及 CRM 的 `crmRequest`）。
+`bridge@3` 共 15 个方法（含 `capabilities` / `settings` / `setProtocol` / `setSplit` / 可选的 `open`、CRM 的 `crmRequest`，以及 kit 日志 `logs`）。
 登录 / 注册 / 计费也走 `bridge.crmRequest`：WebView 不直接请求 CRM，由壳 → kit → libbox 完成（无壳时回退 `fetch`）。
 
 > 详细定义见 [`docs/BRIDGE.md`](docs/BRIDGE.md)。模拟壳在 [`shells/mock/bridge.js`](shells/mock/bridge.js)。

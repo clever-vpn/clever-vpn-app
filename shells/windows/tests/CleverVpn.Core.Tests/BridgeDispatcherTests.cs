@@ -15,6 +15,7 @@ public sealed class BridgeDispatcherTests
         public int? LastLine;
 
         public event EventHandler? StateChanged;
+        public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
 
         public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("3", "windows", null));
         public Task ActivateAsync(string key) => Task.CompletedTask;
@@ -35,6 +36,8 @@ public sealed class BridgeDispatcherTests
         public Task SetSplitAsync(SplitResult split) { LastSplit = split; return Task.CompletedTask; }
         public Task OpenAsync(string url) { OpenedUrl = url; return Task.CompletedTask; }
         public Task<CrmResult> CrmRequestAsync(CrmRequest request) { LastCrm = request; return Task.FromResult(new CrmResult(200, "{}")); }
+        public Task<IReadOnlyList<LogLineInfo>> LogsAsync(int limit) =>
+            Task.FromResult<IReadOnlyList<LogLineInfo>>(new[] { new LogLineInfo(1, "info", "mock") });
 
         public void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -51,14 +54,15 @@ public sealed class BridgeDispatcherTests
         JsonSerializer.Serialize(new { id, method, args });
 
     [Fact]
-    public void Methods_is_the_14_method_whitelist()
+    public void Methods_is_the_15_method_whitelist()
     {
-        Assert.Equal(14, BridgeDispatcher.Methods.Length);
+        Assert.Equal(15, BridgeDispatcher.Methods.Length);
         Assert.Equal(
             new[]
             {
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
-                "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on", "crmRequest",
+                "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
+                "crmRequest", "logs",
             },
             BridgeDispatcher.Methods);
     }
@@ -224,6 +228,7 @@ public sealed class BridgeDispatcherTests
     private abstract class FakeBackendBase : IShellBackend
     {
         public event EventHandler? StateChanged;
+        public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
         protected void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
         public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("3", "windows", null));
         public virtual Task ActivateAsync(string key) => Task.CompletedTask;
@@ -238,6 +243,7 @@ public sealed class BridgeDispatcherTests
         public virtual Task SetSplitAsync(SplitResult split) => Task.CompletedTask;
         public virtual Task OpenAsync(string url) => Task.CompletedTask;
         public virtual Task<CrmResult> CrmRequestAsync(CrmRequest request) => Task.FromResult(new CrmResult(200, "{}"));
+        public virtual Task<IReadOnlyList<LogLineInfo>> LogsAsync(int limit) => Task.FromResult<IReadOnlyList<LogLineInfo>>(Array.Empty<LogLineInfo>());
     }
 }
 

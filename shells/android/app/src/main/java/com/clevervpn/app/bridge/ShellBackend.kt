@@ -134,6 +134,14 @@ data class CrmResultInfo(val status: Int, val body: String) {
     fun toJson(): JSONObject = JSONObject().put("status", status).put("body", body)
 }
 
+/** kit 日志的一条；time 是壳收到该行的本地时间（毫秒）。 */
+data class LogInfo(val time: Long, val level: String, val message: String) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("time", time)
+        .put("level", level)
+        .put("message", message)
+}
+
 /** 壳的能力面（App 里的 KitBackend 用 VpnClient 实现；单测用假的实现）。 */
 interface ShellBackend {
     suspend fun capabilities(): JSONObject
@@ -149,4 +157,7 @@ interface ShellBackend {
     suspend fun setSplit(split: SplitInfo)
     suspend fun open(url: String)
     suspend fun crmRequest(request: CrmRequestInfo): CrmResultInfo
+
+    suspend fun logs(limit: Int): List<LogInfo>
+    var onLog: ((List<LogInfo>) -> Unit)?
 }

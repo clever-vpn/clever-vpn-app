@@ -7,7 +7,7 @@ public final class BridgeDispatcher {
     public static let methods = [
         "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-        "crmRequest",
+        "crmRequest", "logs",
     ]
 
     private static let protocols: Set<String> = [
@@ -53,6 +53,11 @@ public final class BridgeDispatcher {
         return try serialize(["event": "state", "payload": state.json])
     }
 
+    /// `log` 事件的一帧。
+    public func logEventJson(_ line: LogLineInfo) -> String? {
+        try? serialize(["event": "log", "payload": line.json])
+    }
+
     private func dispatch(_ method: String, _ args: [String: Any]?) async throws -> Any? {
         switch method {
         case "capabilities":
@@ -96,6 +101,9 @@ public final class BridgeDispatcher {
             return nil
         case "crmRequest":
             return try await backend.crmRequest(try parseCrmRequest(args)).json
+        case "logs":
+            let limit = min(max((args?["limit"] as? Int) ?? 500, 1), 1000)
+            return ["logs": await backend.logs(limit: limit).map { $0.json }]
         default:
             throw ShellError.internalError("未知方法 \(method)")
         }

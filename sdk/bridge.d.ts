@@ -3,7 +3,7 @@
  *
  * 实现：原生壳（真机）或 shells/mock/bridge.js（Studio 模拟运行）。
  * 没有壳时由 sdk/web/shell-guard.js fail-closed，不模拟连接。
- * 契约：clever-vpn-app/docs/BRIDGE.md（14 个方法）。
+ * 契约：clever-vpn-app/docs/BRIDGE.md（15 个方法）。
  */
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'disconnecting';
@@ -43,6 +43,12 @@ export interface CrmResponse {
   body: string;
 }
 
+export interface KitLogLine {
+  time: number; // 壳收到该行的本地时间（毫秒）
+  level: 'error' | 'warn' | 'info' | 'debug';
+  message: string;
+}
+
 export interface Bridge {
   capabilities(): Promise<{ bridge: '3'; platform: string; store?: string | null; [key: string]: unknown }>;
   activate(key: string): Promise<void>;
@@ -58,6 +64,9 @@ export interface Bridge {
   open?(url: string): Promise<void>;
   /** 仅真壳/mock 有；无壳 fallback 没有，Api 会回退 fetch。 */
   crmRequest?(request: CrmRequest): Promise<CrmResponse>;
+  /** 最近的 kit 日志快照；旧壳没有此方法，页面应降级为只显示本地诊断。 */
+  logs?(options?: { limit?: number }): Promise<{ logs: KitLogLine[] }>;
   on(event: 'state', callback: (state: BridgeState) => void): void;
+  on(event: 'log', callback: (line: KitLogLine) => void): void;
 }
 

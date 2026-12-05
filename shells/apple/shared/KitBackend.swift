@@ -13,8 +13,12 @@ import AppKit
 final class KitBackend: ShellBackend {
     let manifest: AppManifest
     var onStateChanged: (() -> Void)?
+    var onLog: (([LogLineInfo]) -> Void)?
 
     private var cancellables = Set<AnyCancellable>()
+    private var logBuffer: [LogLineInfo] = []
+    private var logCursor = 0
+    private let logLimit = 1000
 
     init(manifest: AppManifest) {
         self.manifest = manifest
@@ -27,6 +31,48 @@ final class KitBackend: ShellBackend {
             .store(in: &cancellables)
         VPNTrafficModel.shared.setAppGateOpen(true)
         VPNTrafficModel.shared.setViewGateOpen(true)
+
+        // kit 的日志模型只有在 view gate 打开且隧道连接时才订阅；页面打开日志页不代表隧道已连，
+        // 但这里统一打开 gate，连接后即可收全量 kit 日志。
+        VPNLogModel.shared.setAppGateOpen(true)
+        VPNLogModel.shared.setViewGateOpen(true)
+        VPNLogModel.shared.$logList
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] entries in self?.ingestLogs(entries) }
+            .store(in: &cancellables)
+    }
+
+    private func ingestLogs(_ entries: [LogEntry]) {
+        if entries.count < logCursor {
+            logBuffer.removeAll(keepingCapacity: true)
+            logCursor = 0
+        }
+        guard entries.count > logCursor else { return }
+        let fresh = entries[logCursor...]
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let lines = fresh.map { entry in
+            LogLineInfo(time: now, level: logLevel(entry.level), message: entry.message)
+        }
+        logCursor = entries.count
+        logBuffer.append(contentsOf: lines)
+        if logBuffer.count > logLimit {
+            logBuffer.removeFirst(logBuffer.count - logLimit)
+        }
+        onLog?(lines)
+    }
+
+    private func logLevel(_ value: Int) -> String {
+        switch value {
+        case ...2: return "error"
+        case 3: return "warn"
+        case 4: return "info"
+        default: return "debug"
+        }
+    }
+
+    func logs(limit: Int) async -> [LogLineInfo] {
+        let count = min(max(limit, 1), logLimit)
+        return Array(logBuffer.suffix(count))
     }
 
     /// App 启动时调一次（仅 macOS 直发版）：系统扩展的激活由 App 发起（首次会弹系统设置授权）。

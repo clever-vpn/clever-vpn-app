@@ -58,7 +58,7 @@
       } catch (e) { /* 忽略 */ }
       return Promise.resolve();
     },
-    on: function () { /* 没有壳，不会有状态事件 */ }
+    on: function () { /* 没有壳，不会有状态/log 事件 */ }
   };
 
   function show() {

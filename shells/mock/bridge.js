@@ -1,7 +1,7 @@
 /* 模拟壳（bridge@3）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
- * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 14 个方法
+ * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 15 个方法
  * （test/mock-shell.test.mjs 拿 window.bridge 的键与闸门白名单对账）。
  *
  * 调用方在页面脚本之前注入两样东西：
@@ -112,6 +112,8 @@
   var cfg = configOf();
   var calls = [];
   var listeners = [];
+  var logListeners = [];
+  var kitLogs = [];
   var timer = null;
   var reconnectTimer = null;
   // 激活状态落盘：真壳的 kit 状态跨重启保留，mock 也保持一致（Studio 预览/冒烟可复现）
@@ -155,6 +157,17 @@
     state.status = 'error';
     state.error = errorOf(cfg.errorCode);
   }
+
+  function emitLog(level, message) {
+    var line = { time: Date.now(), level: level, message: message };
+    kitLogs.push(line);
+    if (kitLogs.length > 1000) kitLogs.shift();
+    logListeners.slice().forEach(function (cb) {
+      try { cb(line); } catch (e) { /* 页面自己的错误 */ }
+    });
+  }
+
+  window.__emitKitLog = emitLog;
 
   function linesNow() {
     if (cfg.lines === 'empty') return [];
@@ -424,9 +437,16 @@
       });
     },
 
+    logs: function (opts) {
+      record('logs', opts && opts.limit ? { limit: opts.limit } : null);
+      var limit = Math.max(1, Math.min(1000, Number(opts && opts.limit) || 500));
+      return Promise.resolve({ logs: kitLogs.slice(-limit) });
+    },
+
     on: function (evt, cb) {
       record('on', { event: evt });
       if (evt === 'state' && typeof cb === 'function') listeners.push(cb);
+      if (evt === 'log' && typeof cb === 'function') logListeners.push(cb);
     }
   };
 })();

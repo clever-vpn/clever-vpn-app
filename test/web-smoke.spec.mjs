@@ -652,11 +652,19 @@ test('诊断日志 UI：账户最近 3 条 + 独立页筛选/清空', async ({ p
   await expect(page.locator('#logCount')).toHaveText('4 条');
 
   await page.goto('/logs.html');
+  // 模拟壳会提供一条 kit 日志；先看 App 日志，避免把两类混在一起断言。
+  await page.click('[data-source="app"]');
   await expect(page.locator('#logs .log-row')).toHaveCount(4);
   await page.click('[data-level="error"]');
   await expect(page.locator('#logs .log-row')).toHaveCount(2);
   await expect(page.locator('#logs')).toContainText('错误二');
   await expect(page.locator('#logs')).not.toContainText('信息一');
+
+  await page.evaluate(() => window.__emitKitLog('info', 'mock kit event'));
+  await page.click('[data-level="all"]');
+  await page.click('[data-source="kit"]');
+  await expect(page.locator('#logs')).toContainText('mock kit event');
+  await page.click('[data-source="all"]');
 
   await page.click('#clear');
   await page.click('.sheet [data-act="ok"]');

@@ -15,7 +15,7 @@ object BridgeShim {
 
           var seq = 0;
           var pending = Object.create(null);
-          var listeners = [];
+          var listeners = { state: [], log: [] };
 
           function send(method, args) {
             return new Promise(function (resolve, reject) {
@@ -29,8 +29,9 @@ object BridgeShim {
             var msg = typeof payload === 'string' ? JSON.parse(payload) : payload;
             if (!msg || typeof msg !== 'object') return;
             if (msg.event) {
-              if (msg.event === 'state') {
-                listeners.slice().forEach(function (cb) {
+              var cbs = listeners[msg.event];
+              if (Array.isArray(cbs)) {
+                cbs.slice().forEach(function (cb) {
                   try { cb(msg.payload); } catch (e) { /* 页面自己的错误 */ }
                 });
               }
@@ -63,8 +64,9 @@ object BridgeShim {
             setSplit: function (split) { return send('setSplit', { split: split }); },
             open: function (url) { return send('open', { url: url }); },
             crmRequest: function (req) { return send('crmRequest', req); },
+            logs: function (opts) { return send('logs', opts && opts.limit ? { limit: opts.limit } : null); },
             on: function (evt, cb) {
-              if (evt === 'state' && typeof cb === 'function') listeners.push(cb);
+              if ((evt === 'state' || evt === 'log') && typeof cb === 'function') listeners[evt].push(cb);
             }
           };
         })();

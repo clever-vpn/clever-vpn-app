@@ -12,41 +12,56 @@
 <script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
-<!-- 推入页：账户/设置 → 诊断日志。数据只来自本机 app.diag.v1，不发 CRM 请求。 -->
+<!-- 推入页：账户/设置 → 诊断日志。Kit 日志只在原生壳里可用；本地页面日志只落 localStorage。 -->
 <body data-auth="in" data-studio-id="logs">
 <div class="page">
 
-  <header class="topbar">
+  <header class="topbar has-actions">
     <a class="nav-btn" id="back" href="account.html" aria-label="返回" data-studio-id="logs.back">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5"/></svg>
     </a>
     <h1>诊断日志</h1>
-    <button class="nav-btn end txt" id="clear" type="button" data-studio-id="logs.clear">清空</button>
+    <div class="nav-actions">
+      <button class="nav-btn txt" id="copy" type="button" data-studio-id="logs.copy">复制</button>
+      <button class="nav-btn txt" id="clear" type="button" data-studio-id="logs.clear">清空</button>
+    </div>
   </header>
+
+  <div class="log-filters" role="group" aria-label="日志来源" data-studio-id="logs.sources">
+    <button class="log-filter" type="button" data-source="all" aria-pressed="true">全部</button>
+    <button class="log-filter" type="button" data-source="kit" aria-pressed="false">Kit</button>
+    <button class="log-filter" type="button" data-source="app" aria-pressed="false">App</button>
+  </div>
 
   <div class="log-filters" role="group" aria-label="日志级别" data-studio-id="logs.filters">
     <button class="log-filter" type="button" data-level="all" aria-pressed="true">全部</button>
     <button class="log-filter" type="button" data-level="error" aria-pressed="false">错误</button>
     <button class="log-filter" type="button" data-level="warn" aria-pressed="false">警告</button>
     <button class="log-filter" type="button" data-level="info" aria-pressed="false">信息</button>
+    <button class="log-filter" type="button" data-level="debug" aria-pressed="false">调试</button>
   </div>
 
   <p class="note" id="meta" style="margin-top:8px"></p>
+  <p class="note" id="kitHint" hidden></p>
   <ol class="log-list" id="logs" role="log" aria-label="诊断日志" data-studio-id="logs.list"></ol>
   <div class="empty" id="empty" hidden>
     <b>还没有日志记录</b>
-    页面与连接事件会自动记录在这里。
+    连接、登录和 kit 运行日志会自动记录在这里。
   </div>
 
   <p class="note" style="margin-top:16px">
-    仅记录本机页面与连接事件，不含账号与激活码；保留最近 200 条。
+    Kit 日志来自闭源核心，仅保存在当前内存中；App 日志保留最近 200 条。不会记录激活码；复制前请确认内容不含敏感信息。
   </p>
 </div>
 
 <script>
 UI.page(function () {
   var $ = function (id) { return document.getElementById(id); };
+  var source = 'all';
   var level = 'all';
+  var kitLogs = [];
+  var kitSupported = !!(window.bridge && typeof window.bridge.logs === 'function');
+  var rendered = [];
 
   // 从设置进来时返回设置，否则返回账户；直接打开也回账户。
   try {
@@ -61,20 +76,68 @@ UI.page(function () {
     return '信息';
   }
 
+  function clean(text) {
+    var out = String(text == null ? '' : text).slice(0, 4000);
+    out = out.replace(/(bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1***');
+    out = out.replace(/\b(session_token|turnstile_token|code|password)\s*[:=]\s*[^\s,;]+/gi, '$1=***');
+    return out;
+  }
+
+  function normalizeKit(line) {
+    if (!line || typeof line !== 'object') return null;
+    var l = String(line.level || '').toLowerCase();
+    if (l === 'trace') l = 'debug';
+    if (l !== 'error' && l !== 'warn' && l !== 'info' && l !== 'debug') l = 'info';
+    return {
+      t: Number(line.time) || Date.now(),
+      l: l,
+      m: clean(line.message),
+      src: 'kit'
+    };
+  }
+
+  function appLogs() {
+    return UI.logs().map(function (e) {
+      return { t: e.t, l: e.l, m: e.m, src: 'app' };
+    });
+  }
+
+  function allLogs() {
+    return appLogs().concat(kitLogs).sort(function (a, b) { return b.t - a.t; });
+  }
+
   function render() {
-    var all = UI.logs();
-    var list = level === 'all' ? all : all.filter(function (e) { return e.l === level; });
+    var all = allLogs();
+    rendered = all.filter(function (e) {
+      return (source === 'all' || e.src === source) && (level === 'all' || e.l === level);
+    });
     $('clear').disabled = !all.length;
+    $('copy').disabled = !rendered.length;
     $('meta').textContent = all.length
-      ? '共 ' + all.length + ' 条 · 按时间倒序'
+      ? '共 ' + all.length + ' 条（Kit ' + kitLogs.length + ' / App ' + (all.length - kitLogs.length) + '）· 按时间倒序'
       : '';
-    $('empty').hidden = list.length > 0;
-    $('logs').innerHTML = list.map(function (e) {
+    $('kitHint').hidden = kitSupported;
+    if (!kitSupported) {
+      $('kitHint').textContent = '当前壳不支持 Kit 日志（仅浏览器预览或旧版壳）。';
+    }
+    $('empty').hidden = rendered.length > 0;
+    $('logs').innerHTML = rendered.map(function (e) {
       return '<li class="log-row"><span class="log-time">' + UI.time(e.t) + '</span>' +
         '<span class="log-level ' + UI.esc(e.l) + '">' + levelName(e.l) + '</span>' +
+        '<span class="log-src ' + (e.src === 'kit' ? 'kit' : 'app') + '">' + (e.src === 'kit' ? 'KIT' : 'APP') + '</span>' +
         '<span class="log-msg">' + UI.esc(e.m) + '</span></li>';
     }).join('');
   }
+
+  document.querySelectorAll('[data-source]').forEach(function (b) {
+    b.onclick = function () {
+      source = b.getAttribute('data-source');
+      document.querySelectorAll('[data-source]').forEach(function (x) {
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      render();
+    };
+  });
 
   document.querySelectorAll('[data-level]').forEach(function (b) {
     b.onclick = function () {
@@ -86,14 +149,62 @@ UI.page(function () {
     };
   });
 
+  $('copy').onclick = async function () {
+    if (!$('copy').disabled) {
+      var text = rendered.slice().reverse().map(function (e) {
+        return new Date(e.t).toLocaleString() + ' [' + (e.src === 'kit' ? 'KIT' : 'APP') + '][' + e.l + '] ' + e.m;
+      }).join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        var area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        try { document.execCommand('copy'); } catch (err) { /* 忽略 */ }
+        area.remove();
+      }
+      UI.toast('已复制');
+    }
+  };
+
   $('clear').onclick = async function () {
     if (!$('clear').disabled) {
-      var yes = await UI.confirm({ title: '清空诊断日志', message: '只清空本机记录，不影响账号与订阅。', ok: '清空' });
+      var yes = await UI.confirm({ title: '清空诊断日志', message: '清空 App 本地记录和当前 Kit 日志显示，不影响账号与订阅。', ok: '清空' });
       if (!yes) return;
       UI.clearLogs();
+      kitLogs = [];
       render();
     }
   };
+
+  // Kit 日志快照 + 实时事件。旧壳没有 logs() 时只展示 App 日志。
+  if (kitSupported) {
+    window.bridge.logs({ limit: 500 }).then(function (res) {
+      var snapshot = (res && Array.isArray(res.logs) ? res.logs : []).map(normalizeKit).filter(Boolean);
+      // 快照请求期间可能已经收到实时 log；用 key 合并，不能让旧快照覆盖新事件。
+      var seen = Object.create(null);
+      kitLogs = snapshot.concat(kitLogs).filter(function (e) {
+        var key = e.t + '|' + e.l + '|' + e.m;
+        if (seen[key]) return false;
+        seen[key] = 1;
+        return true;
+      }).sort(function (a, b) { return a.t - b.t; }).slice(-1000);
+      render();
+    }).catch(function () { /* 失败时保留 App 日志 */ });
+
+    if (typeof window.bridge.on === 'function') {
+      try {
+        window.bridge.on('log', function (line) {
+          var entry = normalizeKit(line);
+          if (!entry) return;
+          kitLogs.push(entry);
+          if (kitLogs.length > 1000) kitLogs.shift();
+          render();
+        });
+      } catch (e) { /* 旧壳不支持 log 事件 */ }
+    }
+  }
 
   render();
 });

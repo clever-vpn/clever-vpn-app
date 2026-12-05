@@ -14,7 +14,7 @@ shells/
   android/           Kotlin + WebView + VpnService  ci/build.sh
 ```
 
-- **契约**：`docs/BRIDGE.md`（`bridge@3` 14 个方法 + `crmRequest`）。壳不定义接口，只实现接口。
+- **契约**：`docs/BRIDGE.md`（`bridge@3` 15 个方法 + `crmRequest`）。壳不定义接口，只实现接口。
 - **桥的版本**只有一个：`scripts/lib/web-check.mjs` 的 `BRIDGE_VERSION`（模拟壳的方法表由
   `test/mock-shell.test.mjs` 对账）。
 - **构建入口**：`shells/<platform>/ci/build.*`，输入是仓库根的 `dist/`（`web/` + `manifest.json`

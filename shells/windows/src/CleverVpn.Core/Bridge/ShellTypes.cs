@@ -71,6 +71,12 @@ public sealed record CrmResult(
     [property: JsonPropertyName("status")] int Status,
     [property: JsonPropertyName("body")] string Body);
 
+/// <summary>kit 日志的一条；Time 是壳收到该行的本地时间（毫秒）。</summary>
+public sealed record LogLineInfo(
+    [property: JsonPropertyName("time")] long Time,
+    [property: JsonPropertyName("level")] string Level,
+    [property: JsonPropertyName("message")] string Message);
+
 public sealed record BridgeErrorBody(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message);

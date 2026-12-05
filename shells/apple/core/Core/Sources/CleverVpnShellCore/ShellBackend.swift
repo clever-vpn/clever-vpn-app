@@ -16,4 +16,10 @@ public protocol ShellBackend: AnyObject {
     func setSplit(_ split: SplitResult) async throws
     func open(url: String) async throws
     func crmRequest(_ request: CrmRequestInfo) async throws -> CrmResultInfo
+
+    /// 最近的 kit 日志快照（新的在前/后由壳决定，页面只按 time 排序）。
+    func logs(limit: Int) async -> [LogLineInfo]
+
+    /// kit 产生新日志时回调；App 负责在 UI 线程投递 `log` 事件。
+    var onLog: (([LogLineInfo]) -> Void)? { get set }
 }

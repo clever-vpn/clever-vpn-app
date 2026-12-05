@@ -60,6 +60,7 @@ final class WebViewController: PlatformViewController, WKScriptMessageHandler, W
             self.backend = backend
             self.dispatcher = BridgeDispatcher(backend: backend)
             backend.onStateChanged = { [weak self] in self?.pushState() }
+            backend.onLog = { [weak self] lines in self?.pushLogs(lines) }
             webView.load(URLRequest(url: URL(string: "clevervpn://local/index.html")!))
         } catch {
             presentStartupError(error)
@@ -71,6 +72,17 @@ final class WebViewController: PlatformViewController, WKScriptMessageHandler, W
             guard let dispatcher, let webView else { return }
             guard let json = try? await dispatcher.stateEventJson() else { return }
             webView.evaluateJavaScript("window.__bridgeReceive(\(json))", completionHandler: nil)
+        }
+    }
+
+    private func pushLogs(_ lines: [LogLineInfo]) {
+        guard !lines.isEmpty else { return }
+        Task { @MainActor in
+            guard let dispatcher, let webView else { return }
+            for line in lines {
+                guard let json = dispatcher.logEventJson(line) else { continue }
+                webView.evaluateJavaScript("window.__bridgeReceive(\(json))", completionHandler: nil)
+            }
         }
     }
 

@@ -2,7 +2,7 @@
 
 Kotlin + WebView + VpnService 薄壳。全屏 WebView 用 `WebViewAssetLoader` 以
 `https://appassets.androidplatform.net` 加载 assets 里的 `web/`（localStorage 可用），
-14 个 bridge 方法由 `BridgeDispatcher` 校验，能力来自闭源 `VpnClient`。
+15 个 bridge 方法由 `BridgeDispatcher` 校验，能力来自闭源 `VpnClient`。
 
 ```
 app/src/main/java/com/clevervpn/app/
@@ -10,7 +10,7 @@ app/src/main/java/com/clevervpn/app/
   shell/BridgeShim.kt      document-start 注入的 window.bridge
   shell/Manifest.kt        读 assets/manifest.json（crm.base）
   bridge/ShellBackend.kt   数据形状 + 能力接口
-  bridge/BridgeDispatcher.kt  14 方法 + 参数校验 + 错误信封
+  bridge/BridgeDispatcher.kt  15 方法 + 参数校验 + 错误信封
   kit/KitBackend.kt        用 VpnClient 实现能力面
 app/src/test/              纯 JVM 单测（不需模拟器）
 ci/build.sh                构建入口：dist → 单测 → 图标 → 2 个 ABI 的 apk + aab → 签名 → ci/out/

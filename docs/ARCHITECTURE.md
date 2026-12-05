@@ -9,7 +9,7 @@
 │  纯 HTML/CSS/JS，单一来源，三端共用               │
 │  依赖只有三个：window.BRAND、bridge@3、CRM 契约   │
 └───────────────┬──────────────────────────────────┘
-                │  bridge@3（14 方法 + 1 事件，见 BRIDGE.md）
+                │  bridge@3（15 方法 + 2 事件，见 BRIDGE.md）
 ┌───────────────┴──────────────────────────────────┐
 │  shells/（开源，薄）                              │
 │  Windows WinUI3+WebView2 / macOS SwiftUI+WKWebView │
