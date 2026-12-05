@@ -17,21 +17,22 @@ Last updated: 2026-12-01
 
 `app-release` 只接受 `studio/build/*` 分支；tag 只能指向该 build commit，已存在且指向别的 commit 时直接失败，不会移动发布 tag。
 
-## 1. 两个输入
+## 1. 三个输入
 
 | 输入 | 说明 |
 |---|---|
 | `platform` | `all` / `android` / `apple` / `windows` / `ios`。见 §2 |
 | `tag` | 留空 = 在最新**租户** `v*` tag 上 `patch+1`（首次 `v0.1.0`）；也可写 `1.2.3` 或 `v1.2.3`。`template-v*` 是上游模板版本，不参与 bump |
+| `channel` | `direct` = macOS DMG；`store` = Mac App Store `.pkg` + TestFlight；`all` = 两者。iOS 只有 `store`。默认 `direct` |
 
 ## 2. 平台语义
 
 | `platform` | 构建什么 | 当前 |
 |---|---|---|
 | `android` | `apk`（按 ABI 拆分）+ `aab` | 取决于 `shells/android/ci/build.sh` 是否存在；Play 上传可选（见 §4） |
-| `apple` | `dmg`（公证） | 取决于 `shells/apple/ci/build.sh` 是否存在（`macos` 模式）；App Store 的 `.pkg` 走 `_shell-macos.yml` 的 `mode=store` |
+| `apple` | `channel=direct`：`dmg`（公证）；`channel=store`：MAS `.pkg` 并上传 TestFlight；`all`：两者 | 取决于 `shells/apple/ci/build.sh` 是否存在；store 需要 MAS 签名材料 |
 | `windows` | 3 个 arch 的 `msi` + `setup.exe`（签名）+ `msixbundle`（商店，需变量） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
-| `ios` | `ipa` | 取决于 `shells/apple/ci/build.sh` 是否存在（`ios` 模式）；**必须有 `APPLE_DIST_CERT_*` + 两份 iOS profile**（iOS 只有商店渠道） |
+| `ios` | `ipa` 并上传 TestFlight | 取决于 `shells/apple/ci/build.sh` 是否存在；**必须有 `APPLE_DIST_CERT_*` + 两份 iOS profile**；`channel` 只能是 `store`/`all` |
 | `all` | 所有**已实现**的平台；未实现的打 warning 跳过；`ios` 只在签名材料齐了才带上 | ✅ |
 
 三条口径：
@@ -113,6 +114,11 @@ Last updated: 2026-12-01
 
 ### 4.1 TestFlight（iOS / macOS）
 
+App Store / TestFlight 上传有两条入口：
+
+- 租户正式 `app-release` 选 `channel=store`（或 `all`）：构建并上传 TestFlight，同时按既有规则创建 **GitHub tag/Release**（只是产物归档，不是 App Store 发布）；
+- 只想单独验证 TestFlight、不建 GitHub Release：用 `testflight.yml`。
+
 `testflight.yml` 只构建并上传 App Store Connect，不创建 GitHub tag/Release：
 
 ```text
@@ -129,7 +135,7 @@ platform=all    → 两者
 - ASC API Key 为 **App Manager**，与公证共用 `APPLE_ASC_KEY_*`；
 - `tag` 决定 `CFBundleShortVersionString`，build number 用 run number + attempt 生成，必须递增。
 
-上传成功后，构建会出现在 App Store Connect → TestFlight；**提交审核仍需人工**。
+上传成功后，构建会出现在 App Store Connect → TestFlight；**workflow 不调用 App Store 审核/发布接口，提交正式发布仍需租户在 App Store Connect 人工完成**。
 
 ## 5. kit 版本
 
