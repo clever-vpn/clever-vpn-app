@@ -32,10 +32,19 @@ for (const p of PLATFORMS) {
     assert.match(release, new RegExp(`^\\s+- ${p.platform}$`, 'm'), `platform 选项缺 ${p.platform}`);
     assert.ok(release.includes(`want_${p.platform}`), `缺 want_${p.platform}`);
     assert.ok(release.includes(`-name '*.${p.suffix}'`), `release 不收集 .${p.suffix}`);
-    assert.ok(
-      release.includes(`expect "$WANT_${p.platform.toUpperCase()}"`),
-      `release 缺 expect ${p.platform}`,
-    );
+    if (p.platform === 'apple') {
+      // direct 和 store 共用 apple platform，但产物/expect 分开
+      assert.ok(release.includes('want_apple_direct'), '缺 want_apple_direct');
+      assert.ok(release.includes('want_apple_store'), '缺 want_apple_store');
+      assert.ok(release.includes("-name '*.pkg'"), 'release 不收集 .pkg');
+      assert.ok(release.includes('expect "$WANT_APPLE_DIRECT"'), 'release 缺 expect apple direct');
+      assert.ok(release.includes('expect "$WANT_APPLE_STORE"'), 'release 缺 expect apple store');
+    } else {
+      assert.ok(
+        release.includes(`expect "$WANT_${p.platform.toUpperCase()}"`),
+        `release 缺 expect ${p.platform}`,
+      );
+    }
   });
 }
 
