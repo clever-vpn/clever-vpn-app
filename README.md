@@ -33,6 +33,7 @@ shells/apple/       一个工程四个 target：iOS/MAS 通用 App + NE 应用�
 shells/android/     Kotlin + WebView + VpnService
 shells/versions.json  kit 版本矩阵（平台维护）
 docs/               架构、bridge 契约、测试/发布规范、UI 原则、租户指南
+tools/tenant-rehearsal/  测试 fork 的 app-release 演练工具（不参与构建）
 ```
 
 ## 租户三步
