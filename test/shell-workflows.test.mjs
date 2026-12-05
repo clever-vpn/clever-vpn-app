@@ -110,3 +110,12 @@ test('Windows MSIX：清单模板 + 资产脚本 + 可选的 Store 身份', () =
   const wf = readFileSync(join(REPO, '.github/workflows/_shell-windows.yml'), 'utf8');
   assert.ok(wf.includes('WINDOWS_STORE_IDENTITY_NAME'), '缺 Store identity 变量');
 });
+
+
+test('app-release Apple 支持 direct/store 渠道', () => {
+  assert.match(release, /^\s+channel:$/m, '缺 channel 输入');
+  assert.match(release, /want_apple_direct/, '缺 want_apple_direct');
+  assert.match(release, /want_apple_store/, '缺 want_apple_store');
+  assert.match(release, /testflight: true/, 'store 没有启用 TestFlight');
+  assert.doesNotMatch(release, /testflight\.yml/, '不应再依赖独立 testflight workflow');
+});

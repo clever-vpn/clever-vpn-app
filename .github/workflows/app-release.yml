@@ -8,6 +8,7 @@
 #   tag       留空 = 在最新租户 v* tag 上 patch+1；统一 v 前缀；template-v* 不参与。
 #   channel   direct = Developer ID DMG；store = Mac App Store .pkg + TestFlight；
 #             all = 两者。iOS 只有 store。workflow 只上传 TestFlight，不提交 App Store 审核。
+#   dry_run   只不建 GitHub tag/Release；store 渠道仍会上传 TestFlight（用于 TestFlight 验收）。
 #
 # `web` 不是平台：`dist/` 是各壳的共同输入，由 job `web` 无条件先跑（不单独出 zip）。
 # `ios` 只有商店渠道，且必须有 APPLE_IOS_* 签名材料（否则出不了 .ipa）。
@@ -50,7 +51,7 @@ on:
           - store
           - all
       dry_run:
-        description: '只构建、不建 tag/release（用来在分支上验证产物）'
+        description: '不建 GitHub tag/release；store 渠道仍会上传 TestFlight（用于 TestFlight 验收）'
         type: boolean
         required: false
         default: false
