@@ -29,5 +29,7 @@
 	</dict>
 	<key>com.clever_vpn_kit.keychain_group_id</key>
 	<string>$(KEYCHAIN_GROUP_ID)</string>
+	<key>CFBundleName</key>
+	<string>$(APP_DISPLAY_NAME) Network Extension</string>
 </dict>
 </plist>

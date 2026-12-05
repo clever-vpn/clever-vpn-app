@@ -60,5 +60,7 @@
 		<key>NEMachServiceName</key>
 		<string>$(APP_GROUP_ID).service</string>
 	</dict>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
 </dict>
 </plist>
