@@ -68,7 +68,7 @@ bash shells/apple/ci/build.sh ios
 验收内容：
 
 - macOS：签名 + 公证的 DMG 可安装，系统扩展可加载，能登录/连接；
-- iOS：TestFlight（当前 app-store 导出）可安装；开发/Ad Hoc 导出是后续模式；
+- iOS：`testflight.yml` 的 app-store 导出可上传 TestFlight；开发/Ad Hoc 导出是后续模式；
 - Android：debug APK 可安装，能登录/连接；
 - Windows：MSI/MSIX 可安装，UAC 服务安装、登录、连接。
 
@@ -100,7 +100,8 @@ bash shells/apple/ci/build.sh ios
 - 真正需要保管的密码是 **p12 导出密码**；
 - 证书、profile、bundle id、team id 必须互相对应；测试包名必须与测试 profile 对应；
 - iOS 的开发/Ad Hoc 导出与商店导出是两种不同 profile，不能混用；
-- 当前 `build-ios.sh` 只实现 `app-store-connect` 导出；开发/Ad Hoc 模式是后续工作；
+- `build-ios.sh` 只实现 `app-store-connect` 导出；开发/Ad Hoc 模式是后续工作；
+- `testflight.yml` 负责上传 iOS `.ipa` / macOS `.pkg`，不创建 GitHub Release；ASC App 记录和审核仍需人工。
 - 未签名的 macOS 包不能完整加载系统扩展，未签名的 iOS archive 不能安装。
 
 凭据存放：

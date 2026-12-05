@@ -19,6 +19,11 @@ on:
         type: string
         required: false
         default: direct
+      testflight:
+        description: '构建后上传 App Store Connect/TestFlight（仅 store）'
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -34,6 +39,11 @@ on:
         options:
           - direct
           - store
+      testflight:
+        description: '构建后上传 App Store Connect/TestFlight（仅 store）'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -81,11 +91,33 @@ jobs:
           APPLE_ASC_ISSUER_ID: ${{ vars.APPLE_ASC_ISSUER_ID }}
           APPLE_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
         run: |
+          APP_BUILD=$(printf '%s%02d' "${GITHUB_RUN_NUMBER:-1}" "${GITHUB_RUN_ATTEMPT:-1}")
+          export APP_BUILD
           if [ "$MODE" = store ]; then
             bash shells/apple/ci/build.sh macos-store
           else
             bash shells/apple/ci/build.sh macos
           fi
+
+      - name: 上传 TestFlight（Mac App Store）
+        if: ${{ inputs.testflight == true }}
+        env:
+          MODE: ${{ inputs.mode || 'direct' }}
+          APPLE_ASC_KEY_ID: ${{ vars.APPLE_ASC_KEY_ID }}
+          APPLE_ASC_ISSUER_ID: ${{ vars.APPLE_ASC_ISSUER_ID }}
+          APPLE_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
+        run: |
+          set -euo pipefail
+          [ "$MODE" = store ] || { echo "::error::TestFlight 上传只支持 mode=store"; exit 1; }
+          FILE="$(find shells/apple/ci/out -maxdepth 1 -name '*.pkg' -print -quit)"
+          [ -n "$FILE" ] || { echo "::error::没有找到 .pkg，无法上传 TestFlight"; exit 1; }
+          [ -n "${APPLE_ASC_KEY_ID:-}" ] && [ -n "${APPLE_ASC_ISSUER_ID:-}" ] && [ -n "${APPLE_ASC_KEY_P8_BASE64:-}" ] \
+            || { echo "::error::缺少 APPLE_ASC_KEY_ID / APPLE_ASC_ISSUER_ID / APPLE_ASC_KEY_P8_BASE64"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$APPLE_ASC_KEY_P8_BASE64" | openssl base64 -d -A > "$RUNNER_TEMP/private_keys/AuthKey_${APPLE_ASC_KEY_ID}.p8"
+          chmod 600 "$RUNNER_TEMP/private_keys/AuthKey_${APPLE_ASC_KEY_ID}.p8"
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" xcrun altool --upload-package "$FILE" \
+            --api-key "$APPLE_ASC_KEY_ID" --api-issuer "$APPLE_ASC_ISSUER_ID" --wait
 
       - uses: actions/upload-artifact@v4
         with:

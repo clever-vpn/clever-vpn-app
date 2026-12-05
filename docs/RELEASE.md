@@ -105,8 +105,28 @@ Last updated: 2026-12-01
   store 模式用 universal target 的 macOS 切片（沙盒 + NE 应用扩展），证书与 iOS 共用
   `APPLE_DIST_CERT_*`（p12 里最好同时含 Apple Distribution 与 Mac Installer Distribution）。
 - 免费账户的 fork：公开仓库的 Actions 分钟数免费，macOS runner 按 10 倍计（`apple` 最贵）。
-- 商店上传（Play / App Store Connect）不在这条工作流里；`release` 只产可下载的安装包。
+- GitHub Release 只产可下载安装包；App Store Connect / TestFlight 上传走独立 `testflight.yml`（见 §4.1）。
 - 缺签名材料时脚本应**跳过签名**出未签名包（仅用于构建验证，不能做 Apple 功能验收），而不是假装成功。
+
+### 4.1 TestFlight（iOS / macOS）
+
+`testflight.yml` 只构建并上传 App Store Connect，不创建 GitHub tag/Release：
+
+```text
+platform=apple  → mode=store → .pkg → altool --upload-package
+platform=ios    → app-store-connect .ipa → altool --upload-app
+platform=all    → 两者
+```
+
+前置条件：
+
+- 运行在 `studio/build/*` 分支；
+- App Store Connect 已有对应 App 记录（iOS 用 `bundle_id.ios`，macOS 用 `bundle_id.macos`）；
+- App Store 分发材料齐全：`APPLE_DIST_CERT_*`、iOS 两份 profile 或 MAS 两份 profile；
+- ASC API Key 为 **App Manager**，与公证共用 `APPLE_ASC_KEY_*`；
+- `tag` 决定 `CFBundleShortVersionString`，build number 用 run number + attempt 生成，必须递增。
+
+上传成功后，构建会出现在 App Store Connect → TestFlight；**提交审核仍需人工**。
 
 ## 5. kit 版本
 
