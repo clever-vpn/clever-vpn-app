@@ -138,10 +138,12 @@ APPLE_ASC_KEY_P8_BASE64
 
 ### iOS / Mac App Store
 
-Variable：
+Variables：
 
 ```text
 APPLE_TEAM_ID
+APPLE_ASC_KEY_ID
+APPLE_ASC_ISSUER_ID
 ```
 
 Secrets：
@@ -153,6 +155,7 @@ APPLE_IOS_PROFILE_APP_BASE64
 APPLE_IOS_PROFILE_EXT_BASE64
 APPLE_MAS_PROFILE_APP_BASE64
 APPLE_MAS_PROFILE_EXT_BASE64
+APPLE_ASC_KEY_P8_BASE64
 ```
 
 ### 编码
@@ -173,7 +176,26 @@ base64 -i AuthKey_XXXX.p8 | tr -d '\n' > AuthKey.p8.b64
 3. 禁止使用 `-allowProvisioningUpdates`、`-allowProvisioningDeviceRegistration`。
 4. 每次发布只打 tag、构建、上传；不创建新证书、profile、API Key。
 
-## 9. 禁止事项
+## 9. TestFlight 上传
+
+iOS 和 macOS 的 TestFlight 上传走 `.github/workflows/testflight.yml`：
+
+- iOS：`altool --upload-app` 上传 `.ipa`；
+- macOS：`altool --upload-package` 上传 MAS `.pkg`；
+- 认证使用 App Store Connect API Key（App Manager），与公证共用；
+- 需要先在 App Store Connect 为对应 bundle id 建 App 记录；
+- `tag` 是短版本号，build number 用 run number + attempt 生成，同一版本不能重复上传；
+- 上传成功只代表进入 TestFlight 处理，**提交审核仍需人工**。
+
+前置材料：
+
+| 平台 | 签名材料 |
+|---|---|
+| iOS | `APPLE_DIST_CERT_*` + iOS app/extension profiles |
+| macOS MAS | `APPLE_DIST_CERT_*` + MAS app/system-extension profiles |
+| 上传 | `APPLE_ASC_KEY_ID` / `APPLE_ASC_ISSUER_ID`（Variables）+ `APPLE_ASC_KEY_P8_BASE64`（Secret） |
+
+## 10. 禁止事项
 
 - 不使用 Admin API Key。
 - 不使用 Individual API Key。

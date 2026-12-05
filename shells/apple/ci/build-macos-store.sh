@@ -90,7 +90,7 @@ fi
 # ── 4) 工程 ──────────────────────────────────────────────
 APP_GROUP_ID="$([ "$SIGNED" = 1 ] && echo "${APPLE_TEAM_ID}.group.$APP_BUNDLE_ID" || echo "group.$APP_BUNDLE_ID")"
 KEYCHAIN_GROUP_ID="${APPLE_TEAM_ID:-}.group.$APP_BUNDLE_ID"
-APP_BUILD="${GITHUB_RUN_NUMBER:-1}"
+APP_BUILD="${APP_BUILD:-${GITHUB_RUN_NUMBER:-1}}"
 
 command -v xcodegen >/dev/null 2>&1 || die "缺少 xcodegen：macOS runner 上 brew install xcodegen"
 
