@@ -91,12 +91,15 @@ Last updated: 2026-12-01
 - Windows 商店包需要 `WINDOWS_STORE_IDENTITY_NAME` / `WINDOWS_STORE_PUBLISHER`（Partner Center 的
   Identity Name / Publisher），缺了只跳过 MSIX，直发不受影响；商店包不签名（Store 重签）。
 - 签名材料**只**放 Secrets，不进仓库（本仓库是 public）。
-- Apple 的两份 provisioning profile 要对应 `bundle_id.macos` 与 `<bundle_id.macos>.system`（kit 的 `AppConfiguration.systemExtensionBundleID` 固定拼 `.system`），
-  能力：Network Extensions、System Extension、App Group。只出 macOS 直发（Developer ID + 公证）时，
-  不需要 Mac App Store 那一套证书。
-- iOS 的两份 profile 要对应 `bundle_id.ios` 与 `<bundle_id.ios>.network-extension`（kit 的 iOS 约定），
-  能力：Network Extensions、App Group、Keychain Sharing。App Group 是 `group.<bundle_id.ios>`，
-  keychain access group 是 `<TEAMID>.group.<bundle_id.ios>`。
+- macOS **直发**的两份 provisioning profile 要对应 `bundle_id.macos_ex` 与 `<bundle_id.macos_ex>.system`
+  （kit 的 `AppConfiguration.systemExtensionBundleID` 固定拼 `.system`），能力：Network Extensions、
+  System Extension、App Group。
+- macOS **App Store / TestFlight** 和 iOS 一样使用 NE **应用扩展**：
+  app → `<bundle_id.macos|ios>`，extension → `<bundle_id.macos|ios>.network-extension`。
+  能力：Network Extensions、App Group（iOS 另需 Keychain Sharing）。App Group 是
+  `group.<bundle_id>`，keychain access group 是 `<TEAMID>.group.<bundle_id>`。
+- 直发、iOS、Mac App Store 是三套不同的 profile 类型：Developer ID / App Store / Mac App Store；
+  证书可以复用，profile 不能混用。
 - iOS **没有非商店渠道**：产物只能是 `.ipa`（App Store Connect / TestFlight）；没有签名材料时脚本
   只做 unsigned archive 验证编译，不出 IPA。
 - macOS 有两条渠道：直发（`mode=direct`）出 `.dmg`；App Store（`mode=store`）出 `.pkg`。
