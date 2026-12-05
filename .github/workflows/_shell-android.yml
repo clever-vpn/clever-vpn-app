@@ -13,6 +13,11 @@ on:
         description: '发布 tag（含 v 前缀）'
         type: string
         required: true
+      debug_apk:
+        description: '额外产出 debug 签名 APK（发布流程保持 false）'
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -20,6 +25,11 @@ on:
         type: string
         required: false
         default: 'v0.0.0-dev'
+      debug_apk:
+        description: '额外产出 debug 签名 APK（仅本地联调）'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -70,7 +80,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           # 手动 dispatch 额外出 debug 签名 APK（可侧载联调；正式发布不产出）
-          BUILD_DEBUG_APK: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          BUILD_DEBUG_APK: ${{ inputs.debug_apk && '1' || '' }}
         run: bash shells/android/ci/build.sh
 
       - name: 读 Android 包名（Play 上传用）

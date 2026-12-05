@@ -335,6 +335,7 @@ jobs:
             \( -name '*.apk' -o -name '*.aab' -o -name '*.dmg' -o -name '*.pkg' \
                -o -name '*.msix' -o -name '*.msixbundle' -o -name '*.msi' -o -name '*.exe' \
                -o -name '*.ipa' \) \
+            ! -name '*-debug.apk' \
             -exec cp {} out/ \;
           ls -l out
           if [ -z "$(ls -A out)" ]; then
