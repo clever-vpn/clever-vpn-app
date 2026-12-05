@@ -82,6 +82,11 @@ if [ -n "${APPLE_DIST_CERT_P12_BASE64:-}" ]; then
   EXT_PROFILE="$(security cms -D -i "$PROFILE_DIR/mas-ext.provisionprofile" | plutil -extract Name raw -o - -)"
   [ -n "$APP_PROFILE" ] && [ -n "$EXT_PROFILE" ] || die "MAS profile 里读不到 Name"
   SIGNED=1
+  APP_SIGN_IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Distribution: .*\)"/\1/p' | head -1)"
+  INSTALLER_SIGN_IDENTITY="$(security find-identity -v -p basic | sed -n 's/.*"\(3rd Party Mac Developer Installer: .*\)"/\1/p' | head -1)"
+  [ -n "$APP_SIGN_IDENTITY" ] || die "找不到 Apple Distribution identity"
+  [ -n "$INSTALLER_SIGN_IDENTITY" ] || die "找不到 Mac Installer Distribution identity"
+  log "签名身份：${APP_SIGN_IDENTITY} / ${INSTALLER_SIGN_IDENTITY}"
   log "签名材料就绪（profile：${APP_PROFILE} / ${EXT_PROFILE}）"
 else
   log "⚠ 没有 APPLE_DIST_CERT_P12_BASE64：只做 unsigned archive（验证编译），不出 .pkg"
@@ -126,6 +131,9 @@ if [ "$SIGNED" = 1 ]; then
     archive
 
   EXPORT_PLIST="$WORK/ExportOptions.plist"
+  xml_escape() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+  APP_SIGN_IDENTITY_XML="$(xml_escape "$APP_SIGN_IDENTITY")"
+  INSTALLER_SIGN_IDENTITY_XML="$(xml_escape "$INSTALLER_SIGN_IDENTITY")"
   cat > "$EXPORT_PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -137,6 +145,10 @@ if [ "$SIGNED" = 1 ]; then
   <string>manual</string>
   <key>teamID</key>
   <string>${APPLE_TEAM_ID}</string>
+  <key>signingCertificate</key>
+  <string>${APP_SIGN_IDENTITY_XML}</string>
+  <key>installerSigningCertificate</key>
+  <string>${INSTALLER_SIGN_IDENTITY_XML}</string>
   <key>provisioningProfiles</key>
   <dict>
     <key>${APP_BUNDLE_ID}</key>
