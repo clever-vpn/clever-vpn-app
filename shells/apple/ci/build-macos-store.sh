@@ -54,6 +54,32 @@ ICON_SRC="$DIST/icon.png"
 [ -f "$DIST/icons/macos/icon.png" ] && ICON_SRC="$DIST/icons/macos/icon.png"
 "$CI_DIR/make-icon-macos.sh" "$ICON_SRC" "$RES/AppIcon.icns"
 
+# App Store 要求包内有编译后的 asset catalog；生成 macOS AppIcon 和 iOS universal 图标。
+ASSET_DIR="$APP_DIR/CleverVpn/Assets.xcassets/AppIcon.appiconset"
+rm -rf "$ASSET_DIR"
+mkdir -p "$ASSET_DIR"
+for size in 16 32 64 128 256 512 1024; do
+  sips -z "$size" "$size" "$ICON_SRC" --out "$ASSET_DIR/icon_${size}.png" >/dev/null
+done
+cat > "$ASSET_DIR/Contents.json" <<'JSON'
+{
+  "images" : [
+    { "filename" : "icon_16.png",   "idiom" : "mac", "scale" : "1x", "size" : "16x16" },
+    { "filename" : "icon_32.png",   "idiom" : "mac", "scale" : "2x", "size" : "16x16" },
+    { "filename" : "icon_32.png",   "idiom" : "mac", "scale" : "1x", "size" : "32x32" },
+    { "filename" : "icon_64.png",   "idiom" : "mac", "scale" : "2x", "size" : "32x32" },
+    { "filename" : "icon_128.png",  "idiom" : "mac", "scale" : "1x", "size" : "128x128" },
+    { "filename" : "icon_256.png",  "idiom" : "mac", "scale" : "2x", "size" : "128x128" },
+    { "filename" : "icon_256.png",  "idiom" : "mac", "scale" : "1x", "size" : "256x256" },
+    { "filename" : "icon_512.png",  "idiom" : "mac", "scale" : "2x", "size" : "256x256" },
+    { "filename" : "icon_512.png",  "idiom" : "mac", "scale" : "1x", "size" : "512x512" },
+    { "filename" : "icon_1024.png", "idiom" : "mac", "scale" : "2x", "size" : "512x512" },
+    { "filename" : "icon_1024.png", "idiom" : "universal", "platform" : "ios", "size" : "1024x1024" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 }
+}
+JSON
+
 # ── 3) 签名材料（没有就只验证编译）────────────────────────
 SIGNED=0
 APP_PROFILE=""
