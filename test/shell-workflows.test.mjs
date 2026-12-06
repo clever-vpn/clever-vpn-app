@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CHANNELS } from '../scripts/release-channel-state.mjs';
 
 /**
  * 发布矩阵的一致性：每加一个平台，必须同时有
  *   ① `shells/<dir>/ci/build.*`（产物入口）
  *   ② `.github/workflows/_shell-<dir>.yml`（可复用工作流）
- *   ③ `app-release.yml` 里的 `platform` 选项、`want_<platform>`、产物后缀与 `expect`
+ *   ③ `app-release.yml` 里的 `platform` 选项、`want_<platform>`、产物后缀与渠道状态文件
  *
  * 少了任何一项的表现是"选项在、跑起来什么都没出"——静默失败最难查，所以用测试钉住。
  */
@@ -33,19 +34,19 @@ for (const p of PLATFORMS) {
     assert.ok(release.includes(`want_${p.platform}`), `缺 want_${p.platform}`);
     assert.ok(release.includes(`-name '*.${p.suffix}'`), `release 不收集 .${p.suffix}`);
     if (p.platform === 'apple') {
-      // direct 和 store 共用 apple platform，但产物/expect 分开
       assert.ok(release.includes('want_apple_direct'), '缺 want_apple_direct');
       assert.ok(release.includes('want_apple_store'), '缺 want_apple_store');
       assert.ok(release.includes("-name '*.pkg'"), 'release 不收集 .pkg');
-      assert.ok(release.includes('expect "$WANT_APPLE_DIRECT"'), 'release 缺 expect apple direct');
-      assert.ok(release.includes('expect "$WANT_APPLE_STORE"'), 'release 缺 expect apple store');
-    } else if (p.platform === 'ios') {
-      assert.ok(release.includes('expect "$WANT_IOS"'), 'release 缺 expect ios');
-    } else {
-      assert.ok(
-        release.includes(`expect "$WANT_${p.platform.toUpperCase()}_DIRECT"`),
-        `release 缺 expect ${p.platform} direct`,
-      );
+    }
+    assert.ok(
+      release.includes('node scripts/release-channel-state.mjs'),
+      'release 没有写渠道状态文件',
+    );
+    const channels = CHANNELS.filter((item) => item.platform === p.platform);
+    assert.ok(channels.length > 0, `CHANNELS 缺 ${p.platform}`);
+    for (const item of channels) {
+      assert.ok(item.want.startsWith('WANT_'), `${p.platform}/${item.channel} 缺 want 标记`);
+      assert.ok(item.result.endsWith('_RESULT'), `${p.platform}/${item.channel} 缺 job 结果标记`);
     }
   });
 }

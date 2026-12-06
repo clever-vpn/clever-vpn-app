@@ -383,7 +383,9 @@ jobs:
           WANT_WINDOWS_DIRECT: ${{ needs.plan.outputs.want_windows_direct }}
           WANT_WINDOWS_STORE: ${{ needs.plan.outputs.want_windows_store }}
           WANT_IOS: ${{ needs.plan.outputs.want_ios }}
+          VERSION: ${{ needs.plan.outputs.tag }}
           ANDROID_RESULT: ${{ needs.android.result }}
+          ANDROID_STORE_UPLOADED: ${{ needs.android.outputs.play_uploaded }}
           APPLE_DIRECT_RESULT: ${{ needs.apple_direct.result }}
           APPLE_STORE_RESULT: ${{ needs.apple_store.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
@@ -414,31 +416,10 @@ jobs:
             esac
             [ "$keep" = 1 ] || rm -f "$f"
           done
+          # 每个选中渠道写一个固定名字的状态文件：自动商店可没有真实资产，
+          # 但 Release assets 仍能反映“已上传”；未选中的渠道不动。
+          node scripts/release-channel-state.mjs
           ls -l out
-          if [ -z "$(ls -A out)" ]; then
-            echo "::error::没有任何产物可发布：所选渠道都没有构建成功，或仓库里一个壳都没落地"
-            exit 1
-          fi
-
-          expect() { # $1=want 标记 $2=job 结果 $3=渠道名 $4=后缀正则
-            [ "$1" = true ] || return 0
-            [ "$2" = success ] || return 0   # 失败的渠道不 require：studio 显示原因并补发
-            local f hit=0
-            for f in out/*; do
-              if [ -e "$f" ] && [[ "$(basename "$f")" =~ $4 ]]; then hit=1; break; fi
-            done
-            if [ "$hit" = 0 ]; then
-              echo "::error::渠道 $3 已选中且构建成功，但 out/ 里没有 $4 产物 —— 拒绝建不完整 release"
-              exit 1
-            fi
-          }
-          expect "$WANT_ANDROID_DIRECT" "$ANDROID_RESULT" 'Android 直发' '\.apk$'
-          expect "$WANT_ANDROID_STORE" "$ANDROID_RESULT" 'Android 商店' '\.aab$'
-          expect "$WANT_APPLE_DIRECT" "$APPLE_DIRECT_RESULT" 'macOS 直发' '\.dmg$'
-          expect "$WANT_APPLE_STORE" "$APPLE_STORE_RESULT" 'macOS 商店' '\.pkg$'
-          expect "$WANT_WINDOWS_DIRECT" "$WINDOWS_RESULT" 'Windows 直发' '\.(msi|exe)$'
-          expect "$WANT_WINDOWS_STORE" "$WINDOWS_RESULT" 'Windows 商店' '\.msixbundle$'
-          expect "$WANT_IOS" "$IOS_RESULT" 'iOS 商店' '\.ipa$'
       - name: 创建 tag + release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
