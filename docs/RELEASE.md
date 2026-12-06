@@ -9,6 +9,24 @@ Last updated: 2026-12-01
 > 壳的目录与构建入口见 [`../shells/README.md`](../shells/README.md)；
 > 测试/验收分层（基库 unsigned 只做构建、Apple 功能验收走签名测试通道）见 [`TESTING.md`](TESTING.md)。
 
+## Release 渠道状态文件
+
+`app-release` 的收尾 `release` job 会为**本次选中的每个渠道**写一个固定名字的状态文件：
+
+```
+channel-<platform>-<channel>.json     // 如 channel-ios-store.json
+```
+
+- 与真实产物一起上传到 Release；`--clobber` 覆盖同名文件，不产生 run/attempt 历史文件。
+- 未选中的渠道不写、也不删；补发 Android 不会动 Windows 之前的文件。
+- `outcome`：
+  - `built`：直发包已生成；
+  - `manual`：商店包已生成，待手工上传；
+  - `uploaded`：自动上传成功（Apple / iOS 可以没有 `.pkg`/`.ipa` 资产）；
+  - `failed`：这次没成功。
+- 状态文件是 Release 的“渠道台账”：查 assets 就能知道每个平台/渠道的最新状态；真实产物仍在 assets 里。
+- 每个渠道 job 只产出自己的 artifact，收尾 job 单写状态文件；没有多 job 抢同一个文件的问题。
+
 ## 0. 两种 tag
 
 | tag | 谁创建 | 含义 |
