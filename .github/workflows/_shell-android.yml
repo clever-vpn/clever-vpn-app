@@ -4,6 +4,7 @@
 # - 有 keystore secrets 时签名；没有就出未签名包（只用于构建/功能验收，不能上传 Play）；
 # - 有 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 时自动上传到 Play 指定轨道（默认 internal），
 #   没有就只产出 AAB 作为 Release 资产，租户在 Play Console 手工上传。
+# - channel=direct 时不上传 Play（渠道由 studio 的 targets 决定）。
 name: shell-android
 
 on:
@@ -18,6 +19,11 @@ on:
         type: boolean
         required: false
         default: false
+      channel:
+        description: '渠道：direct=只发 APK；store=APK+AAB 且可自动上传 Play；all=两者'
+        type: string
+        required: false
+        default: all
   workflow_dispatch:
     inputs:
       tag:
@@ -30,6 +36,15 @@ on:
         type: boolean
         required: false
         default: true
+      channel:
+        description: '渠道：direct / store / all（发布流程按 studio 选择传入）'
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - direct
+          - store
 
 permissions:
   contents: read
@@ -87,8 +102,8 @@ jobs:
         id: meta
         run: echo "package=$(node -p 'require("./dist/manifest.json").bundle_id.android')" >> "$GITHUB_OUTPUT"
 
-      - name: 上传 Google Play（可选：service account + 签名材料都齐才跑）
-        if: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 != '' && env.ANDROID_KEYSTORE_BASE64 != ''
+      - name: 上传 Google Play（可选：选了商店渠道 + service account + 签名材料都齐才跑）
+        if: (inputs.channel == 'store' || inputs.channel == 'all') && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 != '' && env.ANDROID_KEYSTORE_BASE64 != ''
         uses: r0adkll/upload-google-play@v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
@@ -98,7 +113,7 @@ jobs:
           releaseStatus: completed
 
       - name: 未自动上传 Play 时说明原因
-        if: env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 == '' || env.ANDROID_KEYSTORE_BASE64 == ''
+        if: (inputs.channel == 'store' || inputs.channel == 'all') && (env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 == '' || env.ANDROID_KEYSTORE_BASE64 == '')
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "::warning::没有 ANDROID_KEYSTORE_BASE64：AAB 未签名，不能上传 Play（本次只做构建验证）"

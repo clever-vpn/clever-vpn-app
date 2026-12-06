@@ -3,6 +3,7 @@
 Last updated: 2026-12-01
 
 > 唯一路径是 **GitHub Actions → `app-release` → Run workflow**（只接受 `studio/build/*`）。
+> studio 发布时用 `targets` 输入（平台×渠道），并允许**部分成功**与**补发**；见 §4.2。
 > 本地 `node scripts/build.mjs` 只用于预览与排障，产出的包不算发布。
 > 品牌配置见 [`TENANT-GUIDE.md`](TENANT-GUIDE.md)，壳与 UI 的接口见 [`BRIDGE.md`](BRIDGE.md)，
 > 壳的目录与构建入口见 [`../shells/README.md`](../shells/README.md)；
@@ -17,13 +18,15 @@ Last updated: 2026-12-01
 
 `app-release` 只接受 `studio/build/*` 分支；tag 只能指向该 build commit，已存在且指向别的 commit 时直接失败，不会移动发布 tag。
 
-## 1. 三个输入
+## 1. 输入
 
 | 输入 | 说明 |
 |---|---|
-| `platform` | `all` / `android` / `apple` / `windows` / `ios`。见 §2 |
+| `platform` | 手动模式：`all` / `android` / `apple` / `windows` / `ios`。见 §2 |
+| `channel` | 手动模式：`direct` = 非商店；`store` = 商店侧；`all` = 两者。iOS 只有 `store`。默认 `direct` |
 | `tag` | 留空 = 在最新**租户** `v*` tag 上 `patch+1`（首次 `v0.1.0`）；也可写 `1.2.3` 或 `v1.2.3`。`template-v*` 是上游模板版本，不参与 bump |
-| `channel` | `direct` = macOS DMG；`store` = Mac App Store `.pkg` + TestFlight；`all` = 两者。iOS 只有 `store`。默认 `direct` |
+| `targets` | **studio 模式**：JSON 数组（如 `[{"platform":"android","channel":"direct"}]`）。非空时以它为准，`platform`/`channel` 被忽略；见 §4.2 |
+| `dry_run` | 不建 GitHub tag/Release；store 渠道仍会上传 TestFlight（用于 TestFlight 验收） |
 
 ## 2. 平台语义
 
@@ -34,6 +37,7 @@ Last updated: 2026-12-01
 | `windows` | 3 个 arch 的 `msi` + `setup.exe`（签名）+ `msixbundle`（商店，需变量） | 取决于 `shells/windows/ci/build.ps1` 是否存在 |
 | `ios` | `ipa` 并上传 TestFlight | 取决于 `shells/apple/ci/build.sh` 是否存在；**必须有 `APPLE_DIST_CERT_*` + 两份 iOS profile**；`channel` 只能是 `store`/`all` |
 | `all` | 所有**已实现**的平台；未实现的打 warning 跳过；`ios` 只在签名材料齐了才带上 | ✅ |
+| `targets` | 只构建列出的平台×渠道；材料不全**跳过**（warning），零可用才失败；≥1 渠道成功即建 tag/Release | ✅ studio 用 |
 
 三条口径：
 
@@ -73,13 +77,13 @@ Last updated: 2026-12-01
 > 见 [`APPLE-SIGNING.md`](APPLE-SIGNING.md)。**证书/Profile/API Key 只创建一次并复用，
 > 不要每发布一次新建一张证书。**
 
-| 平台 | Secrets |
+| 平台 | Secrets / Variables |
 |---|---|
-| android | `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；**可选** `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64`（自动上传 Play） |
+| android | Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`（**studio 绑定仓库时会自动 provision 平台缺省签名**，见 §4.3）；**可选** `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64`（自动上传 Play）；Variable：`GOOGLE_PLAY_TRACK` |
 | apple | Secrets：`APPLE_CERT_P12_BASE64`、`APPLE_CERT_PASSWORD`、`APPLE_PROFILE_APP_BASE64`、`APPLE_PROFILE_SYSEXT_BASE64`、`APPLE_ASC_KEY_P8_BASE64`；Variables：`APPLE_TEAM_ID`、`APPLE_ASC_KEY_ID`、`APPLE_ASC_ISSUER_ID` |
-| windows | `WINDOWS_PFX_BASE64`、`WINDOWS_PFX_PASSWORD`；**变量** `WINDOWS_DOWNLOAD_BASE_URL`、`WINDOWS_STORE_IDENTITY_NAME`、`WINDOWS_STORE_PUBLISHER`、`WINDOWS_STORE_PUBLISHER_DISPLAY_NAME` |
-| ios | Secrets：`APPLE_DIST_CERT_P12_BASE64`、`APPLE_DIST_CERT_PASSWORD`、`APPLE_IOS_PROFILE_APP_BASE64`、`APPLE_IOS_PROFILE_EXT_BASE64`；Variable：`APPLE_TEAM_ID` |
-| apple-store | 与 ios 共用 `APPLE_DIST_CERT_*`；Variable `APPLE_TEAM_ID`；另加 Secrets `APPLE_MAS_PROFILE_APP_BASE64`、`APPLE_MAS_PROFILE_EXT_BASE64` |
+| windows | **可选** Secrets：`WINDOWS_PFX_BASE64`、`WINDOWS_PFX_PASSWORD`（不配也能发未签名包，见 [`WINDOWS-SIGNING.md`](WINDOWS-SIGNING.md)）；Variables：`WINDOWS_DOWNLOAD_BASE_URL`、`WINDOWS_LICENSE_URL`、`WINDOWS_STORE_IDENTITY_NAME`、`WINDOWS_STORE_PUBLISHER`、`WINDOWS_STORE_PUBLISHER_DISPLAY_NAME` |
+| ios | Secrets：`APPLE_DIST_CERT_P12_BASE64`、`APPLE_DIST_CERT_PASSWORD`、`APPLE_IOS_PROFILE_APP_BASE64`、`APPLE_IOS_PROFILE_EXT_BASE64`、`APPLE_ASC_KEY_P8_BASE64`；Variables：`APPLE_TEAM_ID`、`APPLE_ASC_KEY_ID`、`APPLE_ASC_ISSUER_ID` |
+| apple-store | 与 ios 共用 `APPLE_DIST_CERT_*` 与 ASC 密钥；另加 Secrets `APPLE_MAS_PROFILE_APP_BASE64`、`APPLE_MAS_PROFILE_EXT_BASE64`；Variables 同上 |
 
 - Android 的 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64` 是**可选**的自动化开关：配了就上传到
   `GOOGLE_PLAY_TRACK`（默认 `internal`），没配就只产出 AAB，租户在 Play Console 手工上传。
@@ -89,6 +93,7 @@ Last updated: 2026-12-01
   自己托管 CDN 时把 3 个 MSI 传到同一目录，再把变量设成那个目录（无尾斜杠）。
 - Windows 的 `Setup.exe` 会显示许可证链接，地址来自 `WINDOWS_LICENSE_URL`（缺省
   `https://www.clever-vpn.net/license`）；白标租户可改成自己的条款页。
+- Windows 不签名也能发（MSI/Setup.exe）；签名证书建议与限制见 [`WINDOWS-SIGNING.md`](WINDOWS-SIGNING.md)。
 - Windows 商店包需要 `WINDOWS_STORE_IDENTITY_NAME` / `WINDOWS_STORE_PUBLISHER`（Partner Center 的
   Identity Name / Publisher），缺了只跳过 MSIX，直发不受影响；商店包不签名（Store 重签）。
 - 签名材料**只**放 Secrets，不进仓库（本仓库是 public）。
@@ -138,6 +143,34 @@ platform=all    → channel=store → 两者
 - `tag` 决定 `CFBundleShortVersionString`，build number 用 run number + attempt 生成，必须递增。
 
 上传成功后，构建会出现在 App Store Connect → TestFlight；**workflow 不调用 App Store 审核/发布接口，提交正式发布仍需租户在 App Store Connect 人工完成**。
+
+### 4.2 studio 发布（`targets`、部分成功、补发）
+
+studio 发布不直接用 `platform`/`channel`，而是发 `targets`：
+
+```json
+[{"platform":"android","channel":"direct"},{"platform":"windows","channel":"store"}]
+```
+
+- **可用性由 studio 判定**：它按 `shared/app-release-params.md` 的矩阵检查仓库 secrets/variables，
+  不可用的渠道**不派发**；workflow 的 `targets` 模式只对「材料在派发后消失」做兜底跳过 + `::warning::`。
+- **部分成功**：≥1 个被选中的渠道成功就建 `v*` tag + Release；失败渠道不阻塞其他渠道，
+  本次 run 仍标红；studio 显示每渠道结果并给「补发」入口。
+- **只挂选中的渠道**：Release 资产只收「本次选中且构建成功」的渠道；未选中的渠道
+  （例如只发商店时的直发包）与失败渠道的半成品都不上传。
+- **补发**：同一 `release_key` / 同一 tag 上重新 dispatch 只缺的渠道；`gh release upload --clobber`
+  追加资产，tag 不动、不产生新版本。
+- **build 分支**：workflow 不再删除 `studio/build/<release_key>`；由 studio 在版本补齐且产生
+  下个版本后清理。
+
+手动运行仍走 `platform`/`channel`，保持旧的 fail-fast 语义。
+
+### 4.3 Android 缺省签名
+
+`clever-vpn-app-studio` 在**绑定仓库时**把平台缺省签名写进该仓库的 `ANDROID_KEYSTORE_*`；
+之后 `app-release` 与手动发布看到的完全一样。租户可以在第一版 Android 发布前换成自己的
+keystore；一旦 Release 里已经有 Android 包，签名冻结（换签名会让已安装用户无法升级）。
+平台缺省签名只存在于平台 secret，**不进仓库文件/变量**。
 
 ## 5. kit 版本
 

@@ -50,6 +50,11 @@ on:
           - direct
           - store
           - all
+      targets:
+        description: '（studio 用）JSON 数组，只构建列出的平台×渠道；留空则按 platform/channel 走手动模式'
+        type: string
+        required: false
+        default: ''
       dry_run:
         description: '不建 GitHub tag/release；store 渠道仍会上传 TestFlight（用于 TestFlight 验收）'
         type: boolean
@@ -80,16 +85,24 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve.outputs.release_tag }}
-      want_android: ${{ steps.cap.outputs.want_android }}
-      want_apple_direct: ${{ steps.cap.outputs.want_apple_direct }}
-      want_apple_store: ${{ steps.cap.outputs.want_apple_store }}
-      want_windows: ${{ steps.cap.outputs.want_windows }}
-      want_ios: ${{ steps.cap.outputs.want_ios }}
+      want_android_direct: ${{ steps.cap.outputs.want_android_direct || steps.targets.outputs.want_android_direct }}
+      want_android_store: ${{ steps.cap.outputs.want_android_store || steps.targets.outputs.want_android_store }}
+      android_channel: ${{ steps.cap.outputs.android_channel || steps.targets.outputs.android_channel }}
+      want_apple_direct: ${{ steps.cap.outputs.want_apple_direct || steps.targets.outputs.want_apple_direct }}
+      want_apple_store: ${{ steps.cap.outputs.want_apple_store || steps.targets.outputs.want_apple_store }}
+      want_windows_direct: ${{ steps.cap.outputs.want_windows_direct || steps.targets.outputs.want_windows_direct }}
+      want_windows_store: ${{ steps.cap.outputs.want_windows_store || steps.targets.outputs.want_windows_store }}
+      want_ios: ${{ steps.cap.outputs.want_ios || steps.targets.outputs.want_ios }}
+      skipped: ${{ steps.targets.outputs.skipped || '[]' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
 
       - name: 解析 tag
         id: resolve
@@ -119,13 +132,16 @@ jobs:
           fi
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: 平台可构建性检查
+      # 手动模式（studio 不用）：platform/channel 的语义与以前一致，显式选错直接失败。
+      - name: 平台可构建性检查（手动模式）
         id: cap
+        if: inputs.targets == ''
         env:
           PLATFORM: ${{ inputs.platform }}
           CHANNEL: ${{ inputs.channel }}
           IOS_SECRETS_OK: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 != '' && secrets.APPLE_IOS_PROFILE_APP_BASE64 != '' && secrets.APPLE_IOS_PROFILE_EXT_BASE64 != '' }}
           MAS_SECRETS_OK: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 != '' && secrets.APPLE_MAS_PROFILE_APP_BASE64 != '' && secrets.APPLE_MAS_PROFILE_EXT_BASE64 != '' }}
+          WINDOWS_STORE_OK: ${{ vars.WINDOWS_STORE_IDENTITY_NAME != '' && vars.WINDOWS_STORE_PUBLISHER != '' }}
         run: |
           set -euo pipefail
 
@@ -222,17 +238,53 @@ jobs:
           done
 
           {
-            echo "want_android=$want_android"
+            echo "want_android_direct=$want_android"
+            echo "want_android_store=$want_android"
+            echo "android_channel=all"
             echo "want_apple_direct=$want_apple_direct"
             echo "want_apple_store=$want_apple_store"
-            echo "want_windows=$want_windows"
+            echo "want_windows_direct=$want_windows"
+            if [ "$want_windows" = true ] && [ "${WINDOWS_STORE_OK:-false}" = true ]; then
+              echo "want_windows_store=true"
+            else
+              echo "want_windows_store=false"
+            fi
             echo "want_ios=$want_ios"
+            echo "skipped=[]"
           } >> "$GITHUB_OUTPUT"
 
           if [ "$want_android" = false ] && [ "$want_apple_direct" = false ] && [ "$want_apple_store" = false ] && [ "$want_windows" = false ] && [ "$want_ios" = false ]; then
             echo "::error::所选平台当前没有可构建项：本次不产生产物，也不建 release。"
             exit 1
           fi
+
+      # studio 模式：按 targets 逐渠道判材料，缺了就跳过（不失败），零可用才失败。
+      - name: 发布目标规划（studio 模式）
+        id: targets
+        if: inputs.targets != ''
+        env:
+          TARGETS: ${{ inputs.targets }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_PROFILE_APP_BASE64: ${{ secrets.APPLE_PROFILE_APP_BASE64 }}
+          APPLE_PROFILE_SYSEXT_BASE64: ${{ secrets.APPLE_PROFILE_SYSEXT_BASE64 }}
+          APPLE_DIST_CERT_P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_IOS_PROFILE_APP_BASE64: ${{ secrets.APPLE_IOS_PROFILE_APP_BASE64 }}
+          APPLE_IOS_PROFILE_EXT_BASE64: ${{ secrets.APPLE_IOS_PROFILE_EXT_BASE64 }}
+          APPLE_MAS_PROFILE_APP_BASE64: ${{ secrets.APPLE_MAS_PROFILE_APP_BASE64 }}
+          APPLE_MAS_PROFILE_EXT_BASE64: ${{ secrets.APPLE_MAS_PROFILE_EXT_BASE64 }}
+          APPLE_ASC_KEY_P8_BASE64: ${{ secrets.APPLE_ASC_KEY_P8_BASE64 }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_ASC_KEY_ID: ${{ vars.APPLE_ASC_KEY_ID }}
+          APPLE_ASC_ISSUER_ID: ${{ vars.APPLE_ASC_ISSUER_ID }}
+          WINDOWS_STORE_IDENTITY_NAME: ${{ vars.WINDOWS_STORE_IDENTITY_NAME }}
+          WINDOWS_STORE_PUBLISHER: ${{ vars.WINDOWS_STORE_PUBLISHER }}
+        run: node scripts/release-plan.mjs
 
   # 共享构建：dist/（web + manifest + icon）是三个壳的共同输入，无条件先跑；不单独出 zip。
   web:
@@ -257,10 +309,11 @@ jobs:
 
   android:
     needs: [plan, web]
-    if: needs.plan.outputs.want_android == 'true'
+    if: needs.plan.outputs.want_android_direct == 'true' || needs.plan.outputs.want_android_store == 'true'
     uses: ./.github/workflows/_shell-android.yml
     with:
       tag: ${{ needs.plan.outputs.tag }}
+      channel: ${{ needs.plan.outputs.android_channel || 'all' }}
     secrets: inherit
 
   apple_direct:
@@ -284,7 +337,7 @@ jobs:
 
   windows:
     needs: [plan, web]
-    if: needs.plan.outputs.want_windows == 'true'
+    if: needs.plan.outputs.want_windows_direct == 'true' || needs.plan.outputs.want_windows_store == 'true'
     uses: ./.github/workflows/_shell-windows.yml
     with:
       tag: ${{ needs.plan.outputs.tag }}
@@ -299,7 +352,7 @@ jobs:
       testflight: true
     secrets: inherit
 
-  # 只有所有「被选中」的平台都成功才建 release；没被选中的平台算 skipped，不阻塞
+  # 部分成功也建 Release：≥1 个被选中的平台成功即可；失败的渠道由 studio 显示原因并补发。
   release:
     needs: [plan, web, android, apple_direct, apple_store, windows, ios]
     if: |
@@ -307,11 +360,11 @@ jobs:
       inputs.dry_run != true &&
       needs.plan.result == 'success' &&
       needs.web.result == 'success' &&
-      contains(fromJSON('["success","skipped"]'), needs.android.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.apple_direct.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.apple_store.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.windows.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.ios.result)
+      (needs.android.result == 'success' ||
+       needs.apple_direct.result == 'success' ||
+       needs.apple_store.result == 'success' ||
+       needs.windows.result == 'success' ||
+       needs.ios.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -323,11 +376,18 @@ jobs:
           path: artifacts
       - name: 收集并核对产物
         env:
-          WANT_ANDROID: ${{ needs.plan.outputs.want_android }}
+          WANT_ANDROID_DIRECT: ${{ needs.plan.outputs.want_android_direct }}
+          WANT_ANDROID_STORE: ${{ needs.plan.outputs.want_android_store }}
           WANT_APPLE_DIRECT: ${{ needs.plan.outputs.want_apple_direct }}
           WANT_APPLE_STORE: ${{ needs.plan.outputs.want_apple_store }}
-          WANT_WINDOWS: ${{ needs.plan.outputs.want_windows }}
+          WANT_WINDOWS_DIRECT: ${{ needs.plan.outputs.want_windows_direct }}
+          WANT_WINDOWS_STORE: ${{ needs.plan.outputs.want_windows_store }}
           WANT_IOS: ${{ needs.plan.outputs.want_ios }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          APPLE_DIRECT_RESULT: ${{ needs.apple_direct.result }}
+          APPLE_STORE_RESULT: ${{ needs.apple_store.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
         run: |
           set -euo pipefail
           mkdir -p out
@@ -337,28 +397,48 @@ jobs:
                -o -name '*.ipa' \) \
             ! -name '*-debug.apk' \
             -exec cp {} out/ \;
+          # 只保留「本次选中 + 构建成功」渠道的产物：只发商店时不把直发包挂上去，
+          # 失败的渠道也不上传半成品（studio 显示原因，修好后补发）。
+          for f in out/*; do
+            [ -e "$f" ] || continue
+            base="$(basename "$f")"
+            keep=0
+            case "$base" in
+              *.apk) if [ "$WANT_ANDROID_DIRECT" = true ] && [ "$ANDROID_RESULT" = success ]; then keep=1; fi ;;
+              *.aab) if [ "$WANT_ANDROID_STORE" = true ] && [ "$ANDROID_RESULT" = success ]; then keep=1; fi ;;
+              *.dmg) if [ "$WANT_APPLE_DIRECT" = true ] && [ "$APPLE_DIRECT_RESULT" = success ]; then keep=1; fi ;;
+              *.pkg) if [ "$WANT_APPLE_STORE" = true ] && [ "$APPLE_STORE_RESULT" = success ]; then keep=1; fi ;;
+              *.ipa) if [ "$WANT_IOS" = true ] && [ "$IOS_RESULT" = success ]; then keep=1; fi ;;
+              *.msixbundle) if [ "$WANT_WINDOWS_STORE" = true ] && [ "$WINDOWS_RESULT" = success ]; then keep=1; fi ;;
+              *.msi|*.exe) if [ "$WANT_WINDOWS_DIRECT" = true ] && [ "$WINDOWS_RESULT" = success ]; then keep=1; fi ;;
+            esac
+            [ "$keep" = 1 ] || rm -f "$f"
+          done
           ls -l out
           if [ -z "$(ls -A out)" ]; then
-            echo "::error::没有任何产物可发布：所选平台都没有构建成功，或仓库里一个壳都没落地"
+            echo "::error::没有任何产物可发布：所选渠道都没有构建成功，或仓库里一个壳都没落地"
             exit 1
           fi
 
-          expect() { # $1=want 标记 $2=平台名 $3=后缀正则
+          expect() { # $1=want 标记 $2=job 结果 $3=渠道名 $4=后缀正则
             [ "$1" = true ] || return 0
+            [ "$2" = success ] || return 0   # 失败的渠道不 require：studio 显示原因并补发
             local f hit=0
             for f in out/*; do
-              if [ -e "$f" ] && [[ "$(basename "$f")" =~ $3 ]]; then hit=1; break; fi
+              if [ -e "$f" ] && [[ "$(basename "$f")" =~ $4 ]]; then hit=1; break; fi
             done
             if [ "$hit" = 0 ]; then
-              echo "::error::平台 $2 已选择，但 out/ 里没有 $3 产物 —— 拒绝建空 release"
+              echo "::error::渠道 $3 已选中且构建成功，但 out/ 里没有 $4 产物 —— 拒绝建不完整 release"
               exit 1
             fi
           }
-          expect "$WANT_ANDROID" android '\.(apk|aab)$'
-          expect "$WANT_APPLE_DIRECT" apple '\.dmg$'
-          expect "$WANT_APPLE_STORE" apple '\.pkg$'
-          expect "$WANT_WINDOWS" windows '\.(msix|msixbundle|msi|exe)$'
-          expect "$WANT_IOS" ios '\.ipa$'
+          expect "$WANT_ANDROID_DIRECT" "$ANDROID_RESULT" 'Android 直发' '\.apk$'
+          expect "$WANT_ANDROID_STORE" "$ANDROID_RESULT" 'Android 商店' '\.aab$'
+          expect "$WANT_APPLE_DIRECT" "$APPLE_DIRECT_RESULT" 'macOS 直发' '\.dmg$'
+          expect "$WANT_APPLE_STORE" "$APPLE_STORE_RESULT" 'macOS 商店' '\.pkg$'
+          expect "$WANT_WINDOWS_DIRECT" "$WINDOWS_RESULT" 'Windows 直发' '\.(msi|exe)$'
+          expect "$WANT_WINDOWS_STORE" "$WINDOWS_RESULT" 'Windows 商店' '\.msixbundle$'
+          expect "$WANT_IOS" "$IOS_RESULT" 'iOS 商店' '\.ipa$'
       - name: 创建 tag + release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -389,13 +469,4 @@ jobs:
               --title "$TAG" \
               --generate-notes \
               "${ASSETS[@]}"
-          fi
-
-      - name: 删除临时 build 分支
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ "${GITHUB_REF}" == refs/heads/studio/build/* ]]; then
-            git push origin --delete "${GITHUB_REF_NAME}" || true
           fi
