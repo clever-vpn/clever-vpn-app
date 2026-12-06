@@ -40,7 +40,9 @@ export function buildChannelStates({ version, at, files, env }) {
     let outcome;
     if (!success) outcome = 'failed';
     else if (item.mode === 'uploaded') outcome = 'uploaded';
-    else outcome = artifacts.length > 0 ? item.mode : 'failed';
+    else if (item.platform === 'android' && item.channel === 'store' && String(env.ANDROID_STORE_UPLOADED ?? '') === 'true') {
+      outcome = 'uploaded';
+    } else outcome = artifacts.length > 0 ? item.mode : 'failed';
     const state = {
       version,
       platform: item.platform,

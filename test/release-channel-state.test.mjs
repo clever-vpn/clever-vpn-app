@@ -49,6 +49,20 @@ test('直发必须有安装包', () => {
   assert.deepEqual(ok[0].artifacts, ['Setup.exe', 'clever-vpn-app-windows-v1.0.3.msi']);
 });
 
+test('Android 商店配了 Play 自动上传 ⇒ uploaded；否则 manual', () => {
+  const auto = buildChannelStates({
+    ...base,
+    files: ['clever-vpn-app-android-v1.0.3.aab'],
+    env: {
+      ...base.env,
+      WANT_ANDROID_STORE: 'true',
+      ANDROID_RESULT: 'success',
+      ANDROID_STORE_UPLOADED: 'true',
+    },
+  });
+  assert.equal(auto[0].outcome, 'uploaded');
+});
+
 test('手工商店有包才是 manual；job 失败是 failed', () => {
   const manual = buildChannelStates({
     ...base,

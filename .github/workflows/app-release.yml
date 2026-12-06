@@ -385,6 +385,7 @@ jobs:
           WANT_IOS: ${{ needs.plan.outputs.want_ios }}
           VERSION: ${{ needs.plan.outputs.tag }}
           ANDROID_RESULT: ${{ needs.android.result }}
+          ANDROID_STORE_UPLOADED: ${{ needs.android.outputs.play_uploaded }}
           APPLE_DIRECT_RESULT: ${{ needs.apple_direct.result }}
           APPLE_STORE_RESULT: ${{ needs.apple_store.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}

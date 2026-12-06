@@ -24,6 +24,10 @@ on:
         type: string
         required: false
         default: all
+    outputs:
+      play_uploaded:
+        description: '本次是否自动上传了 Google Play'
+        value: ${{ jobs.build.outputs.play_uploaded }}
   workflow_dispatch:
     inputs:
       tag:
@@ -52,6 +56,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      play_uploaded: ${{ steps.play_result.outputs.uploaded }}
     env:
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 }}
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -103,6 +109,7 @@ jobs:
         run: echo "package=$(node -p 'require("./dist/manifest.json").bundle_id.android')" >> "$GITHUB_OUTPUT"
 
       - name: 上传 Google Play（可选：选了商店渠道 + service account + 签名材料都齐才跑）
+        id: play
         if: (inputs.channel == 'store' || inputs.channel == 'all') && env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 != '' && env.ANDROID_KEYSTORE_BASE64 != ''
         uses: r0adkll/upload-google-play@v1.1.5
         with:
@@ -111,6 +118,11 @@ jobs:
           releaseFiles: shells/android/ci/out/*.aab
           track: ${{ vars.GOOGLE_PLAY_TRACK || 'internal' }}
           releaseStatus: completed
+
+      - name: 标记 Play 自动上传
+        id: play_result
+        if: steps.play.outcome == 'success'
+        run: echo "uploaded=true" >> "$GITHUB_OUTPUT"
 
       - name: 未自动上传 Play 时说明原因
         if: (inputs.channel == 'store' || inputs.channel == 'all') && (env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_BASE64 == '' || env.ANDROID_KEYSTORE_BASE64 == '')
