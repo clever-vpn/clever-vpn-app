@@ -13,6 +13,7 @@ private class FakeBackend : ShellBackend {
     var lastSplit: SplitInfo? = null
     var openedUrl: String? = null
     var lastCrm: CrmRequestInfo? = null
+    override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
         .put("bridge", "3").put("platform", "android").put("store", JSONObject.NULL)
@@ -42,6 +43,9 @@ private class FakeBackend : ShellBackend {
         lastCrm = request
         return CrmResultInfo(200, "{}")
     }
+
+    override suspend fun logs(limit: Int): List<LogInfo> =
+        listOf(LogInfo(time = 1, level = "info", message = "mock"))
 }
 
 private class ThrowingBackend : ShellBackend by FakeBackend() {
@@ -63,12 +67,13 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe14ContractMethods() {
-        assertEquals(14, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe15ContractMethods() {
+        assertEquals(15, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
-                "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on", "crmRequest",
+                "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
+                "crmRequest", "logs",
             ),
             BridgeDispatcher.METHODS,
         )
