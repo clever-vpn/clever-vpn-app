@@ -39,10 +39,12 @@ for (const p of PLATFORMS) {
       assert.ok(release.includes("-name '*.pkg'"), 'release 不收集 .pkg');
       assert.ok(release.includes('expect "$WANT_APPLE_DIRECT"'), 'release 缺 expect apple direct');
       assert.ok(release.includes('expect "$WANT_APPLE_STORE"'), 'release 缺 expect apple store');
+    } else if (p.platform === 'ios') {
+      assert.ok(release.includes('expect "$WANT_IOS"'), 'release 缺 expect ios');
     } else {
       assert.ok(
-        release.includes(`expect "$WANT_${p.platform.toUpperCase()}"`),
-        `release 缺 expect ${p.platform}`,
+        release.includes(`expect "$WANT_${p.platform.toUpperCase()}_DIRECT"`),
+        `release 缺 expect ${p.platform} direct`,
       );
     }
   });
@@ -118,4 +120,45 @@ test('app-release Apple 支持 direct/store 渠道', () => {
   assert.match(release, /want_apple_store/, '缺 want_apple_store');
   assert.match(release, /testflight: true/, 'store 没有启用 TestFlight');
   assert.doesNotMatch(release, /testflight\.yml/, '不应再依赖独立 testflight workflow');
+});
+
+
+// ── studio 模式：targets / 部分成功 / 渠道门控 ─────────────────────
+
+test('app-release 有 targets 输入，studio 模式调 release-plan.mjs', () => {
+  assert.match(release, /^\s+targets:$/m, '缺 targets 输入');
+  assert.match(release, /release-plan\.mjs/, 'plan job 没调用 release-plan.mjs');
+  assert.match(release, /id: targets/, '缺 studio 模式步骤');
+  assert.ok(existsSync(join(REPO, 'scripts/release-plan.mjs')), '缺 scripts/release-plan.mjs');
+});
+
+test('targets 模式：参数不足只跳过（warning），零可用才失败', () => {
+  const script = readFileSync(join(REPO, 'scripts/release-plan.mjs'), 'utf8');
+  assert.match(script, /::warning::/, '缺跳过告警');
+  assert.match(script, /都没有可构建项/, '缺零可用报错');
+  assert.doesNotMatch(script, /::error::.*材料/, '材料不足不应直接报错');
+});
+
+test('部分成功：≥1 个平台成功就建 release，且 workflow 不再删 build 分支', () => {
+  assert.match(release, /always\(\)/, 'release job 缺 always()');
+  assert.match(release, /needs\.android\.result == 'success'/, '缺按结果判定');
+  assert.doesNotMatch(release, /push origin --delete/, 'workflow 不应再删 build 分支');
+});
+
+test('Release 只挂选中且成功的渠道（未选中的直发/商店包不上传）', () => {
+  assert.match(release, /只保留「本次选中 \+ 构建成功」渠道的产物/, '缺按渠道过滤');
+  assert.match(release, /\*\.aab\) if \[ "\$WANT_ANDROID_STORE" = true \]/, 'AAB 没按商店渠道过滤');
+  assert.match(release, /\*\.apk\) if \[ "\$WANT_ANDROID_DIRECT" = true \]/, 'APK 没按直发渠道过滤');
+});
+
+test('Android 渠道门控：plan 出的 channel 传给 _shell-android，direct 不上传 Play', () => {
+  const wf = readFileSync(join(REPO, '.github/workflows/_shell-android.yml'), 'utf8');
+  assert.match(wf, /^\s+channel:/m, '_shell-android.yml 缺 channel 输入');
+  assert.match(wf, /inputs\.channel == 'store' \|\| inputs\.channel == 'all'/, 'Play 上传没按渠道门控');
+  assert.match(release, /android_channel/, 'app-release 没把 android_channel 传给壳');
+});
+
+test('Windows 直发没有 PFX 也是合法可用（release-plan 判定）', () => {
+  const script = readFileSync(join(REPO, 'scripts/release-plan.mjs'), 'utf8');
+  assert.match(script, /'windows:direct': \[\]/, 'Windows 直发不应要求签名材料');
 });
