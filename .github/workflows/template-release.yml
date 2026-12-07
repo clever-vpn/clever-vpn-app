@@ -25,9 +25,10 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
-      - name: 只允许 main 上的 template-v* tag
+      - name: 只允许 main 上的 template-v* tag；已有 tag 时只补 Release
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
@@ -39,10 +40,31 @@ jobs:
             exit 1
           fi
           if git rev-parse -q --verify "refs/tags/$INPUT_TAG" >/dev/null; then
-            echo "::error::tag $INPUT_TAG 已存在；模板 tag 不可移动"
-            exit 1
+            # tag 已存在：绝不移动；只允许补一个缺失的 Release。
+            if gh release view "$INPUT_TAG" >/dev/null 2>&1; then
+              echo "::error::tag $INPUT_TAG 和 Release 都已存在"
+              exit 1
+            fi
+            echo "tag $INPUT_TAG 已存在，跳过打 tag，只补 Release"
+            exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "$INPUT_TAG" -m "$INPUT_TAG"
           git push origin "$INPUT_TAG"
+
+      - name: 创建对应 Release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$INPUT_TAG" >/dev/null 2>&1; then
+            echo "Release $INPUT_TAG 已存在，跳过"
+            exit 0
+          fi
+          gh release create "$INPUT_TAG" \
+            --verify-tag \
+            --title "$INPUT_TAG" \
+            --generate-notes \
+            --latest
