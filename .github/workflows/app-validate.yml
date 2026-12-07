@@ -88,10 +88,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: 按 ref 校验允许路径
-        env:
-          BASE: ${{ inputs.base }}
-        run: node scripts/check-paths.mjs --base "origin/$BASE" --head HEAD
+      - name: 按 build commit 第一父提交校验允许路径
+        # 平台 pin 后 build 的第一父提交就是 platform_sha；不能再用 origin/main，
+        # 否则 pin 落后 main 时会把平台文件误判成租户改动。
+        run: node scripts/check-paths.mjs --base HEAD^1 --head HEAD
 
   web-smoke:
     name: web-smoke
