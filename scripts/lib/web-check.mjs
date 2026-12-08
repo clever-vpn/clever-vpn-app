@@ -611,6 +611,27 @@ export function platformAssetProblem(path, bytes) {
   return null;
 }
 
+/**
+ * 版本显示是基本功能：设置页必须保留 `#vVersion` 并通过 `bridge.appInfo()` 取值。
+ * 只查“存在且走 bridge”，不规定文案/位置；防止 AI 改版时把它整行删掉。
+ */
+function checkAppVersion(ctx, texts) {
+  const settings = texts.find((f) => f.path === 'web/settings.html');
+  if (!settings) return;
+  const hasVersionRow = /id=["']vVersion["']/.test(settings.content);
+  const usesBridge = /bridge\.appInfo\s*\(/.test(settings.content);
+  if (hasVersionRow && usesBridge) {
+    ctx.pass('app.version', 'settings.html', 0, '设置页通过 bridge.appInfo() 显示 App 版本');
+  } else {
+    ctx.fail(
+      'app.version',
+      'settings.html',
+      0,
+      '设置页必须保留版本行（id="vVersion"）并调用 bridge.appInfo()；版本显示是基本功能',
+    );
+  }
+}
+
 function checkPlatformAssets(ctx, list) {
   const files = list.filter((f) => f.path.startsWith('assets/platform/'));
   let ok = true;
@@ -663,6 +684,7 @@ export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
   checkBrandLiterals(ctx, texts, app);
   checkA11y(ctx, web);
   checkAppConfig(ctx, app, error);
+  checkAppVersion(ctx, texts);
   checkIcon(ctx, list, app);
   checkLogo(ctx, list, app);
   checkPlatformAssets(ctx, list);
@@ -671,4 +693,4 @@ export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
 }
 
 /** 供报告/排障：一眼看出这是什么版本的门禁 */
-export const WEB_CHECK_VERSION = 1;
+export const WEB_CHECK_VERSION = 2;
