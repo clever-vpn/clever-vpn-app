@@ -7,6 +7,7 @@ namespace CleverVpn.Core.Bridge;
 public interface IShellBackend
 {
     Task<CapabilitiesResult> CapabilitiesAsync();
+    Task<AppInfoResult> AppInfoAsync();
 
     Task ActivateAsync(string key);
     Task DeactivateAsync();

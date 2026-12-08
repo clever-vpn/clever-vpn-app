@@ -10,6 +10,10 @@ public sealed record CapabilitiesResult(
     [property: JsonPropertyName("platform")] string Platform,
     [property: JsonPropertyName("store")] string? Store);
 
+public sealed record AppInfoResult(
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("build")] string Build);
+
 public sealed record LineSummary(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("label")] string Label);

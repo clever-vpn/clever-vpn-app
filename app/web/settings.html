@@ -52,6 +52,7 @@
 
   <div class="sec">关于</div>
   <div class="list" data-studio-id="settings.about">
+    <div class="row"><span class="grow">版本</span><span class="val" id="vVersion">—</span></div>
     <a class="row" data-link="website"><span class="grow">官网</span><span class="val" data-link-host></span><span class="chev">›</span></a>
     <a class="row" data-link="support"><span class="grow">帮助与客服</span><span class="chev">›</span></a>
     <a class="row" data-link="terms"><span class="grow">服务条款</span><span class="chev">›</span></a>
@@ -62,6 +63,15 @@
 <script>
 UI.page(function () {
   var $ = function (id) { return document.getElementById(id); };
+  if (window.bridge && typeof bridge.appInfo === 'function') {
+    bridge.appInfo().then(function (info) {
+      var version = info && info.version ? String(info.version) : '';
+      $('vVersion').textContent = version ? 'v' + version : '—';
+      if (info && info.build) $('vVersion').title = '构建 ' + info.build;
+    }).catch(function () {
+      $('vVersion').textContent = '—';
+    });
+  }
   var PROTOCOLS = [
     { id: 'auto', name: '自动', desc: '自动选择协议（默认）' },
     { id: 'udpTunnel', name: 'UDP 隧道', desc: 'UDP 隧道模式' },

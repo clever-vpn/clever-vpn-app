@@ -328,6 +328,8 @@ test('设置：协议就地生效；主题三态落盘；连接信息不编造�
 
   await expect(page.locator('#vRelay')).toHaveText('有');
   await expect(page.locator('#vUpstream')).toHaveText('无');
+  // 版本来自 bridge.appInfo()，不是页面注入的常量
+  await expect(page.locator('#vVersion')).toHaveText('v0.0.0');
 });
 
 test('分流：开关 + IP/域名落盘；带 . 的写成后缀', async ({ page }) => {

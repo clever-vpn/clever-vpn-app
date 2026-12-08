@@ -103,7 +103,15 @@ public sealed class KitBackend : IShellBackend
     }
 
     public Task<CapabilitiesResult> CapabilitiesAsync() =>
-        Task.FromResult(new CapabilitiesResult("3", "windows", null));
+        Task.FromResult(new CapabilitiesResult("4", "windows", null));
+
+    public Task<AppInfoResult> AppInfoAsync()
+    {
+        var parts = AppEnvironment.AppVersion.Split('.');
+        var version = parts.Length >= 3 ? string.Join('.', parts.Take(3)) : AppEnvironment.AppVersion;
+        var build = parts.Length >= 4 ? parts[3] : "0";
+        return Task.FromResult(new AppInfoResult(version, build));
+    }
 
     public async Task ActivateAsync(string key)
     {

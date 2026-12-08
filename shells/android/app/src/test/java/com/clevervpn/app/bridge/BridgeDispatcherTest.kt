@@ -16,7 +16,10 @@ private class FakeBackend : ShellBackend {
     override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
-        .put("bridge", "3").put("platform", "android").put("store", JSONObject.NULL)
+        .put("bridge", "4").put("platform", "android").put("store", JSONObject.NULL)
+
+    override suspend fun appInfo(): JSONObject = JSONObject()
+        .put("version", "1.0.3").put("build", "10003001")
 
     override suspend fun activate(key: String) {}
     override suspend fun deactivate() {}
@@ -67,13 +70,13 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe15ContractMethods() {
-        assertEquals(15, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe16ContractMethods() {
+        assertEquals(16, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-                "crmRequest", "logs",
+                "crmRequest", "logs", "appInfo",
             ),
             BridgeDispatcher.METHODS,
         )
@@ -85,9 +88,18 @@ class BridgeDispatcherTest {
         assertEquals("17", root.getString("id"))
         assertTrue(root.getBoolean("ok"))
         val result = root.getJSONObject("result")
-        assertEquals("3", result.getString("bridge"))
+        assertEquals("4", result.getString("bridge"))
         assertEquals("android", result.getString("platform"))
         assertTrue(result.isNull("store"))
+    }
+
+    @Test
+    fun appInfoReturnsVersionAndBuild() {
+        val root = call(FakeBackend(), req("18", "appInfo"))
+        assertTrue(root.getBoolean("ok"))
+        val result = root.getJSONObject("result")
+        assertEquals("1.0.3", result.getString("version"))
+        assertEquals("10003001", result.getString("build"))
     }
 
     @Test

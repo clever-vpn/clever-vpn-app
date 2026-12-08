@@ -85,7 +85,20 @@ channel-<platform>-<channel>.json     // 如 channel-ios-store.json
    `apk` `aab`（android）/ `dmg`（apple）/ `msi`（windows）/ `ipa`（ios）。后缀不对的资产不会被收进 release。
 5. **品牌与包名不重复计算**：品牌已注入 `dist/web/_brand.js`，包名在 `dist/manifest.json` 的
    `bundle_id` —— 脚本不要自己解析 `app/settings.json`。
-6. **可复现**：同一 tag + 同一 secrets ⇒ 同样的产物；版本号从 `RELEASE_TAG` 派生，不手填。
+6. **可复现**：同一 tag + 同一 secrets ⇒ 同样的 **web 产物**；版本号从 `RELEASE_TAG` 派生，不手填。
+   原生安装包的**构建号**按 workflow run/attempt 变化（商店重传要求），不包含在“可复现”范围内。
+
+### 3.1 版本名与构建号（商店要求）
+
+市场版本 = `RELEASE_TAG` 去掉 `v`（如 `1.0.3`）；构建号每次 workflow run 都更大，同版本补发也能被商店接受：
+
+| 平台 | 版本名 | 构建号 |
+|---|---|---|
+| Android | `versionName = 1.0.3` | `versionCode = 10,000,000 + GITHUB_RUN_NUMBER*1000 + GITHUB_RUN_ATTEMPT` |
+| Apple (macOS/iOS) | `CFBundleShortVersionString = 1.0.3` | `CFBundleVersion = GITHUB_RUN_NUMBER*100 + GITHUB_RUN_ATTEMPT` |
+| Windows | 3 段 `1.0.3` | 第 4 段 `1 + (GITHUB_RUN_NUMBER*10 + GITHUB_RUN_ATTEMPT) % 65534` |
+
+`versionCode` 的 10,000,000 起步高于旧版 semver 映射（v1.0.3 = 10003），保证升级；Play 要求 code 唯一且递增。
 
 ## 4. 需要的 Secrets（按平台，未启用的平台不用配）
 

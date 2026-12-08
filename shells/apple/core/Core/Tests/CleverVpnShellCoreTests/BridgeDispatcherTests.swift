@@ -10,7 +10,8 @@ private final class FakeBackend: ShellBackend {
     var lastCrm: CrmRequestInfo?
     var onLog: (([LogLineInfo]) -> Void)?
 
-    func capabilities() async -> [String: Any] { ["bridge": "3", "platform": "macos", "store": NSNull()] }
+    func capabilities() async -> [String: Any] { ["bridge": "4", "platform": "macos", "store": NSNull()] }
+    func appInfo() async -> [String: Any] { ["version": "1.0.3", "build": "501"] }
     func activate(key: String) async throws { lastKey = key }
     func deactivate() async throws {}
     func lines(refresh: Bool) async throws -> [LineInfo] {
@@ -41,6 +42,7 @@ private final class ThrowingBackend: ShellBackend {
     var onLog: (([LogLineInfo]) -> Void)?
     func logs(limit: Int) async -> [LogLineInfo] { [] }
     func capabilities() async -> [String: Any] { [:] }
+    func appInfo() async -> [String: Any] { [:] }
     func activate(key: String) async throws {}
     func deactivate() async throws {}
     func lines(refresh: Bool) async throws -> [LineInfo] { [] }
@@ -69,11 +71,11 @@ private func req(_ id: String, _ method: String, _ args: [String: Any]? = nil) -
 @MainActor
 final class BridgeDispatcherTests: XCTestCase {
     func testMethodsAreThe15ContractMethods() {
-        XCTAssertEqual(BridgeDispatcher.methods.count, 15)
+        XCTAssertEqual(BridgeDispatcher.methods.count, 16)
         XCTAssertEqual(BridgeDispatcher.methods, [
             "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-            "crmRequest", "logs",
+            "crmRequest", "logs", "appInfo",
         ])
     }
 
@@ -82,7 +84,7 @@ final class BridgeDispatcherTests: XCTestCase {
         XCTAssertEqual(root["id"] as? String, "17")
         XCTAssertEqual(root["ok"] as? Bool, true)
         let result = try XCTUnwrap(root["result"] as? [String: Any])
-        XCTAssertEqual(result["bridge"] as? String, "3")
+        XCTAssertEqual(result["bridge"] as? String, "4")
         XCTAssertEqual(result["platform"] as? String, "macos")
         XCTAssertTrue(result["store"] is NSNull)
     }

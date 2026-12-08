@@ -145,6 +145,7 @@ data class LogInfo(val time: Long, val level: String, val message: String) {
 /** 壳的能力面（App 里的 KitBackend 用 VpnClient 实现；单测用假的实现）。 */
 interface ShellBackend {
     suspend fun capabilities(): JSONObject
+    suspend fun appInfo(): JSONObject
     suspend fun activate(key: String)
     suspend fun deactivate()
     suspend fun lines(refresh: Boolean): List<LineInfo>

@@ -39,12 +39,19 @@ test('mock 不提供白名单以外的方法（页面只能走 bridge）', () =>
   }
 });
 
-test('capabilities 返回 bridge@3 与平台', async () => {
+test('capabilities 返回 bridge@4 与平台', async () => {
   const win = run();
   const caps = await win.bridge.capabilities();
-  assert.equal(caps.bridge, '3');
+  assert.equal(caps.bridge, '4');
   assert.equal(caps.store, null);
   assert.ok(['windows', 'macos', 'android', 'ios'].includes(caps.platform));
+});
+
+test('appInfo 返回版本与构建号', async () => {
+  const win = run();
+  const info = await win.bridge.appInfo();
+  assert.equal(typeof info.version, 'string');
+  assert.equal(typeof info.build, 'string');
 });
 
 test('场景 expired：状态直接是 error + EXPIRED（预览/冒烟引用同一套语义）', async () => {

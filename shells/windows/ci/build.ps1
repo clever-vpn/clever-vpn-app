@@ -52,7 +52,11 @@ $version = if ($manifest.version) { [string]$manifest.version -replace '^v', '' 
 $version = ($version -split '-')[0]
 if ($version -notmatch '^\d+\.\d+\.\d+$') { $version = '0.0.0' }
 $tag = if ($env:RELEASE_TAG) { [string]$env:RELEASE_TAG } else { "v$version" }
-$setupVersion = "$version.0"
+# 商店要求每次上传的包版本都更大：第 4 段用全局 run/attempt；同版本补发也能拿到更高的包版本。
+$buildNumber = if ($env:GITHUB_RUN_NUMBER) { [int]$env:GITHUB_RUN_NUMBER } else { 0 }
+$buildAttempt = if ($env:GITHUB_RUN_ATTEMPT) { [int]$env:GITHUB_RUN_ATTEMPT } else { 1 }
+$buildPart = 1 + (($buildNumber * 10 + $buildAttempt) % 65534)
+$setupVersion = "$version.$buildPart"
 
 # kit 版本：只从 shells/versions.json 读（node 已由 workflow 装好；没有 node 时退回 PowerShell 解析）
 $versionsPath = Join-Path $RepoRoot 'shells/versions.json'
@@ -263,9 +267,9 @@ if ([string]::IsNullOrWhiteSpace($storeName) -or [string]::IsNullOrWhiteSpace($s
       "-p:AppxPackageVersion=$setupVersion" `
       "-p:AppxPackageDir=$msixWork\$($arch.FileArch)\" `
       "-p:KitVersion=$kitVersion" `
-      "-p:Version=$version" `
-      "-p:FileVersion=$version.0" `
-      "-p:AssemblyVersion=$version.0" `
+      "-p:Version=$setupVersion" `
+      "-p:FileVersion=$setupVersion" `
+      "-p:AssemblyVersion=$setupVersion" `
       --nologo @extra
     if ($LASTEXITCODE -ne 0) { throw "MSIX 构建失败（$($arch.Platform)）" }
   }
