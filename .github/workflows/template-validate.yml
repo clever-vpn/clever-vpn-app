@@ -39,15 +39,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: 校验 web/ 契约（与 studio 的 check_draft 同一份实现）
-        run: node scripts/check-web.mjs --report web-contract-report.json
-      - name: 上传报告
-        if: always()
+        run: node scripts/check-web.mjs --report check-report.json
+      - name: 上传检查报告（仅失败）
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: web-contract-report
-          path: web-contract-report.json
-          if-no-files-found: warn
-          retention-days: 14
+          name: check-report-web-contract
+          path: check-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   path-whitelist:
     name: path-whitelist

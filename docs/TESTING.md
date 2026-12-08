@@ -37,6 +37,18 @@ node --test "test/*.test.mjs"
 npx playwright test
 ```
 
+### 检查报告
+
+四个检查都会写统一的 `check-report.json`（格式见 clever-vpn-docs `docs/contracts/shared/app-check-report.md`），
+job **失败时**，`app-validate` 才以 `check-report-<job>` 上传小 artifact；成功不产生。studio 发布失败时
+优先读它展示具体 `文件:行`，报告缺失/坏掉时才回退 workflow 日志尾。本地可以手动生成：
+
+```bash
+node scripts/build.mjs --check --report /tmp/check-report.json
+node scripts/check-web.mjs --report /tmp/check-report.json
+node scripts/smoke-report.mjs playwright-report.json /tmp/check-report.json
+```
+
 Apple 本地构建（unsigned）：
 
 ```bash

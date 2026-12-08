@@ -53,9 +53,18 @@ jobs:
           fi
           echo "template.sha = $base"
       - name: 校验 app/settings.json / app.lock.json / 图标 / logo
-        run: node scripts/build.mjs --check
+        run: node scripts/build.mjs --check --report check-report.json
       - name: 闸门与构建脚本自检（纯函数 fixtures）
         run: node --test "test/*.test.mjs"
+      - name: 上传检查报告（仅失败）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-report-validate
+          path: check-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   web-contract:
     name: web-contract
@@ -67,15 +76,16 @@ jobs:
         with:
           node-version-file: .nvmrc
       - name: 校验 web/ 契约（与 studio 的 check_draft 同一份实现）
-        run: node scripts/check-web.mjs --report web-contract-report.json
-      - name: 上传报告
-        if: always()
+        run: node scripts/check-web.mjs --report check-report.json
+      - name: 上传检查报告（仅失败）
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: web-contract-report
-          path: web-contract-report.json
-          if-no-files-found: warn
-          retention-days: 14
+          name: check-report-web-contract
+          path: check-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   path-whitelist:
     name: path-whitelist
@@ -91,7 +101,16 @@ jobs:
       - name: 按 build commit 第一父提交校验允许路径
         # 平台 pin 后 build 的第一父提交就是 platform_sha；不能再用 origin/main，
         # 否则 pin 落后 main 时会把平台文件误判成租户改动。
-        run: node scripts/check-paths.mjs --base HEAD^1 --head HEAD
+        run: node scripts/check-paths.mjs --base HEAD^1 --head HEAD --report check-report.json
+      - name: 上传检查报告（仅失败）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-report-path-whitelist
+          path: check-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   web-smoke:
     name: web-smoke
@@ -115,6 +134,18 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: 行为冒烟（假壳 + 真实 Chromium，10 页 × 视口 × 主题 + 品牌替换）
         run: npx playwright test
+      - name: 生成检查报告
+        if: always()
+        run: node scripts/smoke-report.mjs playwright-report.json check-report.json
+      - name: 上传检查报告（仅失败）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-report-web-smoke
+          path: check-report.json
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
       - name: 上传报告与截图
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,4 +155,5 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
+          overwrite: true
           retention-days: 14
