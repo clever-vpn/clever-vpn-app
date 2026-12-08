@@ -19,6 +19,7 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIMITS, PLATFORM_SLOTS, platformAssetProblem } from './lib/web-check.mjs';
 import { appJs, brandPayload } from '../renderer/index.mjs';
+import { writeCheckReport } from './lib/check-report.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const APP = join(ROOT, 'app');
@@ -26,7 +27,36 @@ const SDK_WEB = join(ROOT, 'sdk', 'web');
 const SDK_WEB_FILES = ['api.js', 'data.js', 'shell-guard.js'];
 const CHECK_ONLY = process.argv.includes('--check');
 const RELEASE = Boolean(process.env.RELEASE_TAG || process.env.GITHUB_REF_NAME?.startsWith('v'));
-const fail = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
+const REPORT_PATH = (() => {
+  const i = process.argv.indexOf('--report');
+  return i >= 0 ? process.argv[i + 1] : '';
+})();
+/** 报告里的路径：错误文案多半以 app/... 或 settings.json 开头。 */
+function reportPathOf(message) {
+  const hit = String(message).match(/(app\/[A-Za-z0-9._\/-]+)/);
+  if (hit) return hit[1];
+  if (/^settings\.json/.test(String(message))) return 'app/settings.json';
+  if (/^app\.lock\.json/.test(String(message))) return 'app.lock.json';
+  return undefined;
+}
+function writeValidationReport(okFlag, summary, messages) {
+  if (!REPORT_PATH) return;
+  try {
+    writeCheckReport(REPORT_PATH, {
+      check: 'validate',
+      ok: okFlag,
+      summary,
+      items: messages.map((message) => ({ path: reportPathOf(message), message })),
+    });
+  } catch (e) {
+    console.error(`  ⚠ 写检查报告失败：${e.message}`);
+  }
+}
+const fail = (msg) => {
+  writeValidationReport(false, msg, [msg]);
+  console.error(`✗ ${msg}`);
+  process.exit(1);
+};
 const ok = (msg) => console.log(`  ✓ ${msg}`);
 const warn = (msg) => console.log(`  ⚠ ${msg}`);
 
@@ -296,6 +326,7 @@ async function crmGate() {
 
 if (errors.length) {
   warnings.forEach((w) => warn(w));
+  writeValidationReport(false, `${errors.length} 项配置不符合要求`, errors);
   console.error('✗ 配置校验失败：');
   errors.forEach((e) => console.error('   - ' + e));
   process.exit(1);
@@ -305,13 +336,18 @@ await crmGate();
 
 warnings.forEach((w) => warn(w));
 if (errors.length) {
+  writeValidationReport(false, `${errors.length} 项配置不符合要求`, errors);
   console.error('✗ 配置校验失败：');
   errors.forEach((e) => console.error('   - ' + e));
   process.exit(1);
 }
 ok('app/settings.json / app.lock.json / 图标 / logo 校验通过');
 
-if (CHECK_ONLY) { console.log('  ✓ check 模式：未生成产物'); process.exit(0); }
+if (CHECK_ONLY) {
+  writeValidationReport(true, '配置校验通过', []);
+  console.log('  ✓ check 模式：未生成产物');
+  process.exit(0);
+}
 
 // ── 注入 ──
 // 品牌载荷/`_brand.js` 统一由 clever-vpn-app/renderer 生成；

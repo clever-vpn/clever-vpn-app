@@ -11,6 +11,7 @@ dist/
 # Playwright（仅 CI 与本地冒烟用）
 test-results/
 playwright-report/
+playwright-report.json
 blob-report/
 .playwright/
 

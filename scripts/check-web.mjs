@@ -15,11 +15,12 @@
  * 租户面在 app/ 下，但闸门的逻辑根仍是 `web/…`：这里收集时剥掉 `app/` 前缀，
  * 判决与报告都不认识 `app/`，所以 WEB_CHECK_ID 与 Studio 副本保持一致。
  */
-import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, resolve, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runWebCheck, TEXT_EXT, BRIDGE_VERSION } from './lib/web-check.mjs';
+import { writeCheckReport } from './lib/check-report.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const LIB = new URL('./lib/web-check.mjs', import.meta.url);
@@ -84,21 +85,23 @@ console.log(result.ok ? '\n✓ 通过\n' : `\n✗ 未通过（${result.violation
 
 if (reportPath) {
   const out = reportPath.startsWith('/') ? reportPath : join(ROOT, reportPath);
-  writeFileSync(
-    out,
-    JSON.stringify(
-      {
-        bridge: BRIDGE_VERSION,
-        web_check_id: webCheckId,
-        ok: result.ok,
-        checks: result.checks,
-        violations: result.violations,
-        toolchain: { runtime: `node ${process.version}`, generator: 'scripts/check-web.mjs@3', engines: [] },
-      },
-      null,
-      2,
-    ) + '\n',
-  );
+  writeCheckReport(out, {
+    check: 'web-contract',
+    ok: result.ok,
+    summary: result.ok ? `全部通过（${result.checks.length} 项）` : `${result.violations.length} 处不符合要求`,
+    items: result.violations.map((v) => ({
+      path: v.path.startsWith('app/') ? v.path : 'app/' + v.path,
+      line: v.line,
+      rule: v.id,
+      message: v.message,
+    })),
+    meta: {
+      bridge: BRIDGE_VERSION,
+      web_check_id: webCheckId,
+      checks: result.checks,
+      toolchain: { runtime: `node ${process.version}`, generator: 'scripts/check-web.mjs@3', engines: [] },
+    },
+  });
   console.log(`  报告：${reportPath}\n`);
 }
 

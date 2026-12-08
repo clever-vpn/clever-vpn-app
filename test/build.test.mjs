@@ -25,6 +25,7 @@ const COPY = [
   'sdk/web/shell-guard.js',
   'scripts/build.mjs',
   'scripts/lib/web-check.mjs',
+  'scripts/lib/check-report.mjs',
   'renderer/index.mjs',
 ];
 

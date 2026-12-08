@@ -15,6 +15,7 @@
  * 退出码：0 = 通过，1 = 越界，2 = 用法/环境错误。
  */
 import { execFileSync } from 'node:child_process';
+import { writeCheckReport } from './lib/check-report.mjs';
 
 const argv = process.argv.slice(2);
 function arg(name, fallback) {
@@ -23,6 +24,17 @@ function arg(name, fallback) {
 }
 const BASE = arg('base', 'main');
 const HEAD = arg('head', 'HEAD');
+const REPORT_PATH = arg('report', '');
+
+function writePathsReport(ok, summary, violations) {
+  if (!REPORT_PATH) return;
+  writeCheckReport(REPORT_PATH, {
+    check: 'path-whitelist',
+    ok,
+    summary,
+    items: violations.map((v) => ({ path: v.path, rule: v.rule, message: v.message })),
+  });
+}
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
@@ -76,6 +88,7 @@ console.log(`\n路径白名单（${branch} · ${baseRef}...${HEAD}）\n`);
 if (prefix === 'other') {
   console.log('  · 非 studio 分支：不做强制判定（人工/上游分支可以改任何路径）');
   for (const c of changes) console.log(`    ${c.status} ${c.path}`);
+  writePathsReport(true, '非 studio 分支：仅提示', []);
   console.log('\n✓ 通过（仅提示）\n');
   process.exit(0);
 }
@@ -106,9 +119,11 @@ if (prefix === 'build' && !changes.some((c) => c.path === 'app.lock.json' && c.s
 if (violations.length) {
   console.log('  越界：');
   for (const v of violations) console.log(`  ✗ ${v.path}  [${v.rule}] ${v.message}`);
+  writePathsReport(false, `${violations.length} 处改动越界`, violations);
   console.log(`\n✗ 未通过（${violations.length} 处）\n`);
   process.exit(1);
 }
 
+writePathsReport(true, `${changes.length} 个改动都在允许路径内`, []);
 console.log(`  ✓ ${changes.length} 个改动都在 ${prefix} 分支的允许路径内`);
 console.log('\n✓ 通过\n');
