@@ -1,9 +1,9 @@
 /**
- * bridge@3 的 window.bridge 类型声明。
+ * bridge@4 的 window.bridge 类型声明。
  *
  * 实现：原生壳（真机）或 shells/mock/bridge.js（Studio 模拟运行）。
  * 没有壳时由 sdk/web/shell-guard.js fail-closed，不模拟连接。
- * 契约：clever-vpn-app/docs/BRIDGE.md（15 个方法）。
+ * 契约：clever-vpn-app/docs/BRIDGE.md（16 个方法）。
  */
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'disconnecting';
@@ -49,8 +49,14 @@ export interface KitLogLine {
   message: string;
 }
 
+export interface AppInfo {
+  version: string;
+  build: string;
+}
+
 export interface Bridge {
-  capabilities(): Promise<{ bridge: '3'; platform: string; store?: string | null; [key: string]: unknown }>;
+  capabilities(): Promise<{ bridge: '4'; platform: string; store?: string | null; [key: string]: unknown }>;
+  appInfo(): Promise<AppInfo>;
   activate(key: string): Promise<void>;
   deactivate(): Promise<void>;
   lines(options?: { refresh?: boolean }): Promise<{ lines: Line[]; [key: string]: unknown }>;

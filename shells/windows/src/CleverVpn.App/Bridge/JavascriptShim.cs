@@ -47,6 +47,7 @@ public static class JavascriptShim
 
           window.bridge = {
             capabilities: function () { return send('capabilities', null); },
+            appInfo: function () { return send('appInfo', null); },
             activate: function (key) { return send('activate', { key: key }); },
             deactivate: function () { return send('deactivate', null); },
             lines: function (opts) { return send('lines', opts && opts.refresh ? { refresh: true } : null); },

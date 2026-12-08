@@ -17,7 +17,8 @@ public sealed class BridgeDispatcherTests
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
 
-        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("3", "windows", null));
+        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("4", "windows", null));
+        public Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public Task ActivateAsync(string key) => Task.CompletedTask;
         public Task DeactivateAsync() => Task.CompletedTask;
         public Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) =>
@@ -54,15 +55,15 @@ public sealed class BridgeDispatcherTests
         JsonSerializer.Serialize(new { id, method, args });
 
     [Fact]
-    public void Methods_is_the_15_method_whitelist()
+    public void Methods_is_the_16_method_whitelist()
     {
-        Assert.Equal(15, BridgeDispatcher.Methods.Length);
+        Assert.Equal(16, BridgeDispatcher.Methods.Length);
         Assert.Equal(
             new[]
             {
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-                "crmRequest", "logs",
+                "crmRequest", "logs", "appInfo",
             },
             BridgeDispatcher.Methods);
     }
@@ -73,7 +74,7 @@ public sealed class BridgeDispatcherTests
         var (root, _) = await Call(Req("17", "capabilities"));
         Assert.Equal("17", root.GetProperty("id").GetString());
         Assert.True(root.GetProperty("ok").GetBoolean());
-        Assert.Equal("3", root.GetProperty("result").GetProperty("bridge").GetString());
+        Assert.Equal("4", root.GetProperty("result").GetProperty("bridge").GetString());
         Assert.Equal("windows", root.GetProperty("result").GetProperty("platform").GetString());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("result").GetProperty("store").ValueKind);
     }
@@ -87,6 +88,16 @@ public sealed class BridgeDispatcherTests
         Assert.True(result.TryGetProperty("bytesIn", out _));
         Assert.True(result.TryGetProperty("bytesOut", out _));
         Assert.True(result.TryGetProperty("activated", out _));
+    }
+
+    [Fact]
+    public async Task AppInfo_returns_version_and_build()
+    {
+        var (root, _) = await Call(Req("18", "appInfo"));
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        var result = root.GetProperty("result");
+        Assert.Equal("1.0.3", result.GetProperty("version").GetString());
+        Assert.Equal("501", result.GetProperty("build").GetString());
     }
 
     [Fact]
@@ -230,7 +241,8 @@ public sealed class BridgeDispatcherTests
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
         protected void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
-        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("3", "windows", null));
+        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("4", "windows", null));
+        public virtual Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public virtual Task ActivateAsync(string key) => Task.CompletedTask;
         public virtual Task DeactivateAsync() => Task.CompletedTask;
         public virtual Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) => Task.FromResult<IReadOnlyList<LineInfo>>(Array.Empty<LineInfo>());

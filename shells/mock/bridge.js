@@ -1,7 +1,7 @@
-/* 模拟壳（bridge@3）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
+/* 模拟壳（bridge@4）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
- * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 15 个方法
+ * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 16 个方法
  * （test/mock-shell.test.mjs 拿 window.bridge 的键与闸门白名单对账）。
  *
  * 调用方在页面脚本之前注入两样东西：
@@ -280,10 +280,15 @@
     capabilities: function () {
       record('capabilities');
       return Promise.resolve({
-        bridge: '3',
+        bridge: '4',
         platform: cfg.platform || platformOf(),
         store: cfg.store === 'none' || !cfg.store ? null : cfg.store
       });
+    },
+
+    appInfo: function () {
+      record('appInfo');
+      return Promise.resolve({ version: cfg.version || '0.0.0', build: cfg.build || '0' });
     },
 
     activate: function (key) {

@@ -35,11 +35,14 @@ APP_ID="$(printf '%s' "$META" | sed -n '3p')"
 KIT_VERSION="$(node "$ROOT/scripts/kit-version.mjs" --platform android)"
 RELEASE_TAG="${RELEASE_TAG:-v$VERSION}"
 
-IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
-VERSION_CODE="$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))"
+# 商店要求每次上传的 versionCode 都更大：用全局 run/attempt 做每次尝试的构建分量。
+# 10,000,000 起步高于旧版按 semver 算出来的 code（1.0.3 = 10003）；同版本补发也会拿到新 code。
+BUILD_NUMBER="${GITHUB_RUN_NUMBER:-0}"
+BUILD_ATTEMPT="${GITHUB_RUN_ATTEMPT:-1}"
+VERSION_CODE="$((10000000 + 10#$BUILD_NUMBER * 1000 + 10#$BUILD_ATTEMPT))"
 [ "$VERSION_CODE" -ge 1 ] || VERSION_CODE=1   # 0.0.0-dev 这类开发 tag 也要能装
 
-log "版本 ${RELEASE_TAG}（${VERSION} / code ${VERSION_CODE}）· kit ${KIT_VERSION} · ${APP_NAME} (${APP_ID})"
+log "版本 ${RELEASE_TAG}（${VERSION} / code ${VERSION_CODE} / run ${BUILD_NUMBER}.${BUILD_ATTEMPT}）· kit ${KIT_VERSION} · ${APP_NAME} (${APP_ID})"
 
 # 图标（生成到 res/mipmap-*，不入库；有平台源图覆盖时一并生成自适应图标）
 "$CI_DIR/make-icons.sh" "$DIST/icon.png" "$ANDROID_DIR/app/src/main/res" "$DIST"

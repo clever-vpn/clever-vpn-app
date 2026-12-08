@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * bridge@3 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
+ * bridge@4 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
  * 与 Windows / macOS 的实现同构（同一份 docs/BRIDGE.md）。
  */
 class BridgeDispatcher(private val backend: ShellBackend) {
@@ -37,6 +37,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
 
     private suspend fun dispatch(method: String, args: JSONObject?): Any? = when (method) {
         "capabilities" -> backend.capabilities()
+        "appInfo" -> backend.appInfo()
         "activate" -> { backend.activate(requireString(args, "key")); null }
         "deactivate" -> { backend.deactivate(); null }
         "lines" -> {
@@ -145,7 +146,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
         val METHODS = listOf(
             "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-            "crmRequest", "logs",
+            "crmRequest", "logs", "appInfo",
         )
         private val PROTOCOLS = setOf("auto", "udpTunnel", "udpFast", "udpStable", "tcpFast", "tcpStable")
         private val ALLOWED_HEADERS = setOf("authorization", "accept", "content-type")

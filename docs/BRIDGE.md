@@ -1,9 +1,11 @@
-# Bridge 契约 `bridge@3`
+# Bridge 契约 `bridge@4`
 
 壳（原生）与 UI（`web/`）之间**唯一**的接口。UI 不直接接触核心库，核心也不认识 UI。
 
-> 版本：`3`。**首版壳尚未发布 ⇒ 不保留 @1/@2 兼容**。一旦有壳发布，破坏性变更按
+> 版本：`4`。**首版壳尚未发布 ⇒ 不保留 @1/@2 兼容**。一旦有壳发布，破坏性变更按
 > “旧版至少保留一个 App 发布周期”处理。
+>
+> @4 在 @3 上新增 `appInfo`：页面查询当前 App 的版本与构建号（设置页“关于”）。
 >
 > @3 在 @2 上新增 `crmRequest`：CRM 请求改由 shell → kit → libbox 完成（libbox 复用
 > cf-api 的“优选 IP → A 记录 → 域名”拨号），WebView 不再直连 CRM。
@@ -12,7 +14,7 @@
 > `clever-vpn-docs` 的 `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
 > @2 里线路是**壳的一等概念**，页面只说“选哪条线路”，不碰节点。
 
-## 1. 方法与类型（15 个，全部返回 Promise）
+## 1. 方法与类型（16 个，全部返回 Promise）
 
 ```ts
 interface Line {
@@ -70,8 +72,14 @@ interface KitLogLine {
   message: string;
 }
 
+interface AppInfo {
+  version: string;              // 市场版本，如 1.0.3
+  build: string;                // 平台构建号：Android versionCode / Apple CFBundleVersion / Windows 第 4 段
+}
+
 interface Bridge {
-  capabilities(): Promise<{ bridge: '3'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
+  capabilities(): Promise<{ bridge: '4'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
+  appInfo(): Promise<AppInfo>;  // 当前 App 的版本与构建号；设置页“关于”用
   activate(key: string): Promise<void>;   // key = GET /subscription 的 code；**不得展示 / 记录 / 进 URL**
   deactivate(): Promise<void>;
   lines(opts?: { refresh?: boolean }): Promise<{ lines: Line[] }>;
@@ -157,9 +165,10 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 
 ### 到 kit 的映射（壳内部，不进契约）
 
-| bridge@3 | kit |
+| bridge@4 | kit |
 |---|---|
 | `capabilities` | 平台常量 + 安装来源（StoreKit / Play Billing / 直装） |
+| `appInfo` | App 版本 + 平台构建号（Bundle/versionCode/package version） |
 | `activate` / `deactivate` | `VpnClient.activate` / `deactivate` |
 | `lines` | `refreshLines` + `getCachedLines` |
 | `setLine` | `updateLine` |
@@ -174,7 +183,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 
 | 必须 | 说明 |
 |---|---|
-| **方法白名单** | 仅本文件 §1 的 15 个字符串；下划线开头的数据字段不是方法 |
+| **方法白名单** | 仅本文件 §1 的 16 个字符串；下划线开头的数据字段不是方法 |
 | **资源目录白名单** | 只允许加载内置资源目录 + `kit://line-icon/…` |
 | **内部导航锁** | 页面之间只允许相对路径；`window.open` / 外部跳转一律拦下 |
 | **外链只走系统浏览器** | 客服 / 官网 / 条款 / 收银台只能由 `open()` 打开（页面有降级分支） |
@@ -195,7 +204,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 | 文件 | 是什么 | 谁用 |
 |---|---|---|
 | `sdk/web/shell-guard.js` | **壳缺失守卫**：只提供 fail-closed 的 `window.bridge` + 不可关闭提示 | 浏览器直开/旧壳缺席；构建注入 `dist/web`，**不模拟连接** |
-| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@3（含错误码、慢网/断网/空线路/流量、`crmRequest`） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
+| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@4（含错误码、慢网/断网/空线路/流量、`crmRequest`、`appInfo`） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
 
 - 两者都不覆盖真壳：真壳注入的 `window.bridge` 存在时都直接 return。
 - `shell-guard.js` **不伪造**线路或已连接状态；没有壳就是不可用。

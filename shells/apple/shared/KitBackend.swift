@@ -86,10 +86,17 @@ final class KitBackend: ShellBackend {
 
     func capabilities() async -> [String: Any] {
         #if os(iOS)
-            return ["bridge": "3", "platform": "ios", "store": "apple"]
+            return ["bridge": "4", "platform": "ios", "store": "apple"]
         #else
-            return ["bridge": "3", "platform": "macos", "store": NSNull()]
+            return ["bridge": "4", "platform": "macos", "store": NSNull()]
         #endif
+    }
+
+    func appInfo() async -> [String: Any] {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        let build = info["CFBundleVersion"] as? String ?? "0"
+        return ["version": version, "build": build]
     }
 
     func activate(key: String) async throws {
