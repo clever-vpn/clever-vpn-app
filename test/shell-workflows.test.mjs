@@ -163,3 +163,22 @@ test('Windows 直发没有 PFX 也是合法可用（release-plan 判定）', () 
   const script = readFileSync(join(REPO, 'scripts/release-plan.mjs'), 'utf8');
   assert.match(script, /'windows:direct': \[\]/, 'Windows 直发不应要求签名材料');
 });
+
+// ── 手机竖屏锁定（横屏版式不做）─────────────────────────────────
+
+test('手机壳锁竖屏：Android portrait / iOS 只声明 Portrait', () => {
+  const android = readFileSync(join(REPO, 'shells/android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.match(android, /android:screenOrientation="portrait"/, 'Android 没锁竖屏');
+
+  const plist = readFileSync(join(REPO, 'shells/apple/CleverVpn/Info.plist'), 'utf8');
+  const start = plist.indexOf('<key>UISupportedInterfaceOrientations</key>');
+  assert.ok(start > 0, 'Info.plist 缺 UISupportedInterfaceOrientations');
+  const block = plist.slice(start, plist.indexOf('</array>', start));
+  assert.match(block, /UIInterfaceOrientationPortrait/, 'iOS 没声明 Portrait');
+  assert.doesNotMatch(block, /Landscape/, 'iOS 仍允许横屏');
+  assert.doesNotMatch(plist, /UISupportedInterfaceOrientations~ipad/, '仍有 ~ipad 方向声明（iPad 本期不支持）');
+
+  const project = readFileSync(join(REPO, 'shells/apple/project.yml'), 'utf8');
+  assert.match(project, /TARGETED_DEVICE_FAMILY: "1"/, 'iOS 仍是 iPhone+iPad（本期只发 iPhone）');
+  assert.doesNotMatch(project, /TARGETED_DEVICE_FAMILY: "1,2"/, 'iOS 设备族仍含 iPad');
+});

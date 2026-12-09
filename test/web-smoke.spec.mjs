@@ -5,7 +5,7 @@ import { FROZEN_BANNED, MOCK_SHELL_CONFIG, openPage, createScenario, mockCrm, us
  * web/ 的行为门禁：假壳 + 假 CRM + 真 Chromium。
  *
  * 覆盖：10 页加载、登录 → 订阅 → 购买（stub 收银台）→ 兑换、连接四态、
- *      线路切换确认、设置/分流/地区、主题与三档视口截图、品牌替换、离线启动。
+ *      线路切换确认、设置/分流/地区、主题与四档视口截图、品牌替换、离线启动。
  * 不覆盖：真隧道、真机 WebView 差异（属于真机验收）。
  */
 
@@ -24,11 +24,45 @@ const PAGES = [
 ];
 
 const VIEWPORTS = [
+  // 手机竖屏锁定（Android screenOrientation / iOS 只声明 Portrait），所以没有横屏档。
   { name: '360x640', width: 360, height: 640 },
+  // 桌面窗口可以拉伸到这个宽度（窗口不是手机），820 断点仍要正确。
   { name: '820x1180', width: 820, height: 1180 },
   { name: '393x852', width: 393, height: 852, keyOnly: true },
+  // 高屏手机：手机是整屏，竖向空间更多，不能出现"下半屏空着"。
+  { name: '430x932', width: 430, height: 932, keyOnly: true },
 ];
 const KEY_PAGES = new Set(['welcome', 'login', 'index', 'plans', 'settings', 'redeem']);
+
+/**
+ * 「填满视口」的硬约束（手机是整屏、桌面是可拉伸窗口，两种都不能留白）：
+ *   · 文档至少覆盖一屏（租户删掉 html/body 高度会被抓）；
+ *   · body 背景不透明（否则下半屏是白板）；
+ *   · 有底部栏的页面，底栏贴住视口底边；
+ *   · 认证页（welcome / login）根元素撑满整屏。
+ */
+async function expectFillsViewport(page, where) {
+  const m = await page.evaluate(() => {
+    const de = document.documentElement;
+    const tabs = document.querySelector('.tabs');
+    const auth = document.querySelector('.welcome, .login-page');
+    return {
+      scrollH: de.scrollHeight,
+      innerH: window.innerHeight,
+      bodyBg: getComputedStyle(document.body).backgroundColor,
+      tabsBottom: tabs ? tabs.getBoundingClientRect().bottom : null,
+      authH: auth ? auth.getBoundingClientRect().height : null,
+    };
+  });
+  expect(m.scrollH, `${where}：页面没有覆盖视口`).toBeGreaterThanOrEqual(m.innerH - 1);
+  expect(/^rgba\([^)]*,\s*0(\.\d+)?\)$/.test(m.bodyBg), `${where}：body 背景是透明的（下半屏会是白板）`).toBe(false);
+  if (m.tabsBottom !== null) {
+    expect(Math.abs(m.tabsBottom - m.innerH), `${where}：底栏没有贴住视口底部`).toBeLessThanOrEqual(1);
+  }
+  if (m.authH !== null) {
+    expect(m.authH, `${where}：认证页没有撑满整屏`).toBeGreaterThanOrEqual(m.innerH - 1);
+  }
+}
 
 for (const p of PAGES) {
   test(`${p.id}：加载无 console error / 无横向溢出 / 有 studio 锚点`, async ({ page }) => {
@@ -43,11 +77,12 @@ for (const p of PAGES) {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, `${p.id} 出现横向滚动`).toBeLessThanOrEqual(1);
+    await expectFillsViewport(page, `${p.id} @ 360x640`);
     expect(await page.locator('[data-studio-id]').count()).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 
-  test(`${p.id}：三档视口 × 深浅主题截图`, async ({ page }, testInfo) => {
+  test(`${p.id}：四档视口 × 深浅主题截图`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 360, height: 640 });
     const errors = await openPage(page, p.path, {
       auth: p.auth !== false,
@@ -62,6 +97,7 @@ for (const p of PAGES) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(overflow, `${p.id} 在 ${vp.name} 出现横向滚动`).toBeLessThanOrEqual(1);
+      await expectFillsViewport(page, `${p.id} @ ${vp.name}`);
       for (const scheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.waitForTimeout(350);   // 等 0.25s 的颜色过渡走完，别把中间帧归档

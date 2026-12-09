@@ -11,11 +11,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CleverVpn">
 
+        <!-- 手机竖屏锁定：App 是满屏手机界面，横屏版式不做（见 docs/UI-PRINCIPLES.md M21） -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
