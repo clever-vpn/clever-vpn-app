@@ -8,16 +8,16 @@
  *   node scripts/build.mjs --check   # 只校验（CI 的 PR 门禁用）
  *
  * 输入分三层，别混（契约在 clever-vpn-docs 的 docs/contracts/）：
- *   app/settings.json 租户面：name / short_name / tagline / color / icon / logo / links / theme
+ *   app/settings.json 租户面：name / short_name / tagline / color / links / theme / window；icon / logo 是固定素材
  *   app.lock.json     机器面：template{version,sha} / studio / bundle_id / crm → app-studio-app.md §1.1
  *   app/assets/       租户面：1024×1024 PNG（无 alpha、≤1MB）、logo（PNG/SVG）     → app-json.md §3
  *
  * 桥的版本在 scripts/lib/web-check.mjs（BRIDGE_VERSION），不在这里读写。
  */
-import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync, readdirSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LIMITS, PLATFORM_SLOTS, platformAssetProblem } from './lib/web-check.mjs';
+import { LIMITS, PLATFORM_SLOTS, WINDOW_DEFAULT, WINDOW_LIMITS, platformAssetProblem } from './lib/web-check.mjs';
 import { appJs, brandPayload } from '../renderer/index.mjs';
 import { writeCheckReport } from './lib/check-report.mjs';
 
@@ -79,7 +79,7 @@ const errors = [];
 const warnings = [];
 
 // app.json：白名单（防止构建参数、平台标识被加回来）
-const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'links', 'theme']);
+const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'links', 'theme', 'window']);
 const LINK_KEYS = new Set(['terms', 'privacy', 'support', 'website']);
 for (const k of Object.keys(app)) {
   if (!APP_KEYS.has(k)) {
@@ -140,33 +140,17 @@ if (typeof app.name === 'string' && app.name.length > 24) warnings.push(`app.jso
 if (typeof app.short_name === 'string' && app.short_name.length > 12) warnings.push(`app.json: short_name 建议 ≤ 12 字符（当前 ${app.short_name.length}）`);
 if (typeof app.tagline === 'string' && app.tagline.length > 24) warnings.push(`app.json: tagline 建议 ≤ 24 字符（当前 ${app.tagline.length}）`);
 
-/** 品牌素材路径：app/ 内相对路径，且只能在 assets/ 或 web/ 下 */
-function brandPath(value, field, fallback) {
-  const p = typeof value === 'string' && value ? value : fallback;
-  if (p.startsWith('/') || p.includes('\\') || p.split('/').some((s) => s === '..')) {
-    errors.push(`settings.json: ${field} 必须是 app/ 内相对路径（不得绝对路径 / .. / 仓库外）：${p}`);
-    return null;
-  }
-  if (!p.startsWith('assets/') && !p.startsWith('web/')) {
-    errors.push(`settings.json: ${field} 必须位于 app/assets/ 或 app/web/ 下：${p}`);
-    return null;
-  }
-  if (!existsSync(join(APP, p))) {
-    errors.push(`settings.json: ${field} 指向的文件不存在：app/${p}`);
-    return null;
-  }
-  return p;
-}
-
+/** 只读 PNG 头（IHDR）：宽 / 高 / colorType */
 function pngInfo(buf) {
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   if (buf.length < 26 || !buf.subarray(0, 8).equals(sig)) return null;
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), colorType: buf[25] };
 }
 
-// ── 图标（app/assets/icon.png 或 app.json.icon）──
-const iconPath = brandPath(app.icon, 'icon', 'assets/icon.png');
-if (iconPath) {
+// ── 图标（固定 app/assets/icon.png，Contract 3 起不再由 settings 配置）──
+const iconPath = 'assets/icon.png';
+const iconExists = existsSync(join(APP, iconPath));
+if (iconExists) {
   const buf = readFileSync(join(APP, iconPath));
   const info = pngInfo(buf);
   if (!info) errors.push(`app/${iconPath} 不是 PNG 文件`);
@@ -175,25 +159,47 @@ if (iconPath) {
     if (info.colorType === 4 || info.colorType === 6) errors.push(`app/${iconPath} 必须无透明通道（App Store 会拒绝带 alpha 的图标）`);
     if (buf.length > LIMITS.fileBytes) errors.push(`app/${iconPath} 不能超过 1MB（当前 ${(buf.length / 1024 / 1024).toFixed(2)}MB）`);
   }
-} else if (!RELEASE) {
-  warnings.push('缺少可用图标：开发构建可以继续，正式出包会失败');
+} else if (RELEASE) {
+  errors.push('缺少 app/assets/icon.png（应用图标是固定素材）');
+} else {
+  warnings.push('缺少 app/assets/icon.png：开发构建可以继续，正式出包会失败');
 }
 
-// ── logo（界面里的品牌标记；不填回落到 icon）──
-const logoPath = brandPath(app.logo, 'logo', iconPath || 'assets/icon.png');
+// ── logo（固定 app/assets/logo.svg 或 logo.png，二选一；缺省回落 icon）──
+const logoPresent = ['assets/logo.svg', 'assets/logo.png'].filter((p) => existsSync(join(APP, p)));
+if (logoPresent.length > 1) errors.push('app/assets/logo.svg 与 app/assets/logo.png 只能留一个（换格式时删掉旧的）');
+const logoPath = logoPresent[0] || (iconExists ? iconPath : '');
 let logoUrl = '';
 if (logoPath) {
   const ext = extname(logoPath).toLowerCase();
   const size = statSync(join(APP, logoPath)).size;
-  if (ext !== '.png' && ext !== '.svg') errors.push(`app/${logoPath}: logo 只收 PNG 或 SVG`);
   if (size > 256 * 1024) errors.push(`app/${logoPath}: logo 不能超过 256KB（当前 ${(size / 1024).toFixed(0)}KB）`);
   if (ext === '.png') {
     const info = pngInfo(readFileSync(join(APP, logoPath)));
     if (!info) errors.push(`app/${logoPath}: 不是合法的 PNG 文件`);
     else if (info.width !== info.height) errors.push(`app/${logoPath}: PNG logo 必须是正方形（当前 ${info.width}×${info.height}）`);
   }
-  // 产物内的相对 URL：web/ 下的文件原样，assets/ 下的拷到 web/_brand-logo.<ext>
-  logoUrl = logoPath.startsWith('web/') ? logoPath.slice('web/'.length) : `_brand-logo${ext}`;
+  logoUrl = `_brand-logo${ext}`;
+}
+
+// ── 桌面窗口（app-json §1.4；缺省 420×800，只对 macOS/Windows 生效）──
+let windowSize = { ...WINDOW_DEFAULT };
+if (app.window !== undefined) {
+  const win = app.window && typeof app.window === 'object' && !Array.isArray(app.window) ? app.window : null;
+  if (!win) {
+    errors.push('settings.json: window 必须是对象：{ width, height }');
+  } else {
+    for (const k of Object.keys(win)) {
+      if (k !== 'width' && k !== 'height') errors.push(`settings.json: window 不接受字段 "${k}"`);
+    }
+    for (const k of ['width', 'height']) {
+      const [min, max] = WINDOW_LIMITS[k];
+      const v = win[k];
+      if (!Number.isInteger(v)) errors.push(`settings.json: window.${k} 必须是整数（当前 ${JSON.stringify(v)}）`);
+      else if (v < min || v > max) errors.push(`settings.json: window.${k} 必须在 ${min}–${max} 之间（当前 ${v}）`);
+      else windowSize[k] = v;
+    }
+  }
 }
 
 // ── 平台源图覆盖（app/assets/platform/**；有就用，没有就派生）──
@@ -355,8 +361,11 @@ if (CHECK_ONLY) {
 const brand = brandPayload(app, { logoUrl, crm });
 const brandJsText = appJs(app, { logoUrl, crm });
 
-// 品牌标记：assets/ 下的文件拷一份到 web/（产物内相对 URL）；web/ 下的原样使用
-if (logoPath && logoPath.startsWith('assets/')) {
+// 品牌标记：固定素材拷到 web/_brand-logo.<ext>；先清掉上次构建的，避免换格式残留
+if (logoPath) {
+  for (const f of readdirSync(join(APP, 'web'))) {
+    if (f.startsWith('_brand-logo.')) rmSync(join(APP, 'web', f));
+  }
   copyFileSync(join(APP, logoPath), join(APP, 'web', logoUrl));
   ok(`拷贝 app/${logoPath} → app/web/${logoUrl}`);
 }
@@ -421,6 +430,7 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify({
   version,
   crm: brand.crm,
   bundle_id: bundleId,
+  window: windowSize,
   template: lock.template ?? null,
   studio: lock.studio ?? null,
   built_at: new Date().toISOString(),

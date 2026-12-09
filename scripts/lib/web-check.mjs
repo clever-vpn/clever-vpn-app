@@ -29,9 +29,13 @@ export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INT
 /** app.css 必须定义的 8 个品牌变量（UI-PRINCIPLES R1） */
 export const BRAND_VARS = ['--brand', '--bg', '--surface', '--text', '--dim', '--radius', '--gap', '--font'];
 
-/** app.json 白名单（app-json §1） */
-export const APP_KEYS = ['name', 'short_name', 'tagline', 'color', 'icon', 'logo', 'links', 'theme'];
+/** app.json 白名单（app-json §1；icon/logo 自 Contract 3 起是固定素材，不在 settings） */
+export const APP_KEYS = ['name', 'short_name', 'tagline', 'color', 'links', 'theme', 'window'];
 export const LINK_KEYS = ['terms', 'privacy', 'support', 'website'];
+
+/** 桌面初始窗口的允许范围（app-json §1.4） */
+export const WINDOW_LIMITS = { width: [360, 1280], height: [600, 1000] };
+export const WINDOW_DEFAULT = { width: 420, height: 800 };
 
 /** FROZEN 必须中性（bridge@3 §3） */
 const FROZEN_BANNED = /违规|封禁|作弊|滥用|违反/;
@@ -484,27 +488,46 @@ function checkAppConfig(ctx, app, error) {
     }
   }
 
+  // 桌面初始窗口（app-json §1.4）：出现在 settings 时 width/height 都必填、整数、范围内。
+  if (app.window !== undefined) {
+    const win = app.window;
+    if (!win || typeof win !== 'object' || Array.isArray(win)) {
+      ok = false;
+      ctx.fail('app.config', 'settings.json', 0, 'window 必须是对象：{ width, height }');
+    } else {
+      for (const k of Object.keys(win)) {
+        if (k !== 'width' && k !== 'height') {
+          ok = false;
+          ctx.fail('app.config', 'settings.json', 0, `window 不接受字段 "${k}"`);
+        }
+      }
+      for (const k of ['width', 'height']) {
+        const [min, max] = WINDOW_LIMITS[k];
+        const v = win[k];
+        if (!Number.isInteger(v)) {
+          ok = false;
+          ctx.fail('app.config', 'settings.json', 0, `window.${k} 必须是整数（当前 ${JSON.stringify(v)}）`);
+        } else if (v < min || v > max) {
+          ok = false;
+          ctx.fail('app.config', 'settings.json', 0, `window.${k} 必须在 ${min}–${max} 之间（当前 ${v}）`);
+        }
+      }
+    }
+  }
+
   if (ok) ctx.pass('app.config', '字段白名单 / 必填 / 格式均通过');
 }
 
-function resolveBrandPath(app, key, fallback) {
-  const p = typeof app?.[key] === 'string' && app[key] ? app[key] : fallback;
-  if (!isSafeRelative(p)) return { path: p, error: `${key} 必须是项目内相对路径（不得绝对路径 / .. / 仓库外）` };
-  if (!isUnder(p, 'assets') && !isUnder(p, 'web')) {
-    return { path: p, error: `${key} 必须位于 assets/ 或 web/ 下（当前 ${p}）` };
-  }
-  return { path: p, error: null };
-}
+/** 应用图标：固定 app/assets/icon.png（Contract 3 起不再由 settings 配置） */
+const ICON_PATH = 'assets/icon.png';
+/** 界面标记：固定二选一（两个都在 = 歧义，构建失败） */
+const LOGO_PATHS = ['assets/logo.svg', 'assets/logo.png'];
 
-function checkIcon(ctx, files, app) {
-  const { path, error } = resolveBrandPath(app, 'icon', 'assets/icon.png');
-  if (error) {
-    ctx.fail('app.icon', 'settings.json', 0, error);
-    return;
-  }
+function checkIcon(ctx, files) {
+  const path = ICON_PATH;
   const f = files.find((x) => x.path === path);
   if (!f) {
-    ctx.fail('app.icon', path, 0, '找不到图标文件（默认 assets/icon.png）');
+    ctx.fail('app.icon', path, 0, '缺少应用图标 app/assets/icon.png');
     return;
   }
   if (!f.bytes) {
@@ -532,29 +555,30 @@ function checkIcon(ctx, files, app) {
   if (ok) ctx.pass('app.icon', `1024² PNG / 无 alpha / ${(f.bytes.byteLength / 1024).toFixed(0)} KB`);
 }
 
-function checkLogo(ctx, files, app) {
-  const { path, error } = resolveBrandPath(app, 'logo', typeof app?.icon === 'string' && app.icon ? app.icon : 'assets/icon.png');
-  if (error) {
-    ctx.fail('app.logo', 'settings.json', 0, error);
+function checkLogo(ctx, files) {
+  const present = LOGO_PATHS.filter((p) => files.some((x) => x.path === p));
+  if (present.length > 1) {
+    ctx.fail('app.logo', present[0], 0, 'app/assets/logo.svg 与 app/assets/logo.png 只能留一个（换格式时删掉旧的）');
     return;
   }
+  if (present.length === 0) {
+    ctx.pass('app.logo', '未提供 logo，回落 app/assets/icon.png');
+    return;
+  }
+  const path = present[0];
   const f = files.find((x) => x.path === path);
   if (!f || (!f.bytes && !f.content)) {
-    ctx.fail('app.logo', path, 0, '找不到 logo 文件（不填 logo 时回落到 icon）');
+    ctx.fail('app.logo', path, 0, `找不到 ${path}`);
     return;
   }
   const ext = extOf(path);
-  if (ext !== '.png' && ext !== '.svg') {
-    ctx.fail('app.logo', path, 0, 'logo 只收 PNG 或 SVG（单色矢量才能跟随主题染色）');
-    return;
-  }
   const size = f.bytes ? f.bytes.byteLength : new TextEncoder().encode(f.content).byteLength;
   if (size > 256 * 1024) {
     ctx.fail('app.logo', path, 0, `logo 不能超过 256KB（当前 ${(size / 1024).toFixed(0)}KB）`);
     return;
   }
   if (ext === '.png') {
-    const info = pngInfo(f.bytes);
+    const info = f.bytes ? pngInfo(f.bytes) : null;
     if (!info) {
       ctx.fail('app.logo', path, 0, '不是合法的 PNG 文件');
       return;
@@ -685,8 +709,8 @@ export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
   checkA11y(ctx, web);
   checkAppConfig(ctx, app, error);
   checkAppVersion(ctx, texts);
-  checkIcon(ctx, list, app);
-  checkLogo(ctx, list, app);
+  checkIcon(ctx, list);
+  checkLogo(ctx, list);
   checkPlatformAssets(ctx, list);
 
   return finish(ctx);

@@ -10,7 +10,9 @@ public sealed record AppManifest(
     string Version,
     string CrmBase,
     string CrmId,
-    IReadOnlyDictionary<string, string> BundleId);
+    IReadOnlyDictionary<string, string> BundleId,
+    int WindowWidth,
+    int WindowHeight);
 
 public static class ManifestReader
 {
@@ -43,12 +45,33 @@ public static class ManifestReader
             }
         }
 
+        // 桌面初始窗口（app-json §1.4）：缺省 420×800；防御性钳制，坏 manifest 也不至于开出 0 宽的窗。
+        var windowWidth = 420;
+        var windowHeight = 800;
+        if (root.TryGetProperty("window", out var windowEl) && windowEl.ValueKind == JsonValueKind.Object)
+        {
+            windowWidth = ReadInt(windowEl, "width", windowWidth);
+            windowHeight = ReadInt(windowEl, "height", windowHeight);
+        }
+        windowWidth = Math.Clamp(windowWidth, 320, 4096);
+        windowHeight = Math.Clamp(windowHeight, 320, 4096);
+
+        int ReadInt(JsonElement el, string name, int fallback)
+        {
+            return el.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+                && value.TryGetInt32(out var number)
+                ? number
+                : fallback;
+        }
+
         var version = ReadString(root, "version", "dev");
         return new AppManifest(
             ReadString(root, "name", "Clever VPN"),
             version.StartsWith('v') ? version[1..] : version,
             crmBase,
             crmId,
-            bundle);
+            bundle,
+            windowWidth,
+            windowHeight);
     }
 }

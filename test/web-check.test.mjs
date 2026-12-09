@@ -28,7 +28,6 @@ function app(over = {}) {
     short_name: 'Acme',
     tagline: '一键连接',
     color: '#1a2b3c',
-    icon: 'assets/icon.png',
     links: { terms: '', privacy: '', support: 'https://t.me/acme', website: '' },
     ...over,
   };
@@ -89,12 +88,61 @@ test('app.icon：带 alpha', () => {
   assert.deepEqual(failedIds(r), ['app.icon']);
 });
 
-test('app.logo：PNG 不是正方形', () => {
+test('app.config：旧的 icon / logo 字段被拒（素材改成固定路径）', () => {
+  for (const extra of [{ icon: 'assets/icon.png' }, { logo: 'assets/logo.svg' }]) {
+    const r = runWebCheck(fixture({ appJson: app(extra) }));
+    assert.deepEqual(failedIds(r), ['app.config'], JSON.stringify(extra));
+  }
+});
+
+test('app.config：window 合法值通过', () => {
+  const r = runWebCheck(fixture({ appJson: app({ window: { width: 600, height: 900 } }) }));
+  assert.equal(r.ok, true, JSON.stringify(r.violations, null, 2));
+});
+
+test('app.config：window 越界 / 非整数 / 未知子键都被拦下', () => {
+  const cases = [
+    { width: 300, height: 800 },
+    { width: 420, height: 500 },
+    { width: 1281, height: 800 },
+    { width: 420.5, height: 800 },
+    { width: 420, height: 800, depth: 1 },
+    { width: '420', height: 800 },
+  ];
+  for (const win of cases) {
+    const r = runWebCheck(fixture({ appJson: app({ window: win }) }));
+    assert.deepEqual(failedIds(r), ['app.config'], JSON.stringify(win));
+  }
+  const notObject = runWebCheck(fixture({ appJson: app({ window: 420 }) }));
+  assert.deepEqual(failedIds(notObject), ['app.config']);
+});
+
+test('app.icon：固定路径缺文件被拦下', () => {
+  const f = fixture();
+  f.files = f.files.filter((x) => x.path !== 'assets/icon.png');
+  assert.deepEqual(failedIds(runWebCheck(f)), ['app.icon']);
+});
+
+test('app.logo：固定路径回落 icon（没有 logo 不报错）', () => {
+  const r = runWebCheck(fixture());
+  assert.ok(r.checks.some((c) => c.id === 'app.logo' && c.status === 'pass'));
+});
+
+test('app.logo：svg 与 png 同时存在被拦下', () => {
   const r = runWebCheck(
     fixture({
-      appJson: app({ logo: 'assets/logo.png' }),
-      files: [{ path: 'assets/logo.png', bytes: png(100, 200, 2, 1024) }],
+      files: [
+        { path: 'assets/logo.svg', content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+        { path: 'assets/logo.png', bytes: png(512, 512, 2, 1024) },
+      ],
     }),
+  );
+  assert.deepEqual(failedIds(r), ['app.logo']);
+});
+
+test('app.logo：PNG 不是正方形被拦下', () => {
+  const r = runWebCheck(
+    fixture({ files: [{ path: 'assets/logo.png', bytes: png(100, 200, 2, 1024) }] }),
   );
   assert.deepEqual(failedIds(r), ['app.logo']);
 });

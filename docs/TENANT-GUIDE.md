@@ -86,7 +86,7 @@ vi app/web/welcome.html
 
 ## 二、你只需要改 `app/settings.json`
 
-`icon` / `logo` 是**相对 `app/`** 的路径（所以模板里一直写 `assets/…`，不用带 `app/` 前缀）。
+`icon` / `logo` **不在 settings 里**：图标固定 `app/assets/icon.png`，界面标记固定 `app/assets/logo.svg` 或 `logo.png`（二选一）。
 
 ```json
 {
@@ -94,14 +94,14 @@ vi app/web/welcome.html
   "short_name": "星辰",
   "tagline": "一键连接，全球畅行。",
   "color": "#3b82f6",
-  "icon": "assets/icon.png",
-  "logo": "assets/logo.svg",
+  "theme": { "preset": "system", "colors": { "accent": "#0ea5e9", "background": "", "surface": "", "text": "" } },
   "links": {
     "terms": "https://example.com/terms",
     "privacy": "https://example.com/privacy",
     "support": "https://t.me/your_support",
     "website": "https://example.com"
-  }
+  },
+  "window": { "width": 420, "height": 800 }
 }
 ```
 
@@ -111,8 +111,8 @@ vi app/web/welcome.html
 | `short_name` | ✓ | 桌面快捷方式、任务栏 |
 | `tagline` | ✗ | 欢迎页副标题；空 ⇒ 不留空洞 |
 | `color` | ✓ | 主色 `#rrggbb`；界面只通过 CSS 变量消费 |
-| `icon` | ✗ | 默认 `assets/icon.png`；可指向 `assets/` 或 `web/` 下的 PNG（相对 `app/`） |
-| `logo` | ✗ | 界面里的品牌标记（PNG/SVG）；不填回落到 `icon` |
+| `theme` | ✗ | 主题模式（`system/light/dark`）+ 强调色/中性色；缺省 `system` + 空色 |
+| `window` | ✗ | 桌面初始窗口 `{width,height}`（360–1280 × 600–1000）；缺省 420×800；手机满屏忽略 |
 | `links.terms` / `.privacy` | ✗ | 条款 / 隐私；**上架任何商店都要求隐私政策** |
 | `links.support` | ✗ | 客服入口（本地可得，登录不进去时也能用）；空 ⇒ 欢迎页 `?` 不出现 |
 | `links.website` | ✗ | 官网；欢迎页页脚显示域名（纯文本） |
@@ -131,15 +131,17 @@ vi app/web/welcome.html
 
 ### 2.1 图标与界面标记
 
-| | `app/assets/icon.png`（应用图标） | `app/assets/logo.svg`（界面标记） |
+| | `app/assets/icon.png`（应用图标，固定） | `app/assets/logo.svg` 或 `logo.png`（界面标记，固定，二选一） |
 |---|---|---|
 | 用在哪 | 桌面 / 启动器 / 商店 | 欢迎页、登录页、顶栏 |
-| 规格 | 1024×1024、PNG、**无透明通道**、≤ 1MB | 单色矢量（SVG），≤ 256KB |
+| 规格 | 1024×1024、PNG、**无透明通道**、≤ 1MB | SVG ≤ 256KB（推荐单色矢量）；PNG 必须正方形、≤ 256KB |
 | 为什么 | App Store 拒绝带 alpha 的图标；Play 自适应图标前景会被裁 | 单色才能跟着主题染色；暗色下自动反白 |
 | 各平台尺寸 | **CI 自动生成**，你只需要这一张 | 不需要多尺寸 |
 
 仓库自带的 `app/assets/icon.png` 是占位图：本地构建只警告，**正式出包会失败**。
-`logo` 不填就回落到 `icon`（只准备一张 PNG 也能跑）；彩色 PNG 也可以当 logo，但暗色下不会被反白。
+**icon / logo 的位置是固定约定，不写进 `settings.json`**（Contract 3 起）：图标就放 `app/assets/icon.png`；
+logo 放 `app/assets/logo.svg` 或 `logo.png`（两个都在 ⇒ 构建失败；换格式时删掉旧的那个）。
+没有 logo 文件就回落到图标（只准备一张 PNG 也能跑）；彩色 PNG 也可以当 logo，但暗色下不会被反白。
 
 **各平台源图（可选）**：默认全部由 `icon` 派生。需要"每个平台不同图形"时，只放要覆盖的那几个；
 **放进去就生效，删掉就回到派生**，不改 `settings.json`：

@@ -19,7 +19,8 @@
     var savedTheme = localStorage.getItem('app.theme');
     if (savedTheme === 'light' || savedTheme === 'dark') {
       document.documentElement.setAttribute('data-theme', savedTheme);
-    } else if (THEME.preset === 'light' || THEME.preset === 'dark') {
+    } else if (savedTheme !== 'auto' && (THEME.preset === 'light' || THEME.preset === 'dark')) {
+      // 没有用户选择时，租户 preset 是默认值；用户显式选过"跟随系统"（auto）就不再套 preset
       document.documentElement.setAttribute('data-theme', THEME.preset);
     }
   } catch (e) { /* 隐私模式忽略 */ }
@@ -442,15 +443,19 @@
 
   // ── 主题 ──────────────────────────────────────────────────
   function theme() {
-    try { return localStorage.getItem('app.theme') || 'auto'; } catch (e) { return 'auto'; }
+    try {
+      var saved = localStorage.getItem('app.theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved;
+    } catch (e) { /* 忽略 */ }
+    // 没有用户选择：显示租户 preset（用户看到的就是当前实际主题）
+    return THEME.preset === 'light' || THEME.preset === 'dark' ? THEME.preset : 'auto';
   }
   function setTheme(v) {
-    if (v === 'light' || v === 'dark') document.documentElement.setAttribute('data-theme', v);
-    else document.documentElement.removeAttribute('data-theme');
-    try {
-      if (v === 'light' || v === 'dark') localStorage.setItem('app.theme', v);
-      else localStorage.removeItem('app.theme');
-    } catch (e) { /* 忽略 */ }
+    var next = v === 'light' || v === 'dark' ? v : 'auto';
+    if (next === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', next);
+    // 显式存 auto：否则下次启动会被租户 preset 覆盖，用户"跟随系统"的选择丢失
+    try { localStorage.setItem('app.theme', next); } catch (e) { /* 忽略 */ }
   }
 
   // ── 底部导航 ──────────────────────────────────────────────

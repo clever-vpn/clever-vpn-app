@@ -3,12 +3,23 @@
   "short_name": "NextVPN",
   "tagline": "Fast, private, online.",
   "color": "#3b82f6",
-  "icon": "assets/icon.png",
+  "theme": {
+    "preset": "system",
+    "colors": {
+      "accent": "#0ea5e9",
+      "background": "",
+      "surface": "",
+      "text": ""
+    }
+  },
   "links": {
     "terms": "",
     "privacy": "",
     "support": "",
     "website": ""
   },
-  "logo": "assets/logo.svg"
+  "window": {
+    "width": 420,
+    "height": 800
+  }
 }
