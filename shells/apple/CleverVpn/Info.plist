@@ -36,18 +36,10 @@
 	<string>NSApplication</string>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<!-- 手机竖屏锁定：只声明 Portrait；iPad 本期不支持（TARGETED_DEVICE_FAMILY=1），不再有 ~ipad 方向键 -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>AppGroupIdentifier</key>
 	<string>$(APP_GROUP_ID)</string>

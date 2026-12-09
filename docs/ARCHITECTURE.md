@@ -27,6 +27,8 @@
 
 模拟壳（`shells/mock/bridge.js`）不在安装包里：它是 app-studio 模拟运行用的「壳」，让租户在没有真实 App 时用真实 CRM 验证界面；CI 只复用同一份做契约校验。
 
+手机壳锁竖屏（Android `screenOrientation="portrait"`、iOS 只声明 Portrait；iPad 本期不支持，`TARGETED_DEVICE_FAMILY=1`）；macOS/Windows 是普通可拉伸窗口。页面按视口自适应（`docs/UI-PRINCIPLES.md` M21），不按某个机型的尺寸写死。
+
 ## 页面为什么是多页
 
 | 选择 | 原因 |
