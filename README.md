@@ -21,6 +21,7 @@ sdk/web/shell-guard.js  无壳时的 fail-closed 守卫（真实壳在 shells/�
 sdk/web/data.js     AppData@1：页面展示数据标准接口（api.js 缓存内部）
 sdk/web/api.js      原始 CRM 真值/命令 + 内部展示缓存
 sdk/                AppData/Api/bridge 的 TypeScript 类型 + sdk/web 平台实现（构建注入 dist/web）
+sdk/mock/crm.mjs    CRM App API 的 fake（App 冒烟 + app-studio 预览共用；不进安装包）
 scripts/build.mjs   构建：校验 → 注入 window.BRAND → 生成 dist/
 scripts/lib/web-check.mjs  闸门纯函数（CI 与 Studio 共用同一份判决，bridge 版本号在这里）
 scripts/check-web.mjs      闸门 CLI
@@ -70,6 +71,7 @@ tools/tenant-rehearsal/  测试 fork 的 app-release 演练工具（不参与构
 - **不按时间过期**；时间只用来提示“上次同步/可能不是最新”。订阅 `expires_at` 已过时，读取时重新校验一次。
 - 激活、报价、下单、支付轮询、领取/兑换、登录永远走原始 `Api` 接口。
 - `sdk/web/api.js`/`data.js`/`shell-guard.js` 是平台实现，构建时注入 `dist/web`；studio 设计面不携带，类型在 `sdk/`。
+- `sdk/mock/crm.mjs` 是平台 mock，只给 App 冒烟与 Studio 预览用；构建不拷贝、不进安装包。
 
 ## Bridge 契约（壳与 UI 的唯一接口）
 
