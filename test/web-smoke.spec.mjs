@@ -368,6 +368,26 @@ test('设置：协议就地生效；主题三态落盘；连接信息不编造�
   await expect(page.locator('#vVersion')).toHaveText('v0.0.0');
 });
 
+test('设置：租户 preset=dark 时深色并高亮；选跟随系统后 reload 不被 preset 覆盖', async ({ page }) => {
+  await openPage(page, '/settings.html', {
+    scenario: createScenario({ session: 'active' }),
+    settings: { theme: { preset: 'dark', colors: {} } },
+  });
+
+  // 没有用户选择时，租户 preset 是实际主题，设置页也显示"深色"
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#themes [data-t="dark"]')).toHaveAttribute('aria-checked', 'true');
+
+  await page.click('#themes [data-t="auto"]');
+  expect(await page.evaluate(() => localStorage.getItem('app.theme'))).toBe('auto');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+
+  // 显式存 auto：reload 后不再被租户 preset 覆盖
+  await page.reload();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#themes [data-t="auto"]')).toHaveAttribute('aria-checked', 'true');
+});
+
 test('分流：开关 + IP/域名落盘；带 . 的写成后缀', async ({ page }) => {
   await openPage(page, '/split.html', { scenario: createScenario({ session: 'active' }) });
   await expect(page.locator('#ipText')).toBeDisabled();

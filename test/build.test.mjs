@@ -89,15 +89,73 @@ test('icon 写错：不是 1024×1024 被拦下', () => {
   }
 });
 
-test('logo 写错：指向不存在的文件被拦下', () => {
+test('logo 两个扩展名都在：被拦下（换格式要删掉旧的）', () => {
   const dir = tempRepo();
   try {
-    editJson(dir, 'app/settings.json', (a) => { a.logo = 'assets/nope.svg'; });
+    // 加一个合法的正方形 PNG logo，与已有的 logo.svg 同时存在
+    const png = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0);
+    png.writeUInt32BE(512, 16);
+    png.writeUInt32BE(512, 20);
+    png[25] = 2;
+    writeFileSync(join(dir, 'app/assets/logo.png'), png);
     const r = run(dir);
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /logo 指向的文件不存在/);
+    assert.match(r.stderr, /只能留一个/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('window：显式值写进 manifest；缺省写 420×800', () => {
+  const dir = tempRepo();
+  try {
+    editJson(dir, 'app/settings.json', (a) => { a.window = { width: 600, height: 900 }; });
+    let r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    let manifest = JSON.parse(readFileSync(join(dir, 'dist/manifest.json'), 'utf8'));
+    assert.deepEqual(manifest.window, { width: 600, height: 900 });
+
+    editJson(dir, 'app/settings.json', (a) => { delete a.window; });
+    r = spawnSync(process.execPath, ['scripts/build.mjs'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    manifest = JSON.parse(readFileSync(join(dir, 'dist/manifest.json'), 'utf8'));
+    assert.deepEqual(manifest.window, { width: 420, height: 800 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('window：越界 / 非整数被拦下', () => {
+  for (const win of [
+    { width: 300, height: 800 },
+    { width: 420, height: 500 },
+    { width: 420.5, height: 800 },
+    { width: '420', height: 800 },
+  ]) {
+    const dir = tempRepo();
+    try {
+      editJson(dir, 'app/settings.json', (a) => { a.window = win; });
+      const r = run(dir);
+      assert.equal(r.status, 1, JSON.stringify(win));
+      assert.match(r.stderr, /window\.(width|height)/, JSON.stringify(win));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('settings 里的 icon / logo：白名单拦下（素材改成固定路径）', () => {
+  for (const extra of [{ icon: 'assets/icon.png' }, { logo: 'assets/logo.svg' }]) {
+    const dir = tempRepo();
+    try {
+      editJson(dir, 'app/settings.json', (a) => Object.assign(a, extra));
+      const r = run(dir);
+      assert.equal(r.status, 1, JSON.stringify(extra));
+      assert.match(r.stderr, /不接受字段 "(icon|logo)"/, JSON.stringify(extra));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
 });
 

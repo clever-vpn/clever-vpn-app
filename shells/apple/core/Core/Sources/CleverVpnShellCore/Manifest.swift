@@ -7,6 +7,9 @@ public struct AppManifest {
     public let crmBase: String
     public let crmId: String
     public let bundleIds: [String: String]
+    /// 桌面初始窗口（app-json §1.4）；iOS 忽略
+    public let windowWidth: Int
+    public let windowHeight: Int
 
     public static func load(path: String) throws -> AppManifest {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -15,6 +18,9 @@ public struct AppManifest {
         }
         let crm = root["crm"] as? [String: Any] ?? [:]
         let bundle = root["bundle_id"] as? [String: String] ?? [:]
+        let window = root["window"] as? [String: Any] ?? [:]
+        let rawWidth = (window["width"] as? NSNumber)?.intValue ?? 420
+        let rawHeight = (window["height"] as? NSNumber)?.intValue ?? 800
         var version = root["version"] as? String ?? "dev"
         if version.hasPrefix("v") { version.removeFirst() }
         return AppManifest(
@@ -22,7 +28,9 @@ public struct AppManifest {
             version: version,
             crmBase: crm["base"] as? String ?? "",
             crmId: crm["id"] as? String ?? "",
-            bundleIds: bundle
+            bundleIds: bundle,
+            windowWidth: min(max(rawWidth, 320), 4096),
+            windowHeight: min(max(rawHeight, 320), 4096)
         )
     }
 }

@@ -20,10 +20,8 @@ namespace CleverVpn.App;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    // 页面按手机版式设计（app.css 的 --maxw: 480）：窗口取 420×800 DIP，
-    // 内容刚好铺满一屏，不出现页面级滚动条。
-    private const int DesignWidthDip = 420;
-    private const int DesignHeightDip = 800;
+    // 初始窗口尺寸来自构建产物 manifest.json.window（app-json §1.4；缺省 420×800 DIP），
+    // 租户在 Studio 设置里改；这里只兜最小尺寸与屏幕收缩。
     private const int MinWidthDip = 360;
     private const int MinHeightDip = 600;
     private const string VirtualHost = "appassets.example";
@@ -77,12 +75,16 @@ public sealed partial class MainWindow : Window
         var appWindow = AppWindow;
         var work = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
 
-        // 屏幕放不下时按工作区收缩（预留标题栏与任务栏）
-        var maxClientW = Math.Max(MinWidthDip, (int)Math.Round(work.Width / scale) - 40);
-        var maxClientH = Math.Max(MinHeightDip, (int)Math.Round(work.Height / scale) - 80);
+        // 最小尺寸不能超过配置的初始尺寸（配置范围 360–1280 × 600–1000）
+        var minWidth = Math.Min(MinWidthDip, _manifest.WindowWidth);
+        var minHeight = Math.Min(MinHeightDip, _manifest.WindowHeight);
 
-        var clientW = (int)Math.Round(Math.Min(DesignWidthDip, maxClientW) * scale);
-        var clientH = (int)Math.Round(Math.Min(DesignHeightDip, maxClientH) * scale);
+        // 屏幕放不下时按工作区收缩（预留标题栏与任务栏）
+        var maxClientW = Math.Max(minWidth, (int)Math.Round(work.Width / scale) - 40);
+        var maxClientH = Math.Max(minHeight, (int)Math.Round(work.Height / scale) - 80);
+
+        var clientW = (int)Math.Round(Math.Min(_manifest.WindowWidth, maxClientW) * scale);
+        var clientH = (int)Math.Round(Math.Min(_manifest.WindowHeight, maxClientH) * scale);
         appWindow.ResizeClient(new SizeInt32(clientW, clientH));
 
         appWindow.Move(new PointInt32(
@@ -91,8 +93,8 @@ public sealed partial class MainWindow : Window
 
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.PreferredMinimumWidth = (int)Math.Round(MinWidthDip * scale);
-            presenter.PreferredMinimumHeight = (int)Math.Round(MinHeightDip * scale);
+            presenter.PreferredMinimumWidth = (int)Math.Round(minWidth * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Round(minHeight * scale);
             // 若要求窗口尺寸严格固定（永远等于页面、不可拖拽缩放），取消下一行注释：
             // presenter.IsResizable = false;
         }
