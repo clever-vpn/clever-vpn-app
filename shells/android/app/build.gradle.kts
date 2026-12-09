@@ -40,6 +40,11 @@ android {
         }
     }
 
+    // bridge@4 的 appInfo 用 BuildConfig.VERSION_NAME/VERSION_CODE；AGP 8 默认不生成。
+    buildFeatures {
+        buildConfig = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
