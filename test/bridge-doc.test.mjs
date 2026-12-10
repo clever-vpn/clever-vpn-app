@@ -56,5 +56,5 @@ test('sdk/bridge.d.ts 的方法与版本 == gate 契约', () => {
     if (m) names.add(m[1]);
   }
   assert.deepEqual([...names].sort(), [...BRIDGE_METHODS].sort());
-  assert.match(section, /bridge:\s*'4'/);
+  assert.match(section, /bridge:\s*'5'/);
 });

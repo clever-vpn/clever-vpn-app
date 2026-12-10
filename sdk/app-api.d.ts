@@ -144,6 +144,7 @@ export interface AppApi {
   quote(planId: string, promoCode?: string): Promise<Quote>;
   orders(limit?: number, cursor?: string): Promise<OrdersPage>;
   createOrder(payload: Record<string, unknown>): Promise<Order>;
+  iapOrder(payload: { platform: 'apple' | 'google'; product_id: string; receipt: string }): Promise<{ order_code: string; status: string }>;
   order(code: string): Promise<Order>;
 
   gifts(promotionId?: number | string): Promise<GiftsPage>;

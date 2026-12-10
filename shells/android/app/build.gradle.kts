@@ -40,7 +40,7 @@ android {
         }
     }
 
-    // bridge@4 的 appInfo 用 BuildConfig.VERSION_NAME/VERSION_CODE；AGP 8 默认不生成。
+    // bridge@5 的 appInfo 用 BuildConfig.VERSION_NAME/VERSION_CODE；AGP 8 默认不生成。
     buildFeatures {
         buildConfig = true
     }
@@ -85,6 +85,9 @@ dependencies {
     implementation("net.clever-vpn:clever-vpn-android-kit:$kitVersion")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // bridge@5 的内购：Google Play Billing（一次性商品 INAPP）。
+    // 固定 8.3.0：9.x 的 ktx 用 Kotlin 2.3 metadata（本项目 Kotlin 2.1.20 读不了）。
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 

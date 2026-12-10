@@ -29,6 +29,14 @@ public interface IShellBackend
     /// <summary>`base` 由壳持有（dist/manifest.json 的 crm.base），页面不能指定。</summary>
     Task<CrmResult> CrmRequestAsync(CrmRequest request);
 
+    /// <summary>
+    /// 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，但四个方法都必须在 bridge 上存在。
+    /// </summary>
+    Task<IReadOnlyList<StoreProductInfo>> StoreProductsAsync(IReadOnlyList<string> productIds);
+    Task<StorePurchaseResult> StorePurchaseAsync(string productId, string accountToken);
+    Task StoreFinishAsync(string transactionId);
+    Task<IReadOnlyList<StorePendingPurchase>> StorePendingAsync();
+
     /// <summary>任何状态变化时触发；App 负责把它翻成 bridge 的 state 事件。</summary>
     event EventHandler? StateChanged;
 

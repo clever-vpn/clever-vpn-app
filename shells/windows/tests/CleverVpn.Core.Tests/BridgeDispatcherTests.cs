@@ -13,11 +13,16 @@ public sealed class BridgeDispatcherTests
         public string? LastProtocol;
         public SplitResult? LastSplit;
         public int? LastLine;
+        public IReadOnlyList<string>? LastProductIds;
+        public (string ProductId, string AccountToken)? LastPurchase;
+        public string? LastFinished;
+        public StorePurchaseResult Purchase = StorePurchaseResult.Cancelled();
+        public IReadOnlyList<StorePendingPurchase> Pending = Array.Empty<StorePendingPurchase>();
 
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
 
-        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("4", "windows", null));
+        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("5", "windows", null));
         public Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public Task ActivateAsync(string key) => Task.CompletedTask;
         public Task DeactivateAsync() => Task.CompletedTask;
@@ -40,6 +45,27 @@ public sealed class BridgeDispatcherTests
         public Task<IReadOnlyList<LogLineInfo>> LogsAsync(int limit) =>
             Task.FromResult<IReadOnlyList<LogLineInfo>>(new[] { new LogLineInfo(1, "info", "mock") });
 
+        public Task<IReadOnlyList<StoreProductInfo>> StoreProductsAsync(IReadOnlyList<string> productIds)
+        {
+            LastProductIds = productIds;
+            return Task.FromResult<IReadOnlyList<StoreProductInfo>>(
+                new[] { new StoreProductInfo("pro.monthly", "月付", "$4.99", "USD") });
+        }
+
+        public Task<StorePurchaseResult> StorePurchaseAsync(string productId, string accountToken)
+        {
+            LastPurchase = (productId, accountToken);
+            return Task.FromResult(Purchase);
+        }
+
+        public Task StoreFinishAsync(string transactionId)
+        {
+            LastFinished = transactionId;
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<StorePendingPurchase>> StorePendingAsync() => Task.FromResult(Pending);
+
         public void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -55,15 +81,16 @@ public sealed class BridgeDispatcherTests
         JsonSerializer.Serialize(new { id, method, args });
 
     [Fact]
-    public void Methods_is_the_16_method_whitelist()
+    public void Methods_is_the_20_method_whitelist()
     {
-        Assert.Equal(16, BridgeDispatcher.Methods.Length);
+        Assert.Equal(20, BridgeDispatcher.Methods.Length);
         Assert.Equal(
             new[]
             {
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-                "crmRequest", "logs", "appInfo",
+                "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
+                "storePending",
             },
             BridgeDispatcher.Methods);
     }
@@ -74,7 +101,7 @@ public sealed class BridgeDispatcherTests
         var (root, _) = await Call(Req("17", "capabilities"));
         Assert.Equal("17", root.GetProperty("id").GetString());
         Assert.True(root.GetProperty("ok").GetBoolean());
-        Assert.Equal("4", root.GetProperty("result").GetProperty("bridge").GetString());
+        Assert.Equal("5", root.GetProperty("result").GetProperty("bridge").GetString());
         Assert.Equal("windows", root.GetProperty("result").GetProperty("platform").GetString());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("result").GetProperty("store").ValueKind);
     }
@@ -222,6 +249,98 @@ public sealed class BridgeDispatcherTests
         Assert.Equal("disconnected", root.GetProperty("payload").GetProperty("status").GetString());
     }
 
+    // ── 商店（bridge@5）────────────────────────────────────
+
+    [Fact]
+    public async Task StoreProducts_validates_and_passes_ids()
+    {
+        var (missing, _) = await Call(Req("20", "storeProducts"));
+        Assert.False(missing.GetProperty("ok").GetBoolean());
+
+        var (empty, _) = await Call(Req("21", "storeProducts", new { productIds = Array.Empty<string>() }));
+        Assert.False(empty.GetProperty("ok").GetBoolean());
+
+        var (wrongType, _) = await Call(Req("22", "storeProducts", new { productIds = new[] { 1 } }));
+        Assert.False(wrongType.GetProperty("ok").GetBoolean());
+
+        var (root, backend) = await Call(Req("23", "storeProducts", new { productIds = new[] { "pro.monthly", "pro.monthly" } }));
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Single(backend.LastProductIds!);
+        Assert.Equal("pro.monthly", backend.LastProductIds![0]);
+        var product = root.GetProperty("result").GetProperty("products")[0];
+        Assert.Equal("pro.monthly", product.GetProperty("id").GetString());
+        Assert.Equal("月付", product.GetProperty("title").GetString());
+        Assert.Equal("$4.99", product.GetProperty("displayPrice").GetString());
+        Assert.Equal("USD", product.GetProperty("currency").GetString());
+    }
+
+    [Fact]
+    public async Task StorePurchase_passes_args_and_encodes_purchased()
+    {
+        var backend = new FakeBackend
+        {
+            Purchase = StorePurchaseResult.Purchased("apple", "pro.monthly", "jws", "2000000123"),
+        };
+        var response = await new BridgeDispatcher(backend).HandleAsync(
+            Req("24", "storePurchase", new { productId = "pro.monthly", accountToken = "token-1" }));
+        var root = JsonDocument.Parse(response).RootElement;
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("pro.monthly", backend.LastPurchase?.ProductId);
+        Assert.Equal("token-1", backend.LastPurchase?.AccountToken);
+        var result = root.GetProperty("result");
+        Assert.Equal("purchased", result.GetProperty("status").GetString());
+        Assert.Equal("apple", result.GetProperty("platform").GetString());
+        Assert.Equal("jws", result.GetProperty("receipt").GetString());
+        Assert.Equal("2000000123", result.GetProperty("transactionId").GetString());
+    }
+
+    [Fact]
+    public async Task StorePurchase_cancelled_has_only_status()
+    {
+        var (root, _) = await Call(Req("25", "storePurchase", new { productId = "pro.monthly", accountToken = "token-1" }));
+        var result = root.GetProperty("result");
+        Assert.Equal("cancelled", result.GetProperty("status").GetString());
+        Assert.False(result.TryGetProperty("platform", out _));
+        Assert.False(result.TryGetProperty("receipt", out _));
+    }
+
+    [Fact]
+    public async Task StorePurchase_requires_product_and_account_token()
+    {
+        var (noProduct, _) = await Call(Req("26", "storePurchase", new { accountToken = "token-1" }));
+        Assert.False(noProduct.GetProperty("ok").GetBoolean());
+
+        var (noToken, _) = await Call(Req("27", "storePurchase", new { productId = "pro.monthly" }));
+        Assert.False(noToken.GetProperty("ok").GetBoolean());
+    }
+
+    [Fact]
+    public async Task StoreFinish_passes_transaction_id()
+    {
+        var (missing, _) = await Call(Req("28", "storeFinish"));
+        Assert.False(missing.GetProperty("ok").GetBoolean());
+
+        var (root, backend) = await Call(Req("29", "storeFinish", new { transactionId = "2000000123" }));
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("2000000123", backend.LastFinished);
+    }
+
+    [Fact]
+    public async Task StorePending_returns_purchases()
+    {
+        var backend = new FakeBackend
+        {
+            Pending = new[] { new StorePendingPurchase("apple", "pro.monthly", "jws", "1") },
+        };
+        var response = await new BridgeDispatcher(backend).HandleAsync(Req("30", "storePending"));
+        var root = JsonDocument.Parse(response).RootElement;
+        var purchase = root.GetProperty("result").GetProperty("purchases")[0];
+        Assert.Equal("apple", purchase.GetProperty("platform").GetString());
+        Assert.Equal("pro.monthly", purchase.GetProperty("productId").GetString());
+        Assert.Equal("jws", purchase.GetProperty("receipt").GetString());
+        Assert.Equal("1", purchase.GetProperty("transactionId").GetString());
+    }
+
     private sealed class ThrowingBackend : FakeBackendBase
     {
         private readonly ShellErrorKind _kind;
@@ -241,7 +360,7 @@ public sealed class BridgeDispatcherTests
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
         protected void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
-        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("4", "windows", null));
+        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("5", "windows", null));
         public virtual Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public virtual Task ActivateAsync(string key) => Task.CompletedTask;
         public virtual Task DeactivateAsync() => Task.CompletedTask;
@@ -256,6 +375,13 @@ public sealed class BridgeDispatcherTests
         public virtual Task OpenAsync(string url) => Task.CompletedTask;
         public virtual Task<CrmResult> CrmRequestAsync(CrmRequest request) => Task.FromResult(new CrmResult(200, "{}"));
         public virtual Task<IReadOnlyList<LogLineInfo>> LogsAsync(int limit) => Task.FromResult<IReadOnlyList<LogLineInfo>>(Array.Empty<LogLineInfo>());
+        public virtual Task<IReadOnlyList<StoreProductInfo>> StoreProductsAsync(IReadOnlyList<string> productIds) =>
+            Task.FromResult<IReadOnlyList<StoreProductInfo>>(Array.Empty<StoreProductInfo>());
+        public virtual Task<StorePurchaseResult> StorePurchaseAsync(string productId, string accountToken) =>
+            Task.FromResult(StorePurchaseResult.Cancelled());
+        public virtual Task StoreFinishAsync(string transactionId) => Task.CompletedTask;
+        public virtual Task<IReadOnlyList<StorePendingPurchase>> StorePendingAsync() =>
+            Task.FromResult<IReadOnlyList<StorePendingPurchase>>(Array.Empty<StorePendingPurchase>());
     }
 }
 

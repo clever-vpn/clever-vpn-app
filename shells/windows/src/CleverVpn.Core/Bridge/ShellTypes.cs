@@ -81,6 +81,44 @@ public sealed record LogLineInfo(
     [property: JsonPropertyName("level")] string Level,
     [property: JsonPropertyName("message")] string Message);
 
+// ── 商店（bridge@5）────────────────────────────────────────
+
+/// <summary>`storeProducts` 的一个商品；价格用商店给的本地化字符串。</summary>
+public sealed record StoreProductInfo(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("displayPrice")] string DisplayPrice,
+    [property: JsonPropertyName("currency")] string Currency);
+
+/// <summary>
+/// `storePurchase` 的结果：已付款（带待服务端记账的凭据）或用户取消。
+/// 取消时只序列化 `status`，不把空字段带给页面。
+/// </summary>
+public sealed record StorePurchaseResult(
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("platform"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Platform = null,
+    [property: JsonPropertyName("productId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ProductId = null,
+    [property: JsonPropertyName("receipt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Receipt = null,
+    [property: JsonPropertyName("transactionId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? TransactionId = null)
+{
+    public static StorePurchaseResult Cancelled() => new("cancelled");
+
+    public static StorePurchaseResult Purchased(
+        string platform, string productId, string receipt, string transactionId) =>
+        new("purchased", platform, productId, receipt, transactionId);
+}
+
+/// <summary>`storePending` 的一个元素：商店侧已付款、但还没交给 CRM 记账的交易。</summary>
+public sealed record StorePendingPurchase(
+    [property: JsonPropertyName("platform")] string Platform,
+    [property: JsonPropertyName("productId")] string ProductId,
+    [property: JsonPropertyName("receipt")] string Receipt,
+    [property: JsonPropertyName("transactionId")] string TransactionId);
+
 public sealed record BridgeErrorBody(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message);

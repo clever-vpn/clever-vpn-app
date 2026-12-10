@@ -1,13 +1,14 @@
 import Foundation
 
-/// bridge@4 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
+/// bridge@5 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
 /// 与 Windows 的 `CleverVpn.Core.Bridge.BridgeDispatcher` 同构（同一份 docs/BRIDGE.md）。
 @MainActor
 public final class BridgeDispatcher {
     public static let methods = [
         "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-        "crmRequest", "logs", "appInfo",
+        "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
+        "storePending",
     ]
 
     private static let protocols: Set<String> = [
@@ -106,6 +107,20 @@ public final class BridgeDispatcher {
         case "logs":
             let limit = min(max((args?["limit"] as? Int) ?? 500, 1), 1000)
             return ["logs": await backend.logs(limit: limit).map { $0.json }]
+        case "storeProducts":
+            let products = try await backend.storeProducts(productIds: try requireProductIds(args))
+            return ["products": products.map { $0.json }]
+        case "storePurchase":
+            let outcome = try await backend.storePurchase(
+                productId: try requireString(args, "productId"),
+                accountToken: try requireString(args, "accountToken")
+            )
+            return outcome.json
+        case "storeFinish":
+            try await backend.storeFinish(transactionId: try requireString(args, "transactionId"))
+            return nil
+        case "storePending":
+            return ["purchases": try await backend.storePending().map { $0.json }]
         default:
             throw ShellError.internalError("未知方法 \(method)")
         }
@@ -140,6 +155,27 @@ public final class BridgeDispatcher {
             throw ShellError.internalError("只允许 https 链接")
         }
         return raw
+    }
+
+    /// 商品 id 列表：非空字符串数组、最多 100 个、去重；不接受页面传别的形状。
+    private func requireProductIds(_ args: [String: Any]?) throws -> [String] {
+        guard let raw = args?["productIds"] as? [Any], !raw.isEmpty else {
+            throw ShellError.internalError("缺少参数 productIds")
+        }
+        guard raw.count <= 100 else {
+            throw ShellError.internalError("productIds 一次最多 100 个")
+        }
+        var ids: [String] = []
+        for value in raw {
+            guard let id = value as? String, !id.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw ShellError.internalError("productIds 必须是非空字符串数组")
+            }
+            guard id.count <= 200 else {
+                throw ShellError.internalError("商品 id 过长")
+            }
+            if !ids.contains(id) { ids.append(id) }
+        }
+        return ids
     }
 
     private func parseCrmRequest(_ args: [String: Any]?) throws -> CrmRequestInfo {

@@ -189,7 +189,7 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 | `web.index` | `web/index.html` 存在 |
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |
 | `assets.no-external` | 不得引用任何外部 URL（CDN / 字体 / 图片 / import） |
-| `bridge.methods` | 只调用 `bridge@4` 的 16 个方法；不得直接碰原生注入点 |
+| `bridge.methods` | 只调用 `bridge@5` 的 20 个方法（含 `storeProducts`/`storePurchase`/`storeFinish`/`storePending`）；不得直接碰原生注入点 |
 | `bridge.state-on-load` | 加载后必须调一次 `state()`（事件不会重放） |
 | `bridge.error-copy` | 5 个错误码都有用户可见文案 |
 | `bridge.frozen-neutral` | `FROZEN` 必须中性（不得出现违规/封禁） |
@@ -254,6 +254,29 @@ Android 的产物是**两个 ABI 的 APK**（arm64-v8a / armeabi-v7a）+ 一个 
 没配就下载 Release 里的 `.aab`，在 Play Console **手工上传**。前提是先配 `ANDROID_KEYSTORE_*` 完成签名。
 细节见 [`RELEASE.md`](RELEASE.md)。
 
+## 六点五、商店内购：商店价只用于商店支付
+
+App Store / Google Play 分发的版本，数字商品必须走各自内购。App 会按**安装来源**识别：
+
+- iOS / TestFlight → Apple；macOS MAS（有 App Store receipt）→ Apple；macOS 直发 → Web；
+- Android 从 Google Play 安装（installer = `com.android.vending`）→ Google Play；侧载/直装 → Web；
+- Windows / 浏览器 → Web。
+
+商店模式下：
+
+- **不显示 Plan 价**（CRM 的 `price_minor` / `display_price_minor` 仍只服务网页收银台），
+  显示 StoreKit / Play Billing 返回的本地化商店价（`displayPrice` / `formattedPrice`），原样展示、不换算。
+- 商店商品由租户在 App Store Connect / Play Console 创建，把商品 ID 填到 CRM 套餐的
+  `store_product_id.apple` / `.google`；哪个平台没填，该套餐在该商店就不可买。
+- 商店内购没有网页促销/划线价；支付页是最终价格。
+- 商店版本**不出现网页收银台/支付链接**；识别失败时显示不可购买并重试，不回退 Web。
+- 支付流程：客户端完成 StoreKit/Play 支付 → 把收据交 CRM → CRM 回源 Apple/Google 验证
+  （商品、账号、金额以商店为准）→ 同一个发货函数下发权益；Apple 客户端 finish，Google CRM consume。
+- 本模板按 CRM 的一次性商品模型：不做自动续订、Restore、商店侧升降级。
+
+Studio 的预览/试运行可以在工具栏切换 Web / Apple / Google：预览全 mock；试运行只有 Web 走真 CRM，
+商店通道只做界面预览（浏览器没有 StoreKit/Play，真实商店支付请用 TestFlight / Play 内测验证）。
+
 ## 七、发布前清单（上架商店那一次）
 
 - [ ] `links.privacy` 已填，且不是平台默认（Apple / Google 都要求）
@@ -263,4 +286,6 @@ Android 的产物是**两个 ABI 的 APK**（arm64-v8a / armeabi-v7a）+ 一个 
 - [ ] `app/assets/icon.png` 是最终图标（无 alpha、1024²）
 - [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致；`macos_ex`（直发）默认 `macos + ".ex"`
 - [ ] `app.lock.json.crm` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`
+- [ ] App Store / Play 商品已创建并可用，CRM 套餐的 `store_product_id` 与商品 ID 一致；商店价已核对
+- [ ] 商店渠道的构建里没有网页收银台/外链（App 会自动隐藏，仍建议真机点一遍）
 - [ ] 跑一遍 `node scripts/build.mjs --check`（`RELEASE_TAG=v1.0.0 node scripts/build.mjs --check` 会按出包口径卡）

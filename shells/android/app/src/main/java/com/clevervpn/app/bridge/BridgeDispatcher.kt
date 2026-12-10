@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * bridge@4 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
+ * bridge@5 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
  * 与 Windows / macOS 的实现同构（同一份 docs/BRIDGE.md）。
  */
 class BridgeDispatcher(private val backend: ShellBackend) {
@@ -64,6 +64,22 @@ class BridgeDispatcher(private val backend: ShellBackend) {
             val limit = (args?.optInt("limit", 500) ?: 500).coerceIn(1, 1000)
             JSONObject().put("logs", JSONArray(backend.logs(limit).map { it.toJson() }))
         }
+        "storeProducts" -> JSONObject().put(
+            "products",
+            JSONArray(backend.storeProducts(requireProductIds(args)).map { it.toJson() }),
+        )
+        "storePurchase" -> backend.storePurchase(
+            requireString(args, "productId"),
+            requireString(args, "accountToken"),
+        ).toJson()
+        "storeFinish" -> {
+            backend.storeFinish(requireString(args, "transactionId"))
+            null
+        }
+        "storePending" -> JSONObject().put(
+            "purchases",
+            JSONArray(backend.storePending().map { it.toJson() }),
+        )
         else -> throw ShellException(ShellErrorKind.INTERNAL, "未知方法 $method")
     }
 
@@ -93,6 +109,24 @@ class BridgeDispatcher(private val backend: ShellBackend) {
             throw ShellException(ShellErrorKind.INTERNAL, "只允许 https 链接")
         }
         return value
+    }
+
+    /** 商品 id 列表：非空字符串数组、最多 100 个、去重；不接受页面传别的形状。 */
+    private fun requireProductIds(args: JSONObject?): List<String> {
+        val array = args?.optJSONArray("productIds")
+            ?: throw ShellException(ShellErrorKind.INTERNAL, "缺少参数 productIds")
+        if (array.length() == 0) throw ShellException(ShellErrorKind.INTERNAL, "缺少参数 productIds")
+        if (array.length() > 100) throw ShellException(ShellErrorKind.INTERNAL, "productIds 一次最多 100 个")
+        val ids = LinkedHashSet<String>()
+        for (index in 0 until array.length()) {
+            val value = array.opt(index)
+            if (value !is String || value.isBlank()) {
+                throw ShellException(ShellErrorKind.INTERNAL, "productIds 必须是非空字符串数组")
+            }
+            if (value.length > 200) throw ShellException(ShellErrorKind.INTERNAL, "商品 id 过长")
+            ids += value
+        }
+        return ids.toList()
     }
 
     private fun parseCrmRequest(args: JSONObject?): CrmRequestInfo {
@@ -146,7 +180,8 @@ class BridgeDispatcher(private val backend: ShellBackend) {
         val METHODS = listOf(
             "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-            "crmRequest", "logs", "appInfo",
+            "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
+            "storePending",
         )
         private val PROTOCOLS = setOf("auto", "udpTunnel", "udpFast", "udpStable", "tcpFast", "tcpStable")
         private val ALLOWED_HEADERS = setOf("authorization", "accept", "content-type")

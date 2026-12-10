@@ -10,7 +10,12 @@ import com.clevervpn.app.bridge.ShellErrorKind
 import com.clevervpn.app.bridge.ShellException
 import com.clevervpn.app.bridge.SplitInfo
 import com.clevervpn.app.bridge.StateInfo
+import com.clevervpn.app.bridge.StorePendingPurchase
+import com.clevervpn.app.bridge.StoreProductInfo
+import com.clevervpn.app.bridge.StorePurchaseResult
 import com.clevervpn.app.shell.AppManifest
+import com.clevervpn.app.store.PlayBillingStore
+import com.clevervpn.app.store.StoreEnvironment
 import com.clevervpn.kit.VpnClient
 import com.clevervpn.kit.common.CleverVpnError
 import com.clevervpn.kit.common.DomainRule
@@ -38,7 +43,12 @@ class KitBackend(
     private val manifest: AppManifest,
     private val ensureVpnPermission: suspend () -> Unit,
     private val openExternal: (String) -> Unit,
+    installerPackage: String?,
+    private val billing: PlayBillingStore,
 ) : ShellBackend {
+
+    /** 安装来源 → 商店渠道。KitBackend 没有 Context，installer 由 MainActivity 算好传进来。 */
+    private val store: String? = StoreEnvironment.storeForInstaller(installerPackage)
 
     override var onLog: ((List<LogInfo>) -> Unit)? = null
     private val logScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -84,9 +94,9 @@ class KitBackend(
     }
 
     override suspend fun capabilities(): JSONObject = JSONObject()
-        .put("bridge", "4")
+        .put("bridge", "5")
         .put("platform", "android")
-        .put("store", JSONObject.NULL)
+        .put("store", store ?: JSONObject.NULL)
 
     override suspend fun appInfo(): JSONObject = JSONObject()
         .put("version", com.clevervpn.app.BuildConfig.VERSION_NAME)
@@ -220,6 +230,25 @@ class KitBackend(
             throw ShellException(ShellErrorKind.NETWORK, e.message ?: "CRM 请求失败")
         }
     }
+
+    // ── 商店（bridge@5）─────────────────────────────────────
+
+    override suspend fun storeProducts(productIds: List<String>): List<StoreProductInfo> =
+        if (store == StoreEnvironment.GOOGLE) billing.products(productIds) else emptyList()
+
+    override suspend fun storePurchase(productId: String, accountToken: String): StorePurchaseResult {
+        if (store != StoreEnvironment.GOOGLE) {
+            throw ShellException(ShellErrorKind.INTERNAL, "当前不是 Google Play 安装版本，无法内购")
+        }
+        return billing.purchase(productId, accountToken)
+    }
+
+    override suspend fun storeFinish(transactionId: String) {
+        // 客户端不 acknowledge/consume：Play 一次性商品由 CRM 服务端 consume。
+    }
+
+    override suspend fun storePending(): List<StorePendingPurchase> =
+        if (store == StoreEnvironment.GOOGLE) billing.pending() else emptyList()
 
     // ── 映射 ─────────────────────────────────────────────────
 

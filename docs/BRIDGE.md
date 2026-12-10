@@ -1,11 +1,13 @@
-# Bridge 契约 `bridge@4`
+# Bridge 契约 `bridge@5`
 
 壳（原生）与 UI（`web/`）之间**唯一**的接口。UI 不直接接触核心库，核心也不认识 UI。
 
-> 版本：`4`。**首版壳尚未发布 ⇒ 不保留 @1/@2 兼容**。一旦有壳发布，破坏性变更按
+> 版本：`5`。**首版壳尚未发布 ⇒ 不保留 @1/@2 兼容**。一旦有壳发布，破坏性变更按
 > “旧版至少保留一个 App 发布周期”处理。
 >
 > @4 在 @3 上新增 `appInfo`：页面查询当前 App 的版本与构建号（设置页“关于”）。
+>
+> @5 在 @4 上新增商店内购：`capabilities.store`、`storeProducts` / `storePurchase` / `storeFinish` / `storePending`；收据只由服务端回源验证，页面只负责展示/发起。
 >
 > @3 在 @2 上新增 `crmRequest`：CRM 请求改由 shell → kit → libbox 完成（libbox 复用
 > cf-api 的“优选 IP → A 记录 → 域名”拨号），WebView 不再直连 CRM。
@@ -14,7 +16,7 @@
 > `clever-vpn-docs` 的 `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
 > @2 里线路是**壳的一等概念**，页面只说“选哪条线路”，不碰节点。
 
-## 1. 方法与类型（16 个，全部返回 Promise）
+## 1. 方法与类型（20 个，全部返回 Promise）
 
 ```ts
 interface Line {
@@ -77,8 +79,26 @@ interface AppInfo {
   build: string;                // 平台构建号：Android versionCode / Apple CFBundleVersion / Windows 第 4 段
 }
 
+interface StoreProduct {
+  id: string;
+  title: string;
+  displayPrice: string;        // 商店本地化价格，原样展示
+  currency: string;
+}
+
+interface StorePurchase {
+  platform: 'apple' | 'google';
+  productId: string;
+  receipt: string;             // Apple StoreKit 2 JWS / Google purchaseToken
+  transactionId: string;
+}
+
+type StorePurchaseResult =
+  | { status: 'purchased'; platform: 'apple' | 'google'; productId: string; receipt: string; transactionId: string }
+  | { status: 'cancelled' };
+
 interface Bridge {
-  capabilities(): Promise<{ bridge: '4'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
+  capabilities(): Promise<{ bridge: '5'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
   appInfo(): Promise<AppInfo>;  // 当前 App 的版本与构建号；设置页“关于”用
   activate(key: string): Promise<void>;   // key = GET /subscription 的 code；**不得展示 / 记录 / 进 URL**
   deactivate(): Promise<void>;
@@ -93,6 +113,11 @@ interface Bridge {
   open?(url: string): Promise<void>;      // 可选能力；只收 https，交给系统浏览器
   crmRequest(req: CrmRequest): Promise<CrmResponse>; // CRM 的唯一网络出口（见下）
   logs(opts?: { limit?: number }): Promise<{ logs: KitLogLine[] }>; // kit 最近日志快照
+  storeProducts(input: { productIds: string[] }): Promise<{ products: StoreProduct[] }>;
+  storePurchase(input: { productId: string; accountToken: string }): Promise<StorePurchaseResult>;
+  storeFinish(input: { transactionId: string }): Promise<void>; // Apple finish；Google no-op（CRM consume）
+  storePending(): Promise<{ purchases: StorePurchase[] }>;      // Apple 未完成交易补交
+
   on(evt: 'state', cb: (s: State) => void): void;
   on(evt: 'log', cb: (line: KitLogLine) => void): void;
 }
@@ -165,10 +190,14 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 
 ### 到 kit 的映射（壳内部，不进契约）
 
-| bridge@4 | kit |
+| bridge@5 | kit |
 |---|---|
 | `capabilities` | 平台常量 + 安装来源（StoreKit / Play Billing / 直装） |
 | `appInfo` | App 版本 + 平台构建号（Bundle/versionCode/package version） |
+| `storeProducts` | StoreKit 2 `Product` / Play Billing `ProductDetails`（本地化价格） |
+| `storePurchase` | StoreKit 2 `purchase` / Play Billing `launchBillingFlow`；返回收据 |
+| `storeFinish` | Apple `Transaction.finish`；Google no-op（CRM consume） |
+| `storePending` | Apple `Transaction.unfinished` / Google `queryPurchases` |
 | `activate` / `deactivate` | `VpnClient.activate` / `deactivate` |
 | `lines` | `refreshLines` + `getCachedLines` |
 | `setLine` | `updateLine` |
@@ -183,7 +212,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 
 | 必须 | 说明 |
 |---|---|
-| **方法白名单** | 仅本文件 §1 的 16 个字符串；下划线开头的数据字段不是方法 |
+| **方法白名单** | 仅本文件 §1 的 20 个字符串；下划线开头的数据字段不是方法 |
 | **资源目录白名单** | 只允许加载内置资源目录 + `kit://line-icon/…` |
 | **内部导航锁** | 页面之间只允许相对路径；`window.open` / 外部跳转一律拦下 |
 | **外链只走系统浏览器** | 客服 / 官网 / 条款 / 收银台只能由 `open()` 打开（页面有降级分支） |
@@ -204,7 +233,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 | 文件 | 是什么 | 谁用 |
 |---|---|---|
 | `sdk/web/shell-guard.js` | **壳缺失守卫**：只提供 fail-closed 的 `window.bridge` + 不可关闭提示 | 浏览器直开/旧壳缺席；构建注入 `dist/web`，**不模拟连接** |
-| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@4（含错误码、慢网/断网/空线路/流量、`crmRequest`、`appInfo`） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
+| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@5（含错误码、慢网/断网/空线路/流量、`crmRequest`、`appInfo`、商店 IAP） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
 
 - 两者都不覆盖真壳：真壳注入的 `window.bridge` 存在时都直接 return。
 - `shell-guard.js` **不伪造**线路或已连接状态；没有壳就是不可用。
