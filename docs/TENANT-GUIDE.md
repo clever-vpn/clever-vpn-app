@@ -274,6 +274,8 @@ App Store / Google Play 分发的版本，数字商品必须走各自内购。Ap
   （商品、账号、金额以商店为准）→ 同一个发货函数下发权益；Apple 客户端 finish，Google CRM consume。
 - 本模板按 CRM 的一次性商品模型：不做自动续订、Restore、商店侧升降级。
 
+升级模版（左上角菜单 → 模版版本）会同步**未被你改过**的标准页面；`plans.html` 里有商店支付分支，升级后预览/试运行切 Apple/Google 才会显示商店价和商店按钮。若你改过 `plans.html`，升级会提示需手动处理，不会覆盖。
+
 Studio 的预览/试运行可以在工具栏切换 Web / Apple / Google：预览全 mock；试运行只有 Web 走真 CRM，
 商店通道只做界面预览（浏览器没有 StoreKit/Play，真实商店支付请用 TestFlight / Play 内测验证）。
 

@@ -359,6 +359,13 @@ test('商店：显示商店价而不是 Plan 价，购买走 IAP → 订阅生�
   await expect(month).not.toContainText('¥12.00');
   await expect(month).not.toContainText('续订 8 折');
   await expect(month.locator('button')).toHaveText('在 App Store 购买');
+  // 商店模式不能出现网页支付方式选择（更不能用 Plan 价/支付宝微信）
+  await expect(page.locator('.sheet')).toHaveCount(0);
+  await expect(page.locator('#cards')).not.toContainText('支付宝');
+  await expect(page.locator('#cards')).not.toContainText('微信');
+  const blocked = page.locator('[data-studio-id="plans.card.p_blocked"]');
+  await expect(blocked.locator('button')).toBeDisabled();
+  await expect(blocked).toContainText('当前商店未上架');
 
   await month.locator('button').click();
   await expect(page.locator('#paybox')).toContainText('订阅已生效');
