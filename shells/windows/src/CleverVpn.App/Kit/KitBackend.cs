@@ -103,7 +103,7 @@ public sealed class KitBackend : IShellBackend
     }
 
     public Task<CapabilitiesResult> CapabilitiesAsync() =>
-        Task.FromResult(new CapabilitiesResult("4", "windows", null));
+        Task.FromResult(new CapabilitiesResult("5", "windows", null));
 
     public Task<AppInfoResult> AppInfoAsync()
     {
@@ -243,6 +243,21 @@ public sealed class KitBackend : IShellBackend
             throw new ShellException(ShellErrorKind.Network, e.Message);
         }
     }
+
+    // ── 商店（bridge@5）──────────────────────────────────────
+
+    // Windows 没有应用内购：MSIX 商店包也不卖 IAP 商品。四个方法必须在 bridge 上存在，
+    // 但一律 fail-closed（空列表 / 明确的“仅 Apple/Google”错误），不能让页面以为能买。
+    public Task<IReadOnlyList<StoreProductInfo>> StoreProductsAsync(IReadOnlyList<string> productIds) =>
+        Task.FromResult<IReadOnlyList<StoreProductInfo>>(Array.Empty<StoreProductInfo>());
+
+    public Task<StorePurchaseResult> StorePurchaseAsync(string productId, string accountToken) =>
+        throw ShellException.Internal("仅 Apple / Google 商店支持内购");
+
+    public Task StoreFinishAsync(string transactionId) => Task.CompletedTask;
+
+    public Task<IReadOnlyList<StorePendingPurchase>> StorePendingAsync() =>
+        Task.FromResult<IReadOnlyList<StorePendingPurchase>>(Array.Empty<StorePendingPurchase>());
 
     // ── 映射 ─────────────────────────────────────────────────
 

@@ -39,12 +39,35 @@ test('mock 不提供白名单以外的方法（页面只能走 bridge）', () =>
   }
 });
 
-test('capabilities 返回 bridge@4 与平台', async () => {
+test('capabilities 返回 bridge@5 与平台', async () => {
   const win = run();
   const caps = await win.bridge.capabilities();
-  assert.equal(caps.bridge, '4');
+  assert.equal(caps.bridge, '5');
   assert.equal(caps.store, null);
   assert.ok(['windows', 'macos', 'android', 'ios'].includes(caps.platform));
+});
+
+test('store 配置：capabilities/商品/购买/待处理都按商店返回', async () => {
+  const win = run({ store: 'apple' });
+  const caps = await win.bridge.capabilities();
+  assert.equal(caps.store, 'apple');
+  const out = await win.bridge.storeProducts({ productIds: ['acme.month', 'acme.year'] });
+  assert.equal(out.products.length, 2);
+  assert.ok(out.products.every((p) => p.displayPrice && p.currency));
+  const purchased = await win.bridge.storePurchase({ productId: 'acme.month', accountToken: 'u' });
+  assert.equal(purchased.status, 'purchased');
+  assert.equal(purchased.platform, 'apple');
+  assert.ok(purchased.receipt);
+  await win.bridge.storeFinish({ transactionId: purchased.transactionId });
+  const pending = await win.bridge.storePending();
+  assert.equal(pending.purchases.length, 0);
+});
+
+test('非商店环境：store 为空，购买被拒', async () => {
+  const win = run();
+  const caps = await win.bridge.capabilities();
+  assert.equal(caps.store, null);
+  await assert.rejects(() => win.bridge.storePurchase({ productId: 'x', accountToken: 'u' }));
 });
 
 test('appInfo 返回版本与构建号', async () => {

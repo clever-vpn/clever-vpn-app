@@ -159,7 +159,7 @@ function plansOf(sc) {
       traffic_gb: null,
       validity_days: null,
       payment_methods: [{ id: 'alipay', label: '支付宝' }, { id: 'wechat', label: '微信支付' }],
-      store_product_id: { apple: 'acme.month' },
+      store_product_id: { apple: 'acme.month', google: 'acme_month' },
       promo_badge: hasSub ? '续订 8 折' : '首单 8 折',
       action: actionOf('p_month'),
       buyable: true,
@@ -184,7 +184,7 @@ function plansOf(sc) {
       traffic_gb: null,
       validity_days: null,
       payment_methods: [{ id: 'alipay', label: '支付宝' }],
-      store_product_id: null,
+      store_product_id: { apple: 'acme.year', google: 'acme_year' },
       promo_badge: null,
       action: actionOf('p_year'),
       buyable: true,
@@ -269,7 +269,7 @@ export function respond(input = {}) {
       sc.session = 'active';
       return ok({
         session_token: sessionToken,
-        user: { id: 1, uuid: 'u-1', email: body.email || sc.email, name: null },
+        user: { id: 1, uuid: '11111111-1111-4111-8111-111111111111', email: body.email || sc.email, name: null },
       });
     }
 
@@ -278,7 +278,7 @@ export function respond(input = {}) {
 
     case 'GET /me':
       if (anon) return fail(401, 'unauthorized', '请先登录后查看');
-      return ok({ user: { id: 1, uuid: 'u-1', email: sc.email, name: null }, referral: null });
+      return ok({ user: { id: 1, uuid: '11111111-1111-4111-8111-111111111111', email: sc.email, name: null }, referral: null });
 
     case 'GET /subscription':
       if (anon) return fail(401, 'unauthorized', '请先登录后查看');
@@ -304,6 +304,16 @@ export function respond(input = {}) {
         paid_minor: null,
         promo_code: null,
       });
+    }
+
+    case 'POST /orders/iap': {
+      if (sc.payFail) return fail(422, 'payment_unavailable', '当前商店支付暂不可用，稍后再试');
+      if (!body.platform || !body.product_id || !body.receipt) {
+        return fail(400, 'invalid_request', '缺少商店凭据');
+      }
+      sc.paid = sc.payPending ? false : true;
+      sc.lastOrder = { order_code: 'iap_new', plan_id: body.product_id, method: body.platform };
+      return ok({ order_code: 'iap_new', status: sc.paid ? 'paid' : 'pending' });
     }
 
     case 'POST /orders':
@@ -396,7 +406,7 @@ export function respond(input = {}) {
 
   if (method === 'GET' && path.startsWith('/orders/')) {
     const code = decodeURIComponent(path.slice('/orders/'.length));
-    const paid = code === 'ord_new' ? sc.paid : true;
+    const paid = code === 'ord_new' || code === 'iap_new' ? sc.paid : true;
     return ok({
       order_code: code,
       status: paid ? 'paid' : 'pending',

@@ -1,4 +1,4 @@
-/* 模拟壳（bridge@4）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
+/* 模拟壳（bridge@5）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
  * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 16 个方法
@@ -83,6 +83,8 @@
       shell: true,
       platform: platformOf(),
       store: null,
+      storeCancel: false,
+      storeFail: false,
       connect: 'ok',
       errorCode: 'NETWORK',
       activated: true,
@@ -280,7 +282,7 @@
     capabilities: function () {
       record('capabilities');
       return Promise.resolve({
-        bridge: '4',
+        bridge: '5',
         platform: cfg.platform || platformOf(),
         store: cfg.store === 'none' || !cfg.store ? null : cfg.store
       });
@@ -289,6 +291,51 @@
     appInfo: function () {
       record('appInfo');
       return Promise.resolve({ version: cfg.version || '0.0.0', build: cfg.build || '0' });
+    },
+
+    storeProducts: function (input) {
+      record('storeProducts');
+      var ids = (input && Array.isArray(input.productIds)) ? input.productIds : [];
+      var store = cfg.store;
+      if (store !== 'apple' && store !== 'google') return Promise.resolve({ products: [] });
+      var products = ids.map(function (id) {
+        var year = /year/i.test(String(id));
+        var price = store === 'apple' ? (year ? '$49.99' : '$4.99') : (year ? 'US$49.99' : 'US$4.99');
+        return {
+          id: id,
+          title: year ? '年付' : '月付',
+          displayPrice: price,
+          currency: store === 'apple' ? 'USD' : 'USD'
+        };
+      });
+      return Promise.resolve({ products: products });
+    },
+
+    storePurchase: function (input) {
+      record('storePurchase');
+      var store = cfg.store;
+      if (store !== 'apple' && store !== 'google') {
+        return Promise.reject({ code: 'INTERNAL', message: '当前不是商店环境' });
+      }
+      if (cfg.storeCancel) return Promise.resolve({ status: 'cancelled' });
+      if (cfg.storeFail) return Promise.reject({ code: 'INTERNAL', message: '商店支付失败' });
+      return Promise.resolve({
+        status: 'purchased',
+        platform: store,
+        productId: String((input && input.productId) || ''),
+        receipt: 'mock-' + store + '-receipt',
+        transactionId: 'mock-tx-1'
+      });
+    },
+
+    storeFinish: function () {
+      record('storeFinish');
+      return Promise.resolve();
+    },
+
+    storePending: function () {
+      record('storePending');
+      return Promise.resolve({ purchases: [] });
     },
 
     activate: function (key) {

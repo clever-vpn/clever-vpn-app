@@ -142,6 +142,56 @@ data class LogInfo(val time: Long, val level: String, val message: String) {
         .put("message", message)
 }
 
+/** `storeProducts` 的一个商品；价格用商店给的本地化字符串，壳不自己换算。 */
+data class StoreProductInfo(
+    val id: String,
+    val title: String,
+    val displayPrice: String,
+    val currency: String,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("displayPrice", displayPrice)
+        .put("currency", currency)
+}
+
+/** `storePurchase` 的结果：已付款（带待服务端记账的凭据）或用户取消。 */
+sealed class StorePurchaseResult {
+    data class Purchased(
+        val platform: String,
+        val productId: String,
+        val receipt: String,
+        val transactionId: String,
+    ) : StorePurchaseResult()
+
+    object Cancelled : StorePurchaseResult()
+
+    fun toJson(): JSONObject = when (this) {
+        is Purchased -> JSONObject()
+            .put("status", "purchased")
+            .put("platform", platform)
+            .put("productId", productId)
+            .put("receipt", receipt)
+            .put("transactionId", transactionId)
+        Cancelled -> JSONObject().put("status", "cancelled")
+    }
+}
+
+/** `storePending` 的一个元素：商店侧已付款、但还没交给 CRM 记账的交易。 */
+data class StorePendingPurchase(
+    val platform: String,
+    val productId: String,
+    val receipt: String,
+    val transactionId: String,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("platform", platform)
+        .put("productId", productId)
+        .put("receipt", receipt)
+        .put("transactionId", transactionId)
+}
+
 /** 壳的能力面（App 里的 KitBackend 用 VpnClient 实现；单测用假的实现）。 */
 interface ShellBackend {
     suspend fun capabilities(): JSONObject
@@ -160,5 +210,12 @@ interface ShellBackend {
     suspend fun crmRequest(request: CrmRequestInfo): CrmResultInfo
 
     suspend fun logs(limit: Int): List<LogInfo>
+
+    /** 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。 */
+    suspend fun storeProducts(productIds: List<String>): List<StoreProductInfo>
+    suspend fun storePurchase(productId: String, accountToken: String): StorePurchaseResult
+    suspend fun storeFinish(transactionId: String)
+    suspend fun storePending(): List<StorePendingPurchase>
+
     var onLog: ((List<LogInfo>) -> Unit)?
 }

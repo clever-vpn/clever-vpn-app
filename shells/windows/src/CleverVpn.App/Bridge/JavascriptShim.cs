@@ -48,6 +48,10 @@ public static class JavascriptShim
           window.bridge = {
             capabilities: function () { return send('capabilities', null); },
             appInfo: function () { return send('appInfo', null); },
+            storeProducts: function (input) { return send('storeProducts', { productIds: (input && input.productIds) || [] }); },
+            storePurchase: function (input) { return send('storePurchase', { productId: input ? input.productId : null, accountToken: input ? input.accountToken : null }); },
+            storeFinish: function (input) { return send('storeFinish', { transactionId: input ? input.transactionId : null }); },
+            storePending: function () { return send('storePending', null); },
             activate: function (key) { return send('activate', { key: key }); },
             deactivate: function () { return send('deactivate', null); },
             lines: function (opts) { return send('lines', opts && opts.refresh ? { refresh: true } : null); },

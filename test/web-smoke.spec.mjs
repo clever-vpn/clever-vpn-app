@@ -348,6 +348,43 @@ test('购买：选择支付方式 → 下单 → 打开收银台 → 轮询到�
   expect(calls.some((c) => c.req.path === '/orders/ord_new')).toBe(true);
 });
 
+test('商店：显示商店价而不是 Plan 价，购买走 IAP → 订阅生效', async ({ page }) => {
+  const sc = createScenario({ session: 'active' });
+  await openPage(page, '/plans.html', {
+    scenario: sc,
+    shell: { ...MOCK_SHELL_CONFIG, store: 'apple' },
+  });
+  const month = page.locator('[data-studio-id="plans.card.p_month"]');
+  await expect(month).toContainText('$4.99');
+  await expect(month).not.toContainText('¥12.00');
+  await expect(month).not.toContainText('续订 8 折');
+  await expect(month.locator('button')).toHaveText('在 App Store 购买');
+
+  await month.locator('button').click();
+  await expect(page.locator('#paybox')).toContainText('订阅已生效');
+  await expect(page.locator('#paybox')).toContainText('去连接');
+
+  const calls = await page.evaluate(() => window.__calls());
+  const paths = calls.filter((c) => c.method === 'crmRequest').map((c) => c.req.path);
+  expect(paths).toContain('/orders/iap');
+  expect(paths).not.toContain('/quote');
+  expect(paths).not.toContain('/orders');
+  expect(calls.some((c) => c.method === 'storePurchase')).toBe(true);
+  expect(calls.some((c) => c.method === 'storeFinish')).toBe(true);
+  expect(sc.lastOrder.method).toBe('apple');
+});
+
+test('商店：Google Play 的商店价与 CTA', async ({ page }) => {
+  const sc = createScenario({ session: 'active' });
+  await openPage(page, '/plans.html', {
+    scenario: sc,
+    shell: { ...MOCK_SHELL_CONFIG, store: 'google' },
+  });
+  const month = page.locator('[data-studio-id="plans.card.p_month"]');
+  await expect(month).toContainText('US$4.99');
+  await expect(month.locator('button')).toHaveText('在 Google Play 购买');
+});
+
 test('购买：匿名可看套餐，点击购买 → 登录', async ({ page }) => {
   await openPage(page, '/plans.html', { auth: false, scenario: createScenario({ session: 'anon' }) });
   await expect(page.locator('[data-studio-id="plans.card.p_month"] button')).toHaveText('登录后订阅');

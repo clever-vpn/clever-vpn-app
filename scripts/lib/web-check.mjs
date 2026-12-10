@@ -15,13 +15,14 @@
 export const LIMITS = { fileBytes: 1_000_000, totalBytes: 8_000_000, files: 200, depth: 3 };
 
 /** 唯一的协议版本号：web 与壳之间的 bridge 版本（docs/BRIDGE.md 与模拟壳由测试钉住） */
-export const BRIDGE_VERSION = 4;
+export const BRIDGE_VERSION = 5;
 
-/** bridge@4 方法白名单（decisions §10）；下划线开头的内部字段放行 */
+/** bridge@5 方法白名单（decisions §10）；下划线开头的内部字段放行 */
 export const BRIDGE_METHODS = [
   'capabilities', 'activate', 'deactivate', 'lines', 'setLine', 'connect',
   'disconnect', 'state', 'settings', 'setProtocol', 'setSplit', 'open', 'on',
-  'crmRequest', 'logs', 'appInfo',
+  'crmRequest', 'logs', 'appInfo', 'storeProducts', 'storePurchase', 'storeFinish',
+  'storePending',
 ];
 
 export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INTERNAL'];

@@ -18,6 +18,12 @@ public protocol ShellBackend: AnyObject {
     func open(url: String) async throws
     func crmRequest(_ request: CrmRequestInfo) async throws -> CrmResultInfo
 
+    /// 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。
+    func storeProducts(productIds: [String]) async throws -> [StoreProductInfo]
+    func storePurchase(productId: String, accountToken: String) async throws -> StorePurchaseOutcome
+    func storeFinish(transactionId: String) async throws
+    func storePending() async throws -> [StorePendingPurchase]
+
     /// 最近的 kit 日志快照（新的在前/后由壳决定，页面只按 time 排序）。
     func logs(limit: Int) async -> [LogLineInfo]
 

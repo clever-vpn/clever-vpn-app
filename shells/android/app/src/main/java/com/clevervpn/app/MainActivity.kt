@@ -26,6 +26,8 @@ import com.clevervpn.app.kit.KitBackend
 import com.clevervpn.app.shell.AppManifest
 import com.clevervpn.app.shell.BridgeShim
 import com.clevervpn.app.shell.readManifest
+import com.clevervpn.app.store.PlayBillingStore
+import com.clevervpn.app.store.StoreEnvironment
 import com.clevervpn.kit.VpnClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ class MainActivity : Activity() {
 
     private lateinit var manifest: AppManifest
     private lateinit var client: VpnClient
+    private lateinit var billing: PlayBillingStore
     private lateinit var dispatcher: BridgeDispatcher
     private lateinit var webView: WebView
     private var replyProxy: JavaScriptReplyProxy? = null
@@ -77,11 +80,14 @@ class MainActivity : Activity() {
             return
         }
 
+        billing = PlayBillingStore(this)
         val backend = KitBackend(
             client = client,
             manifest = manifest,
             ensureVpnPermission = ::ensureVpnPermission,
             openExternal = ::openExternal,
+            installerPackage = StoreEnvironment.installerPackage(this),
+            billing = billing,
         )
         dispatcher = BridgeDispatcher(backend)
         backend.onLog = { lines -> scope.launch { pushLogs(lines) } }
@@ -209,6 +215,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         scope.cancel()
+        if (this::billing.isInitialized) billing.close()
         replyProxy = null
         if (this::webView.isInitialized) {
             webView.destroy()

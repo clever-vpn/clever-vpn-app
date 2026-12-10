@@ -49,6 +49,20 @@ Apple Developer → Certificates, Identifiers & Profiles → Identifiers → **+
 - **In-App Purchase**：显式 App ID 默认启用，不需要操作。
 - **Keychain Sharing**：App ID 页面没有此开关；entitlements 已包含，不需要操作。
 
+## 2.4 App 内购买项目
+
+商店支付用 **一次性商品**（与 CRM 的一次性模型一致，不做自动续订/Restore）：
+
+1. App Store Connect → 你的 App → App 内购买项目 → **+** → 创建一次性/非续期商品；
+2. 商品 ID 建议反向域名（如 `vpn.period.100g.month`），创建后**不能改名**；
+3. 设置价格，确认状态可购买（Ready to Submit 后随版本提交）；
+4. 把这个 ID 原样填到 CRM 套餐的 `store_product_id.apple`；
+5. 同一套餐的 Google Play 商品在 Play Console → Monetize → In-app products 创建，ID 填 `.google`。
+
+- App 内购买能力对显式 App ID 默认启用，不需要在 App ID 页面额外勾选。
+- 商店价由 App Store Connect 决定；App 只展示 StoreKit 返回的本地化价格，不拿 CRM Plan 价替换。
+- 网页收银台在 App Store 版本不可出现；审核会检查数字商品是否走 IAP。
+
 ## 3. 创建证书（每类只创建一张）
 
 已有有效证书时，直接导出复用，不创建新证书。

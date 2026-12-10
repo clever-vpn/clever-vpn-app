@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace CleverVpn.Core.Bridge;
 
 /// <summary>
-/// bridge@4 的**唯一判决点**（壳侧）：方法白名单、参数校验、错误信封。
+/// bridge@5 的**唯一判决点**（壳侧）：方法白名单、参数校验、错误信封。
 ///
 /// 输入是 WebView 发来的 `{id, method, args}`；输出是 `{id, ok, result|error}`。
 /// `args` 的形状与 `docs/BRIDGE.md` 一一对应（`setLine` 传 `{id}`、`activate` 传 `{key}`…）。
@@ -15,7 +15,8 @@ public sealed class BridgeDispatcher
     {
         "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-        "crmRequest", "logs", "appInfo",
+        "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
+        "storePending",
     };
 
     private static readonly HashSet<string> AllowedMethods = new(Methods, StringComparer.Ordinal);
@@ -165,6 +166,21 @@ public sealed class BridgeDispatcher
                 return new { logs = await _backend.LogsAsync(limit) };
             }
 
+            case "storeProducts":
+                return new { products = await _backend.StoreProductsAsync(RequireProductIds(args)) };
+
+            case "storePurchase":
+                return await _backend.StorePurchaseAsync(
+                    RequireString(args, "productId"),
+                    RequireString(args, "accountToken"));
+
+            case "storeFinish":
+                await _backend.StoreFinishAsync(RequireString(args, "transactionId"));
+                return null;
+
+            case "storePending":
+                return new { purchases = await _backend.StorePendingAsync() };
+
             default:
                 throw ShellException.Internal($"未知方法 {method}");
         }
@@ -242,6 +258,30 @@ public sealed class BridgeDispatcher
             throw ShellException.Internal("只允许 https 链接");
         }
         return uri.ToString();
+    }
+
+    /// <summary>商品 id 列表：非空字符串数组、最多 100 个、去重；不接受页面传别的形状。</summary>
+    private static IReadOnlyList<string> RequireProductIds(JsonElement? args)
+    {
+        if (args is not { ValueKind: JsonValueKind.Object } el
+            || !el.TryGetProperty("productIds", out var array)
+            || array.ValueKind != JsonValueKind.Array)
+        {
+            throw ShellException.Internal("缺少参数 productIds");
+        }
+        if (array.GetArrayLength() == 0) throw ShellException.Internal("缺少参数 productIds");
+        if (array.GetArrayLength() > 100) throw ShellException.Internal("productIds 一次最多 100 个");
+
+        var ids = new List<string>();
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) throw ShellException.Internal("productIds 必须是非空字符串数组");
+            var id = item.GetString();
+            if (string.IsNullOrWhiteSpace(id)) throw ShellException.Internal("productIds 必须是非空字符串数组");
+            if (id.Length > 200) throw ShellException.Internal("商品 id 过长");
+            if (!ids.Contains(id)) ids.Add(id);
+        }
+        return ids;
     }
 
     private static CrmRequest ParseCrmRequest(JsonElement? args)

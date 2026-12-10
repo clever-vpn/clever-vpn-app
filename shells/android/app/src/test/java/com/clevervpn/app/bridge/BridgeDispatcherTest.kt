@@ -1,6 +1,7 @@
 package com.clevervpn.app.bridge
 
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,10 +14,15 @@ private class FakeBackend : ShellBackend {
     var lastSplit: SplitInfo? = null
     var openedUrl: String? = null
     var lastCrm: CrmRequestInfo? = null
+    var lastProductIds: List<String>? = null
+    var lastPurchase: Pair<String, String>? = null
+    var lastFinished: String? = null
+    var purchaseResult: StorePurchaseResult = StorePurchaseResult.Cancelled
+    var pendingPurchases: List<StorePendingPurchase> = emptyList()
     override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
-        .put("bridge", "4").put("platform", "android").put("store", JSONObject.NULL)
+        .put("bridge", "5").put("platform", "android").put("store", "google")
 
     override suspend fun appInfo(): JSONObject = JSONObject()
         .put("version", "1.0.3").put("build", "10003001")
@@ -49,6 +55,20 @@ private class FakeBackend : ShellBackend {
 
     override suspend fun logs(limit: Int): List<LogInfo> =
         listOf(LogInfo(time = 1, level = "info", message = "mock"))
+
+    override suspend fun storeProducts(productIds: List<String>): List<StoreProductInfo> {
+        lastProductIds = productIds
+        return listOf(StoreProductInfo("pro.monthly", "月付", "US$4.99", "USD"))
+    }
+
+    override suspend fun storePurchase(productId: String, accountToken: String): StorePurchaseResult {
+        lastPurchase = productId to accountToken
+        return purchaseResult
+    }
+
+    override suspend fun storeFinish(transactionId: String) { lastFinished = transactionId }
+
+    override suspend fun storePending(): List<StorePendingPurchase> = pendingPurchases
 }
 
 private class ThrowingBackend : ShellBackend by FakeBackend() {
@@ -70,13 +90,14 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe16ContractMethods() {
-        assertEquals(16, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe20ContractMethods() {
+        assertEquals(20, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
-                "crmRequest", "logs", "appInfo",
+                "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
+                "storePending",
             ),
             BridgeDispatcher.METHODS,
         )
@@ -88,9 +109,9 @@ class BridgeDispatcherTest {
         assertEquals("17", root.getString("id"))
         assertTrue(root.getBoolean("ok"))
         val result = root.getJSONObject("result")
-        assertEquals("4", result.getString("bridge"))
+        assertEquals("5", result.getString("bridge"))
         assertEquals("android", result.getString("platform"))
-        assertTrue(result.isNull("store"))
+        assertEquals("google", result.getString("store"))
     }
 
     @Test
@@ -202,5 +223,89 @@ class BridgeDispatcherTest {
         val root = JSONObject(json)
         assertEquals("state", root.getString("event"))
         assertEquals("disconnected", root.getJSONObject("payload").getString("status"))
+    }
+
+    // ── 商店（bridge@5）────────────────────────────────────
+
+    @Test
+    fun storeProductsValidatesAndPassesIds() {
+        assertFalse(call(FakeBackend(), req("20", "storeProducts")).getBoolean("ok"))
+        assertFalse(call(FakeBackend(), req("21", "storeProducts",
+            JSONObject().put("productIds", JSONArray()))).getBoolean("ok"))
+        assertFalse(call(FakeBackend(), req("22", "storeProducts",
+            JSONObject().put("productIds", JSONArray().put(1)))).getBoolean("ok"))
+
+        val backend = FakeBackend()
+        val root = call(backend, req("23", "storeProducts",
+            JSONObject().put("productIds", JSONArray().put("pro.monthly").put("pro.monthly"))))
+        assertTrue(root.getBoolean("ok"))
+        assertEquals(listOf("pro.monthly"), backend.lastProductIds)
+        val product = root.getJSONObject("result").getJSONArray("products").getJSONObject(0)
+        assertEquals("pro.monthly", product.getString("id"))
+        assertEquals("月付", product.getString("title"))
+        assertEquals("US$4.99", product.getString("displayPrice"))
+        assertEquals("USD", product.getString("currency"))
+    }
+
+    @Test
+    fun storePurchasePassesArgsAndEncodesPurchased() {
+        val backend = FakeBackend()
+        backend.purchaseResult = StorePurchaseResult.Purchased(
+            platform = "google",
+            productId = "pro.monthly",
+            receipt = "purchase-token",
+            transactionId = "GPA.1234",
+        )
+        val root = call(backend, req("24", "storePurchase", JSONObject()
+            .put("productId", "pro.monthly").put("accountToken", "account-1")))
+        assertTrue(root.getBoolean("ok"))
+        assertEquals("pro.monthly" to "account-1", backend.lastPurchase)
+        val result = root.getJSONObject("result")
+        assertEquals("purchased", result.getString("status"))
+        assertEquals("google", result.getString("platform"))
+        assertEquals("purchase-token", result.getString("receipt"))
+        assertEquals("GPA.1234", result.getString("transactionId"))
+    }
+
+    @Test
+    fun storePurchaseCancelledHasOnlyStatus() {
+        val root = call(FakeBackend(), req("25", "storePurchase", JSONObject()
+            .put("productId", "pro.monthly").put("accountToken", "account-1")))
+        val result = root.getJSONObject("result")
+        assertEquals("cancelled", result.getString("status"))
+        assertFalse(result.has("platform"))
+        assertFalse(result.has("receipt"))
+    }
+
+    @Test
+    fun storePurchaseRequiresProductAndAccountToken() {
+        assertFalse(call(FakeBackend(), req("26", "storePurchase",
+            JSONObject().put("accountToken", "account-1"))).getBoolean("ok"))
+        assertFalse(call(FakeBackend(), req("27", "storePurchase",
+            JSONObject().put("productId", "pro.monthly"))).getBoolean("ok"))
+    }
+
+    @Test
+    fun storeFinishPassesTransactionId() {
+        assertFalse(call(FakeBackend(), req("28", "storeFinish")).getBoolean("ok"))
+        val backend = FakeBackend()
+        val root = call(backend, req("29", "storeFinish",
+            JSONObject().put("transactionId", "GPA.1234")))
+        assertTrue(root.getBoolean("ok"))
+        assertEquals("GPA.1234", backend.lastFinished)
+    }
+
+    @Test
+    fun storePendingReturnsPurchases() {
+        val backend = FakeBackend()
+        backend.pendingPurchases = listOf(
+            StorePendingPurchase("google", "pro.monthly", "purchase-token", "GPA.1234"),
+        )
+        val root = call(backend, req("30", "storePending"))
+        val purchase = root.getJSONObject("result").getJSONArray("purchases").getJSONObject(0)
+        assertEquals("google", purchase.getString("platform"))
+        assertEquals("pro.monthly", purchase.getString("productId"))
+        assertEquals("purchase-token", purchase.getString("receipt"))
+        assertEquals("GPA.1234", purchase.getString("transactionId"))
     }
 }

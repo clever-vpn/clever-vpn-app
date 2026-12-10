@@ -398,6 +398,7 @@
     },
     orders: function (limit, cursor) { return call('GET', '/orders' + qs({ limit: limit, cursor: cursor })); },
     createOrder: function (payload) { return call('POST', '/orders', payload, { retry: false }); },
+    iapOrder: function (payload) { return call('POST', '/orders/iap', payload, { retry: false }); },
     // 单笔订单：支付轮询必须每次走这里，不能读展示缓存。
     order: function (code) { return call('GET', '/orders/' + encodeURIComponent(code)); },
 

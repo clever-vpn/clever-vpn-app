@@ -20,6 +20,24 @@ final class KitBackend: ShellBackend {
     private var logCursor = 0
     private let logLimit = 1000
 
+    /// 商店渠道按分发/安装来源判断，不靠构建标记猜：
+    /// iOS 一律 apple；macOS 直发（`DIRECT`）nil；MAS 看 `_MASReceipt/receipt` 是否真的存在。
+    #if os(iOS)
+        private let storeChannel: StoreChannel? = StoreEnvironment.detectAppleChannel(
+            isIOS: true, isDirectBuild: false, receiptURL: nil
+        )
+    #elseif DIRECT
+        private let storeChannel: StoreChannel? = StoreEnvironment.detectAppleChannel(
+            isIOS: false, isDirectBuild: true, receiptURL: nil
+        )
+    #else
+        private let storeChannel: StoreChannel? = StoreEnvironment.detectAppleChannel(
+            isIOS: false, isDirectBuild: false, receiptURL: Bundle.main.appStoreReceiptURL
+        )
+    #endif
+
+    private lazy var appleStore = AppleStoreKitStore()
+
     init(manifest: AppManifest) {
         self.manifest = manifest
         // 任何会影响 bridge.state 的变化都推一帧（页面以 state() 为准，事件只是通知）。
@@ -40,6 +58,9 @@ final class KitBackend: ShellBackend {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] entries in self?.ingestLogs(entries) }
             .store(in: &cancellables)
+
+        // 有商店才监听掉单/续订；没有商店的直发版不碰 StoreKit。
+        if storeChannel == .apple { appleStore.start() }
     }
 
     private func ingestLogs(_ entries: [LogEntry]) {
@@ -85,11 +106,14 @@ final class KitBackend: ShellBackend {
     #endif
 
     func capabilities() async -> [String: Any] {
+        let platform: String
         #if os(iOS)
-            return ["bridge": "4", "platform": "ios", "store": "apple"]
+            platform = "ios"
         #else
-            return ["bridge": "4", "platform": "macos", "store": NSNull()]
+            platform = "macos"
         #endif
+        let store: Any = storeChannel.map { $0.rawValue } ?? NSNull()
+        return ["bridge": "5", "platform": platform, "store": store]
     }
 
     func appInfo() async -> [String: Any] {
@@ -230,6 +254,30 @@ final class KitBackend: ShellBackend {
             // 4xx/5xx 在 CrmResponse.status 里；能到这里的都是传输失败。
             throw ShellError.network(error.localizedDescription)
         }
+    }
+
+    // MARK: - 商店（bridge@5）
+
+    func storeProducts(productIds: [String]) async throws -> [StoreProductInfo] {
+        guard storeChannel == .apple else { return [] }
+        return try await appleStore.products(for: productIds)
+    }
+
+    func storePurchase(productId: String, accountToken: String) async throws -> StorePurchaseOutcome {
+        guard storeChannel == .apple else {
+            throw ShellError.internalError("当前不是 App Store 版本，无法内购")
+        }
+        return try await appleStore.purchase(productId: productId, accountToken: accountToken)
+    }
+
+    func storeFinish(transactionId: String) async throws {
+        guard storeChannel == .apple else { return }
+        try await appleStore.finish(transactionId: transactionId)
+    }
+
+    func storePending() async throws -> [StorePendingPurchase] {
+        guard storeChannel == .apple else { return [] }
+        return await appleStore.pending()
     }
 
     // MARK: - 映射

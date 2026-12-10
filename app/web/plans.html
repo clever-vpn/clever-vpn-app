@@ -50,6 +50,124 @@ UI.page(function () {
   var loading = false;
   var lastPlansKey = '';
   var sync = UI.syncBar('#sync', refreshAll);
+  // 支付通道：生产由壳的 capabilities.store 决定；这里不提供用户选择。
+  // 商店模式下只显示商店价，绝不显示/回退 CRM 的 Plan 价。
+  var PAY = { ready: false, mode: 'web', store: null, products: {}, error: '' };
+
+  function storeProductOf(p) {
+    if (!p || !PAY.store || !p.store_product_id) return null;
+    var id = p.store_product_id[PAY.store];
+    return id ? PAY.products[id] || null : null;
+  }
+
+  function storePriceText(p) {
+    var sp = storeProductOf(p);
+    return sp ? String(sp.displayPrice || '') : '';
+  }
+
+  function storeCta() {
+    if (PAY.store === 'apple') return '在 App Store 购买';
+    if (PAY.store === 'google') return '在 Google Play 购买';
+    return '购买';
+  }
+
+  function payNoteText() {
+    if (PAY.mode === 'error') return PAY.error || '暂时无法确定支付方式，点上方刷新重试。';
+    if (PAY.mode === 'store') return '价格与支付由 ' + (PAY.store === 'apple' ? 'App Store' : 'Google Play') + ' 提供。';
+    return '';
+  }
+
+  async function detectPay() {
+    if (!window.bridge || typeof bridge.capabilities !== 'function') return { mode: 'web' };
+    try {
+      var caps = await bridge.capabilities();
+      // shell-guard：浏览器直开，不是产品运行态
+      if (caps && caps.shell === false) return { mode: 'web' };
+      var store = caps && (caps.store === 'apple' || caps.store === 'google') ? caps.store : null;
+      return store ? { mode: 'store', store: store } : { mode: 'web' };
+    } catch (e) {
+      // 壳存在但能力查询失败：不能猜 Web，否则商店包里会出现网页收银台
+      if (window.__SHELL_MISSING__) return { mode: 'web' };
+      return { mode: 'error' };
+    }
+  }
+
+  async function submitPendingPurchase(purchase) {
+    if (!purchase || !purchase.productId || !purchase.receipt) return;
+    try {
+      var order = await Api.iapOrder({
+        platform: purchase.platform || PAY.store,
+        product_id: purchase.productId,
+        receipt: purchase.receipt,
+      });
+      AppData.orderCreated();
+      if (order && order.status === 'paid') {
+        await finishStore(purchase);
+        successPanel();
+      } else if (order && order.order_code) {
+        pollStoreOrder(order.order_code, purchase, 30);
+      }
+    } catch (e) {
+      UI.log('warn', '补交商店交易失败：' + ((e && e.message) || '未知错误'));
+    }
+  }
+
+  async function reconcileStorePending() {
+    if (!window.bridge || typeof bridge.storePending !== 'function') return;
+    try {
+      var out = await bridge.storePending();
+      var list = out && Array.isArray(out.purchases) ? out.purchases : [];
+      for (var i = 0; i < list.length; i += 1) await submitPendingPurchase(list[i]);
+    } catch (e) {
+      UI.log('warn', '读取商店未完成交易失败：' + ((e && e.message) || '未知错误'));
+    }
+  }
+
+  async function loadPay() {
+    var res = await detectPay();
+    PAY.ready = true;
+    PAY.error = '';
+    PAY.products = {};
+    if (res.mode === 'web') {
+      PAY.mode = 'web';
+      PAY.store = null;
+      render();
+      return;
+    }
+    if (res.mode === 'error') {
+      PAY.mode = 'error';
+      PAY.store = null;
+      PAY.error = '暂时无法确定支付方式，点上方刷新重试。';
+      render();
+      return;
+    }
+    PAY.mode = 'store';
+    PAY.store = res.store;
+    var ids = [];
+    plans.forEach(function (p) {
+      var id = p.store_product_id && p.store_product_id[res.store];
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    });
+    if (!ids.length || !window.bridge || typeof bridge.storeProducts !== 'function') {
+      PAY.error = '商店价格暂时不可用，点上方刷新重试。';
+      render();
+      return;
+    }
+    try {
+      var out = await bridge.storeProducts({ productIds: ids });
+      var list = out && Array.isArray(out.products) ? out.products : [];
+      list.forEach(function (item) { if (item && item.id) PAY.products[item.id] = item; });
+    } catch (e) {
+      PAY.error = '商店价格暂时不可用，点上方刷新重试。';
+    }
+    render();
+    // Apple 未完成交易/Google 待处理：下次进入套餐页补交，CRM 幂等
+    reconcileStorePending();
+  }
+
+  function refreshAll() {
+    return loadAll(true).then(function (r) { return loadPay().then(function () { return r; }); });
+  }
 
   function perUnit(p) {
     if (p.kind !== 'period') return '一次性';
@@ -63,6 +181,11 @@ UI.page(function () {
     if (provisioningText) {
       return '<div class="alert" style="margin-top:12px"><span>' + UI.esc(provisioningText) + '</span></div>';
     }
+    var storeNote = payNoteText();
+    if (storeNote) {
+      return '<div class="alert' + (PAY.mode === 'error' || PAY.error ? ' warn' : '') + '" style="margin-top:12px"><span>' +
+        UI.esc(storeNote) + '</span></div>';
+    }
     if (!Api.hasToken()) {
       $('back').hidden = false;   // 匿名没有 tab 栏：给一条退路
       return '<div class="alert" style="margin-top:12px"><span>价格对所有用户一样；登录后即可订阅。</span>' +
@@ -72,22 +195,47 @@ UI.page(function () {
   }
 
   function cardHtml(p) {
-    var main = p.display_price_minor != null ? p.display_price_minor : p.price_minor;
-    var strike = p.compare_at_price_minor != null ? p.compare_at_price_minor : null;
     var specs = Array.isArray(p.specs) ? p.specs : [];
-    var disabled = !p.buyable;
+    var storeMode = PAY.mode === 'store';
+    var errorMode = PAY.mode === 'error';
+    var sp = storeMode ? storeProductOf(p) : null;
+    var storePrice = sp ? String(sp.displayPrice || '') : '';
+    var disabled = !p.buyable || errorMode || (storeMode && (!storeProductOf(p) || !!PAY.error));
+    var priceHtml;
+    if (storeMode) {
+      // 商店价原样展示；没有商品/价格时宁可空着，也不拿 Plan 价冒充
+      priceHtml = '<div class="plan-price"><b>' + (storePrice ? UI.esc(storePrice) : '—') + '</b>' +
+        '<span class="per">' + perUnit(p) + '</span></div>';
+    } else if (errorMode) {
+      priceHtml = '<div class="plan-price"><b>—</b></div>';
+    } else {
+      var main = p.display_price_minor != null ? p.display_price_minor : p.price_minor;
+      var strike = p.compare_at_price_minor != null ? p.compare_at_price_minor : null;
+      priceHtml = '<div class="plan-price"><b>' + UI.money(main, p.currency || currency) + '</b>' +
+        '<span class="per">' + perUnit(p) + '</span>' +
+        (strike != null ? '<s class="per">' + UI.money(strike, p.currency || currency) + '</s>' : '') + '</div>';
+    }
+    var reason = '';
+    if (errorMode) reason = PAY.error;
+    else if (storeMode) {
+      if (PAY.error) reason = PAY.error;
+      else if (!p.store_product_id || !p.store_product_id[PAY.store]) reason = '当前商店未上架';
+      else if (!storeProductOf(p)) reason = '商店价格不可用';
+      else reason = p.reason;
+    } else if (disabled) reason = p.reason;
+    var cta = p.cta || (disabled ? '不可购买' : '购买');
+    if (storeMode && p.buyable && !PAY.error && storeProductOf(p) && p.action !== 'login_required') cta = storeCta();
+    if (errorMode) cta = '暂不可购买';
     return '<div class="card plan" data-studio-id="plans.card.' + UI.esc(p.plan_id) + '">' +
       '<div class="plan-head"><span class="plan-name">' + UI.esc(p.name) +
       (p.kind_label ? ' <span class="plan-kind">' + UI.esc(p.kind_label) + '</span>' : '') + '</span>' +
-      (p.promo_badge ? '<span class="pill on small">' + UI.esc(p.promo_badge) + '</span>' : '') + '</div>' +
-      '<div class="plan-price"><b>' + UI.money(main, p.currency || currency) + '</b>' +
-      '<span class="per">' + perUnit(p) + '</span>' +
-      (strike != null ? '<s class="per">' + UI.money(strike, p.currency || currency) + '</s>' : '') + '</div>' +
+      (p.promo_badge && !storeMode ? '<span class="pill on small">' + UI.esc(p.promo_badge) + '</span>' : '') + '</div>' +
+      priceHtml +
       (specs.length ? '<p class="plan-spec">' + specs.map(UI.esc).join(' · ') + '</p>' : '') +
-      (p.price_note ? '<p class="plan-spec">' + UI.esc(p.price_note) + '</p>' : '') +
+      (p.price_note && !storeMode ? '<p class="plan-spec">' + UI.esc(p.price_note) + '</p>' : '') +
       '<button class="btn primary" data-plan="' + UI.esc(p.plan_id) + '"' + (disabled ? ' disabled' : '') + '>' +
-      UI.esc(p.cta || (disabled ? '不可购买' : '购买')) + '</button>' +
-      (disabled && p.reason ? '<p class="plan-note">' + UI.esc(p.reason) + '</p>' : '') +
+      UI.esc(cta) + '</button>' +
+      (reason ? '<p class="plan-note">' + UI.esc(reason) + '</p>' : '') +
       '</div>';
   }
 
@@ -98,6 +246,7 @@ UI.page(function () {
   }
 
   function render() {
+    if (!PAY.ready) return;
     $('note').innerHTML = noteHtml();
     $('cards').setAttribute('aria-busy', 'false');
     if (!plans.length) {
@@ -221,9 +370,6 @@ UI.page(function () {
     return { state: 'fresh', message: '已刷新' };
   }
 
-  function refreshAll() {
-    return loadAll(true);
-  }
 
   function payPanel(html) {
     $('paybox').innerHTML = html ? '<div class="card" style="margin-top:12px" role="status">' + html + '</div>' : '';
@@ -306,6 +452,89 @@ UI.page(function () {
     pollTimer = setTimeout(function () { pollOrder(code, tries - 1); }, 2000);
   }
 
+  async function finishStore(purchase) {
+    // Apple 交易必须在 CRM 确认 paid 之后 finish；Google 由 CRM 服务端 consume，这里 no-op
+    if (PAY.store !== 'apple' || !purchase || !purchase.transactionId) return;
+    if (!window.bridge || typeof bridge.storeFinish !== 'function') return;
+    try {
+      await bridge.storeFinish({ transactionId: purchase.transactionId });
+    } catch (e) {
+      UI.log('warn', '完成商店交易失败：' + ((e && e.message) || '未知错误'));
+    }
+  }
+
+  async function pollStoreOrder(code, purchase, tries) {
+    if (tries <= 0) {
+      payPanel('<div class="state-label" style="font-size:var(--fs-body)">商店支付结果确认中</div>' +
+        '<p class="note" style="margin-top:4px">可以稍后在账户 → 订单里查看，或再确认一次。</p>' +
+        '<button class="btn plain" id="pay-again" type="button">再确认一次</button>');
+      document.getElementById('pay-again').onclick = function () { pollStoreOrder(code, purchase, 30); };
+      return;
+    }
+    try {
+      var o = await Api.order(code);
+      if (o.status === 'paid') {
+        stopPoll();
+        await finishStore(purchase);
+        successPanel();
+        return;
+      }
+      if (o.status === 'closed' || o.status === 'refunded') {
+        stopPoll();
+        payPanel('<div class="state-label" style="font-size:var(--fs-body)">订单未完成</div>' +
+          '<p class="note" style="margin-top:4px">' + UI.esc(o.status === 'closed' ? '订单已关闭，可以重新购买。' : '订单已退款。') + '</p>' +
+          '<button class="btn plain" id="pay-done" type="button">知道了</button>');
+        document.getElementById('pay-done').onclick = function () { payPanel(''); };
+        return;
+      }
+    } catch (e) {
+      if (e && e.status === 404) { stopPoll(); return; }
+    }
+    pollTimer = setTimeout(function () { pollStoreOrder(code, purchase, tries - 1); }, 2000);
+  }
+
+  async function buyWithStore(p) {
+    var pid = p.store_product_id && p.store_product_id[PAY.store];
+    if (!pid) { UI.toast('当前商店未上架这个套餐', 'bad'); return; }
+    var me;
+    try {
+      me = await AppData.me.get({ refresh: true });
+    } catch (e) {
+      if (e && e.status === 401) { UI.go('login.html'); return; }
+      UI.toast(UI.errText(e, '账号信息加载失败'), 'bad');
+      return;
+    }
+    var uuid = me && me.data && me.data.user && me.data.user.uuid;
+    if (!uuid) { UI.toast('账号信息不完整，请重新登录后再试', 'bad'); return; }
+
+    var purchase;
+    try {
+      purchase = await bridge.storePurchase({ productId: pid, accountToken: uuid });
+    } catch (e) {
+      UI.toast(UI.errText(e, '商店支付失败'), 'bad');
+      return;
+    }
+    if (!purchase || purchase.status === 'cancelled') return;
+    if (!purchase.receipt) { UI.toast('商店没有返回支付凭据', 'bad'); return; }
+
+    payPanel('<div class="state-label" style="font-size:var(--fs-body)">正在确认支付</div>' +
+      '<p class="note" style="margin-top:4px">商店已扣款，正在同步订阅…</p>');
+    var order;
+    try {
+      order = await Api.iapOrder({ platform: PAY.store, product_id: pid, receipt: purchase.receipt });
+      AppData.orderCreated();
+    } catch (e) {
+      UI.toast(UI.errText(e, '支付确认失败，请稍后重试'), 'bad');
+      return;
+    }
+    if (order && order.status === 'paid') {
+      await finishStore(purchase);
+      successPanel();
+      return;
+    }
+    if (order && order.order_code) pollStoreOrder(order.order_code, purchase, 30);
+  }
+
   async function startCheckout(p, method) {
     var q;
     try {
@@ -347,7 +576,13 @@ UI.page(function () {
   async function buy(planId) {
     var p = plans.filter(function (x) { return x.plan_id === planId; })[0];
     if (!p || !p.buyable) return;
-    if (p.action === 'login_required') { location.href = 'login.html?next=plans.html'; return; }
+    if (p.action === 'login_required' || !Api.hasToken()) { location.href = 'login.html?next=plans.html'; return; }
+    if (PAY.mode === 'error') { UI.toast(PAY.error || '暂时无法确定支付方式', 'bad'); return; }
+    if (PAY.mode === 'store') {
+      if (!storeProductOf(p)) { UI.toast('商店价格不可用，请刷新后再试', 'bad'); return; }
+      await buyWithStore(p);
+      return;
+    }
 
     var methods = Array.isArray(p.payment_methods) ? p.payment_methods : [];
     if (!methods.length) { UI.toast('当前没有可用的支付方式，请联系客服', 'bad'); return; }
@@ -374,12 +609,15 @@ UI.page(function () {
 
     var need = hits.some(function (h) { return !h || h.meta.dirty || h.meta.staleReason === 'business_expired'; });
     if (need) {
-      loadAll(false);
-    } else if (sync) {
-      var at = maxAt(hits);
-      if (hits.some(function (h) { return h && h.meta.stale; })) sync.stale(minAt(hits));
-      else if (at) sync.fresh(at);
-      else sync.fresh(0, '已是最新');
+      loadAll(false).then(loadPay);
+    } else {
+      if (sync) {
+        var at = maxAt(hits);
+        if (hits.some(function (h) { return h && h.meta.stale; })) sync.stale(minAt(hits));
+        else if (at) sync.fresh(at);
+        else sync.fresh(0, '已是最新');
+      }
+      loadPay();
     }
   })();
 });
