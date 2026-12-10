@@ -105,6 +105,8 @@ vi app/web/welcome.html
 }
 ```
 
+> 模板里的 `app/settings.json` 默认填的是**平台公开页**（`www.clever-vpn.org` 的条款 / 隐私 / 联系 / 官网）；发布前必须改成你自己的。构建在 `RELEASE=1` 时如果发现 links 仍是模板默认值，会给出警告。
+
 | 字段 | 必填 | 说明 |
 |---|:--:|---|
 | `name` | ✓ | 应用显示名（App 名称 / 窗口标题 / 欢迎页主标题）|
@@ -114,8 +116,8 @@ vi app/web/welcome.html
 | `theme` | ✗ | 主题模式（`system/light/dark`）+ 强调色/中性色；缺省 `system` + 空色 |
 | `window` | ✗ | 桌面初始窗口 `{width,height}`（360–1280 × 600–1000）；缺省 420×800；手机满屏忽略 |
 | `links.terms` / `.privacy` | ✗ | 条款 / 隐私；**上架任何商店都要求隐私政策** |
-| `links.support` | ✗ | 客服入口（本地可得，登录不进去时也能用）；空 ⇒ 欢迎页 `?` 不出现 |
-| `links.website` | ✗ | 官网；欢迎页页脚显示域名（纯文本） |
+| `links.support` | ✗ | 客服入口（本地可得，登录不进去时也能用）；空 ⇒ 欢迎页 `?` 与账户「帮助与客服」都不出现 |
+| `links.website` | ✗ | 官网；欢迎页页脚显示域名，账户「官网」可打开 |
 
 > 字段语义以 `clever-vpn-docs` 的 `contracts/shared/app-json.md` 为准；本表只是操作索引。
 > **白名单**：`settings.json` 不接受上表之外的任何字段，写错会直接构建失败。
@@ -254,9 +256,10 @@ Android 的产物是**两个 ABI 的 APK**（arm64-v8a / armeabi-v7a）+ 一个 
 
 ## 七、发布前清单（上架商店那一次）
 
-- [ ] `links.privacy` 已填（Apple / Google 都要求）
-- [ ] `links.terms` 已填（有自动续订内购时必须）
-- [ ] `links.support` 已填（审核会点"需要帮助"）
+- [ ] `links.privacy` 已填，且不是平台默认（Apple / Google 都要求）
+- [ ] `links.terms` 已填，且不是平台默认（有自动续订内购时必须）
+- [ ] `links.support` 已填，且不是平台默认（审核会点"需要帮助"）
+- [ ] `links.website` 已换成你的品牌站（或明确留空）
 - [ ] `app/assets/icon.png` 是最终图标（无 alpha、1024²）
 - [ ] `app.lock.json` 的 `bundle_id` 是**你拥有的域名**，四端一致；`macos_ex`（直发）默认 `macos + ".ex"`
 - [ ] `app.lock.json.crm` 指向你的 CRM，且 `GET /meta` 能返回同一个 `crm_id`

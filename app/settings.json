@@ -13,10 +13,10 @@
     }
   },
   "links": {
-    "terms": "",
-    "privacy": "",
-    "support": "",
-    "website": ""
+    "terms": "https://www.clever-vpn.org/terms",
+    "privacy": "https://www.clever-vpn.org/privacy",
+    "support": "https://www.clever-vpn.org/contact",
+    "website": "https://www.clever-vpn.org"
   },
   "window": {
     "width": 420,
