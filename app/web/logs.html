@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>诊断日志</title>
+<title>日志</title>
 <link rel="stylesheet" href="app.css">
 <script src="_brand.js"></script>
 <script src="icons.js"></script>
@@ -12,15 +12,15 @@
 <script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
-<!-- 推入页：账户/设置 → 诊断日志。Kit 日志只在原生壳里可用；本地页面日志只落 localStorage。 -->
+<!-- 推入页：设置 → 日志。Kit 日志只在原生壳里可用；本地页面日志只落 localStorage。 -->
 <body data-auth="in" data-studio-id="logs">
 <div class="page">
 
   <header class="topbar has-actions">
-    <a class="nav-btn" id="back" href="account.html" aria-label="返回" data-studio-id="logs.back">
+    <a class="nav-btn" id="back" href="settings.html" aria-label="返回" data-studio-id="logs.back">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5"/></svg>
     </a>
-    <h1>诊断日志</h1>
+    <h1>日志</h1>
     <div class="nav-actions">
       <button class="nav-btn txt" id="copy" type="button" data-studio-id="logs.copy">复制</button>
       <button class="nav-btn txt" id="clear" type="button" data-studio-id="logs.clear">清空</button>
@@ -43,7 +43,7 @@
 
   <p class="note" id="meta" style="margin-top:8px"></p>
   <p class="note" id="kitHint" hidden></p>
-  <ol class="log-list" id="logs" role="log" aria-label="诊断日志" data-studio-id="logs.list"></ol>
+  <ol class="log-list" id="logs" role="log" aria-label="日志" data-studio-id="logs.list"></ol>
   <div class="empty" id="empty" hidden>
     <b>还没有日志记录</b>
     连接、登录和 kit 运行日志会自动记录在这里。
@@ -62,12 +62,6 @@ UI.page(function () {
   var kitLogs = [];
   var kitSupported = !!(window.bridge && typeof window.bridge.logs === 'function');
   var rendered = [];
-
-  // 从设置进来时返回设置，否则返回账户；直接打开也回账户。
-  try {
-    var from = new URLSearchParams(location.search).get('from');
-    if (from === 'settings') $('back').setAttribute('href', 'settings.html');
-  } catch (e) { /* 忽略 */ }
 
   function levelName(l) {
     if (l === 'error') return '错误';
@@ -170,7 +164,7 @@ UI.page(function () {
 
   $('clear').onclick = async function () {
     if (!$('clear').disabled) {
-      var yes = await UI.confirm({ title: '清空诊断日志', message: '清空 App 本地记录和当前 Kit 日志显示，不影响账号与订阅。', ok: '清空' });
+      var yes = await UI.confirm({ title: '清空日志', message: '清空 App 本地记录和当前 Kit 日志显示，不影响账号与订阅。', ok: '清空' });
       if (!yes) return;
       UI.clearLogs();
       kitLogs = [];

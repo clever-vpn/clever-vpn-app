@@ -12,7 +12,7 @@
 <script src="data.js"></script>
 <script src="ui.js"></script>
 </head>
-<!-- 推入页：左上角返回首页。协议/分流就地生效，不跳页、不用保存按钮。 -->
+<!-- 推入页：左上角返回首页。协议/分流/连接信息就地显示；日志/外观/版本在下方。 -->
 <body data-auth="in" data-studio-id="settings">
 <div class="page">
 
@@ -42,19 +42,17 @@
     <div class="row"><span class="grow">下游代理</span><span class="val" id="vUpstream">—</span></div>
   </div>
 
-  <div class="sec">主题</div>
-  <div class="list" id="themes" role="radiogroup" aria-label="主题" data-studio-id="settings.theme"></div>
-
-  <div class="sec">诊断</div>
-  <div class="list" data-studio-id="settings.diagnostics">
-    <a class="row" href="logs.html?from=settings"><span class="grow">诊断日志</span><span class="chev">›</span></a>
+  <div class="sec">日志</div>
+  <div class="list" data-studio-id="settings.logs">
+    <a class="row" href="logs.html"><span class="grow">日志</span><span class="chev">›</span></a>
   </div>
+
+  <div class="sec">外观</div>
+  <div class="list" id="themes" role="radiogroup" aria-label="外观" data-studio-id="settings.theme"></div>
 
   <div class="sec">关于</div>
   <div class="list" data-studio-id="settings.about">
     <div class="row"><span class="grow">版本</span><span class="val" id="vVersion">—</span></div>
-    <a class="row" data-link="website"><span class="grow">官网</span><span class="val" data-link-host></span><span class="chev">›</span></a>
-    <a class="row" data-link="support"><span class="grow">帮助与客服</span><span class="chev">›</span></a>
     <a class="row" data-link="terms"><span class="grow">服务条款</span><span class="chev">›</span></a>
     <a class="row" data-link="privacy"><span class="grow">隐私政策</span><span class="chev">›</span></a>
   </div>
