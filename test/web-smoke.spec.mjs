@@ -215,10 +215,13 @@ test('开通中点连接 → 显示正在开通，不去套餐页', async ({ pag
   expect(page.url()).toContain('index.html');
 });
 
-test('账户页：诊断不出现激活码，刷新按钮可用', async ({ page }) => {
+test('账户页：不展示日志；入口齐全；刷新按钮可用', async ({ page }) => {
   await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#diag')).toContainText('订阅生效中');
-  expect(await page.locator('#diag').innerText()).not.toContain('激活码');
+  await expect(page.locator('#email')).toHaveText('user@example.test');
+  await expect(page.locator('#diag')).toHaveCount(0);
+  await expect(page.locator('#recentLogs')).toHaveCount(0);
+  await expect(page.locator('a[data-link="website"]')).toBeVisible();
+  await expect(page.locator('a[data-link="support"]')).toBeVisible();
   expect(await page.content()).not.toContain('ACT-KEY-MUST-NOT-RENDER');
   await page.click('#refreshSub');
   await expect(page.locator('.toast').last()).toContainText('已刷新');
@@ -343,6 +346,10 @@ test('账户：邮箱 / 订阅 / 订单；退出登录清凭据并回欢迎页',
   await expect(page.locator('#sub')).toContainText('已订阅');
   await expect(page.locator('#orders')).toContainText('月付');
   await expect(page.locator('#orders')).toContainText('¥12.00');
+  await expect(page.locator('a[href="settings.html"]')).toBeVisible();
+  await expect(page.locator('a[href="redeem.html"]')).toBeVisible();
+  await expect(page.locator('a[data-link="website"]')).toBeVisible();
+  await expect(page.locator('a[data-link="support"]')).toBeVisible();
 
   await page.locator('#logout').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await page.click('#logout');
@@ -364,6 +371,7 @@ test('设置：协议就地生效；主题三态落盘；连接信息不编造�
 
   await expect(page.locator('#vRelay')).toHaveText('有');
   await expect(page.locator('#vUpstream')).toHaveText('无');
+  await expect(page.locator('a[href="logs.html"]')).toBeVisible();
   // 版本来自 bridge.appInfo()，不是页面注入的常量
   await expect(page.locator('#vVersion')).toHaveText('v0.0.0');
 });
@@ -541,7 +549,7 @@ test('settings.theme：preset 和颜色变量在页面加载前生效', async ({
   expect(vars.settings.theme.preset).toBe('dark');
 });
 
-// ── app 本地缓存 / 刷新 / 错误块 / 诊断日志（2026-12-02）────────
+// ── app 本地缓存 / 刷新 / 错误块 / 日志（2026-12-02）────────
 
 test('慢 CRM：账户页先出骨架与同步条，再出数据', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
@@ -674,7 +682,7 @@ test('错误块：详情跨状态/错误变化保持展开，可关闭且同一�
   await expect(page.locator('#notice')).toContainText('连接失败');
 });
 
-test('日志订阅伪错误：不显示错误块，写入诊断日志', async ({ page }) => {
+test('日志订阅伪错误：不显示错误块，写入日志', async ({ page }) => {
   await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
   await page.evaluate(() => window.__setShell({
     status: 'error',
@@ -691,7 +699,7 @@ test('日志订阅伪错误：不显示错误块，写入诊断日志', async ({
   await expect(page.locator('#logs')).toContainText('已忽略');
 });
 
-test('诊断日志 UI：账户最近 3 条 + 独立页筛选/清空', async ({ page }) => {
+test('日志 UI：设置入口 + 独立页筛选/清空；账户不再展示', async ({ page }) => {
   await page.addInitScript(() => {
     try {
       const now = Date.now();
@@ -705,11 +713,12 @@ test('诊断日志 UI：账户最近 3 条 + 独立页筛选/清空', async ({ p
   });
 
   await openPage(page, '/account.html', { scenario: createScenario({ session: 'active' }) });
-  await expect(page.locator('#recentLogs .log-row')).toHaveCount(3);
-  await expect(page.locator('#recentLogs')).toContainText('错误二');
-  await expect(page.locator('#logCount')).toHaveText('4 条');
+  await expect(page.locator('#recentLogs')).toHaveCount(0);
+  await expect(page.locator('#diag')).toHaveCount(0);
 
   await page.goto('/logs.html');
+  await expect(page.locator('.topbar h1')).toHaveText('日志');
+  await expect(page.locator('#back')).toHaveAttribute('href', 'settings.html');
   // 模拟壳会提供一条 kit 日志；先看 App 日志，避免把两类混在一起断言。
   await page.click('[data-source="app"]');
   await expect(page.locator('#logs .log-row')).toHaveCount(4);

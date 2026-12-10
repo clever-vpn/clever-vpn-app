@@ -171,7 +171,7 @@ logo 放 `app/assets/logo.svg` 或 `logo.png`（两个都在 ⇒ 构建失败；
 node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
 node scripts/check-web.mjs         # 14 条静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
-npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/诊断日志
+npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/日志
 ```
 
 build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必须全绿。规则来自

@@ -55,12 +55,12 @@ tools/tenant-rehearsal/  测试 fork 的 app-release 演练工具（不参与构
 | `app/web/index.html` | 连接主界面（大圆钮 / 状态 / 计时 / 流量 / 当前线路） |
 | `app/web/lines.html` | 线路（搜索 / 流量系数 / 选中即生效 / 手动刷新） |
 | `app/web/plans.html` | 套餐（服务端视图模型驱动 / 网页收银台） |
-| `app/web/account.html` | 账户（订阅 / 订单 / 诊断 / 最近日志 / 退出） |
-| `app/web/settings.html` | 设置（协议 / 分流入口 / 连接信息 / 主题 / 诊断日志 / 关于） |
+| `app/web/account.html` | 账户（订阅 / 订单 / 礼包 / 设置 / 官网 / 帮助 / 退出） |
+| `app/web/settings.html` | 设置（协议 / 分流 / 连接信息 / 日志 / 外观 / 版本） |
 | `app/web/split.html` | 分流（区域 / IP / 域名 / 正则） |
 | `app/web/region.html` | 地区（可搜索 + 选中即生效） |
 | `app/web/redeem.html` | 兑换 / 礼包 / 奖励卡 |
-| `app/web/logs.html` | 诊断日志（账户/设置进入；本机页面与连接事件） |
+| `app/web/logs.html` | 日志（设置进入；本机页面与连接事件） |
 
 多页是刻意的：一屏一文件、每屏不会长到 AI 改不动；代价是导航会重载，所以每屏都有骨架/稳定布局。
 
@@ -96,7 +96,7 @@ bridge.on('state', s => {})        // 状态变化事件
 |---|---|
 | `validate` | `node scripts/build.mjs --check`（settings.json / 图标 / logo / app.lock.json） |
 | `web-contract` | `node scripts/check-web.mjs`（14 条静态约束，与 Studio 的 `check_draft` 同一份实现） |
-| `web-smoke` | Playwright：页面 × 视口 × 主题截图、点击流、错误码、品牌替换、缓存/刷新/诊断日志、无 console error |
+| `web-smoke` | Playwright：页面 × 视口 × 主题截图、点击流、错误码、品牌替换、缓存/刷新/日志、无 console error |
 | `path-whitelist` | 按 ref 判允许路径（`studio/app` 设计、`studio/build/*` 构建），越界即失败 |
 
 本地跑同一套：`npm ci && node scripts/build.mjs && node --test && npx playwright test`。
