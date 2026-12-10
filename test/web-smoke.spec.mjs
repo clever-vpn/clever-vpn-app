@@ -393,8 +393,20 @@ test('设置：协议就地生效；主题三态落盘；连接信息不编造�
   await expect(page.locator('#vRelay')).toHaveText('有');
   await expect(page.locator('#vUpstream')).toHaveText('无');
   await expect(page.locator('a[href="logs.html"]')).toBeVisible();
+  await expect(page.locator('a[data-link="terms"]')).toBeVisible();
+  await expect(page.locator('a[data-link="privacy"]')).toBeVisible();
   // 版本来自 bridge.appInfo()，不是页面注入的常量
   await expect(page.locator('#vVersion')).toHaveText('v0.0.0');
+});
+
+test('法务小字：欢迎/登录有服务条款与隐私政策', async ({ page }) => {
+  await openPage(page, '/welcome.html', { auth: false, scenario: createScenario({ session: 'anon' }) });
+  await expect(page.locator('[data-legal]')).toContainText('服务条款');
+  await expect(page.locator('[data-legal]')).toContainText('隐私政策');
+
+  await openPage(page, '/login.html', { auth: false, scenario: createScenario({ session: 'none' }) });
+  await expect(page.locator('[data-legal]')).toContainText('服务条款');
+  await expect(page.locator('[data-legal]')).toContainText('隐私政策');
 });
 
 test('设置：租户 preset=dark 时深色并高亮；选跟随系统后 reload 不被 preset 覆盖', async ({ page }) => {

@@ -81,6 +81,13 @@ const warnings = [];
 // app.json：白名单（防止构建参数、平台标识被加回来）
 const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'links', 'theme', 'window']);
 const LINK_KEYS = new Set(['terms', 'privacy', 'support', 'website']);
+/** 模板默认：平台公开页。发布构建仍等于这些值时提醒租户换成自己的。 */
+const TEMPLATE_LINKS = {
+  terms: 'https://www.clever-vpn.org/terms',
+  privacy: 'https://www.clever-vpn.org/privacy',
+  support: 'https://www.clever-vpn.org/contact',
+  website: 'https://www.clever-vpn.org',
+};
 for (const k of Object.keys(app)) {
   if (!APP_KEYS.has(k)) {
     errors.push(`settings.json 不接受字段 "${k}"（包名放 app.lock.json，外观/业务入口见 clever-vpn-docs 的 app-json 契约）`);
@@ -223,6 +230,11 @@ for (const [k, v] of Object.entries(app.links ?? {})) {
 if (RELEASE) {
   for (const k of ['privacy', 'terms']) {
     if (!app.links?.[k]) warnings.push(`发布构建：links.${k} 为空。上架应用商店前必须补齐（见 docs/TENANT-GUIDE.md 的发布清单）`);
+  }
+  for (const [k, templateValue] of Object.entries(TEMPLATE_LINKS)) {
+    if (app.links?.[k] && app.links[k] === templateValue) {
+      warnings.push(`发布构建：links.${k} 还是模板默认平台页，发布前必须改成你自己的`);
+    }
   }
 }
 
