@@ -45,6 +45,34 @@ test('支付失败 / 断网 / 未知路径', () => {
   assert.equal(call('GET', '/nope').status, 404);
 });
 
+test('订单历史：5 条，状态覆盖 pending/paid/closed/refunded，按时间倒序', () => {
+  const items = call('GET', '/orders').body.items;
+  assert.equal(items.length, 5);
+  assert.deepEqual(items.map((o) => o.status), ['pending', 'paid', 'paid', 'closed', 'refunded']);
+  assert.ok(items.some((o) => o.tag === '待支付'));
+  assert.ok(items.some((o) => o.tag === '已退款'));
+});
+
+test('套餐规则：已有订阅只能续订/升级，降档 blocked', () => {
+  const active = call('GET', '/plans', { scenario: createScenario({ session: 'active' }) }).body;
+  assert.deepEqual(active.map((p) => p.action), ['renewal', 'upgrade', 'blocked']);
+  assert.equal(active.some((p) => p.action === 'buy'), false);
+  assert.equal(active[0].cta, '续订');
+  assert.equal(active[1].cta, '升级到年付');
+  assert.equal(active[2].buyable, false);
+  assert.match(active[2].reason, /续订或升级/);
+
+  const none = call('GET', '/plans', { scenario: createScenario({ session: 'none' }) }).body;
+  assert.deepEqual(none.map((p) => p.action), ['buy', 'buy', 'buy']);
+  const anon = call('GET', '/plans', { scenario: createScenario({ session: 'anon' }) }).body;
+  assert.deepEqual(anon.map((p) => p.action), ['login_required', 'login_required', 'login_required']);
+
+  const renewal = call('POST', '/quote', { body: { plan_id: 'p_month' }, scenario: createScenario({ session: 'active' }) });
+  assert.equal(renewal.body.action, 'renewal');
+  const blocked = call('POST', '/quote', { body: { plan_id: 'p_blocked' }, scenario: createScenario({ session: 'active' }) });
+  assert.equal(blocked.body.action, 'blocked');
+});
+
 test('订单 / 礼包 / 兑换 / 领取', () => {
   const sc = createScenario();
   const order = call('POST', '/orders', { body: { plan_id: 'p_month', payment_method: 'alipay' }, scenario: sc });

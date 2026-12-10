@@ -16,7 +16,19 @@ export function createScenario(over = {}) {
     redeemCode: 'WELCOME7',
     orders: [
       {
-        order_code: 'ord_old',
+        order_code: 'ord_pending_20261209',
+        title: '月付',
+        amount_text: '¥12.00',
+        status: 'pending',
+        status_text: '等待支付',
+        tag: '待支付',
+        tag_tone: 'warn',
+        next_poll_after_ms: 3000,
+        created_at: '2026-12-09T02:30:00.000Z',
+        paid_at: null,
+      },
+      {
+        order_code: 'ord_paid_20261101',
         title: '月付',
         amount_text: '¥12.00',
         status: 'paid',
@@ -26,6 +38,42 @@ export function createScenario(over = {}) {
         next_poll_after_ms: null,
         created_at: '2026-11-01T03:00:00.000Z',
         paid_at: '2026-11-01T03:01:00.000Z',
+      },
+      {
+        order_code: 'ord_paid_20260901',
+        title: '年付',
+        amount_text: '¥99.00',
+        status: 'paid',
+        status_text: '已生效',
+        tag: '已完成',
+        tag_tone: 'success',
+        next_poll_after_ms: null,
+        created_at: '2026-09-01T04:00:00.000Z',
+        paid_at: '2026-09-01T04:02:00.000Z',
+      },
+      {
+        order_code: 'ord_closed_20260801',
+        title: '月付',
+        amount_text: '¥12.00',
+        status: 'closed',
+        status_text: '订单已关闭',
+        tag: '已关闭',
+        tag_tone: 'muted',
+        next_poll_after_ms: null,
+        created_at: '2026-08-01T05:00:00.000Z',
+        paid_at: null,
+      },
+      {
+        order_code: 'ord_refunded_20260701',
+        title: '季付',
+        amount_text: '¥30.00',
+        status: 'refunded',
+        status_text: '已退款',
+        tag: '已退款',
+        tag_tone: 'muted',
+        next_poll_after_ms: null,
+        created_at: '2026-07-01T06:00:00.000Z',
+        paid_at: '2026-07-01T06:03:00.000Z',
       },
     ],
     ...over,
@@ -65,8 +113,36 @@ function subscriptionOf(sc) {
 }
 
 function plansOf(sc) {
-  const logged = sc.session !== 'anon';
-  return [
+  const anon = sc.session === 'anon';
+  const hasSub = !anon && sc.session !== 'none';
+  const currentPlanId = 'p_month';
+
+  // 已有订阅：当前套餐只能续订，更高套餐只能升级，更低套餐/不可用只能 blocked。
+  function actionOf(planId) {
+    if (anon) return 'login_required';
+    if (!hasSub) return 'buy';
+    if (planId === currentPlanId) return 'renewal';
+    if (planId === 'p_year') return 'upgrade';
+    return 'blocked';
+  }
+
+  function ctaOf(action) {
+    if (action === 'renewal') return '续订';
+    if (action === 'upgrade') return '升级到年付';
+    if (action === 'blocked') return '不可购买';
+    if (action === 'login_required') return '登录后订阅';
+    return '立即购买';
+  }
+
+  function noteOf(action) {
+    if (action === 'renewal') return '续订价';
+    if (action === 'upgrade') return '升级价';
+    if (action === 'blocked') return '不可购买';
+    if (action === 'login_required') return '登录后查看实付价';
+    return '实付价格';
+  }
+
+  const plans = [
     {
       plan_id: 'p_month',
       name: '月付',
@@ -84,13 +160,13 @@ function plansOf(sc) {
       validity_days: null,
       payment_methods: [{ id: 'alipay', label: '支付宝' }, { id: 'wechat', label: '微信支付' }],
       store_product_id: { apple: 'acme.month' },
-      promo_badge: '首单 8 折',
-      action: logged ? 'buy' : 'login_required',
+      promo_badge: hasSub ? '续订 8 折' : '首单 8 折',
+      action: actionOf('p_month'),
       buyable: true,
       reason: null,
       next_expires_at: null,
-      cta: logged ? '立即购买' : '登录后订阅',
-      price_note: logged ? '实付价格' : '登录后查看实付价',
+      cta: ctaOf(actionOf('p_month')),
+      price_note: noteOf(actionOf('p_month')),
     },
     {
       plan_id: 'p_year',
@@ -110,39 +186,40 @@ function plansOf(sc) {
       payment_methods: [{ id: 'alipay', label: '支付宝' }],
       store_product_id: null,
       promo_badge: null,
-      action: sc.session === 'active' ? 'renewal' : 'buy',
+      action: actionOf('p_year'),
       buyable: true,
       reason: null,
       next_expires_at: '2028-10-21T00:00:00.000Z',
-      cta: sc.session === 'active' ? '续订' : '立即购买',
-      price_note: sc.session === 'active' ? '续订价' : '实付价格',
+      cta: ctaOf(actionOf('p_year')),
+      price_note: noteOf(actionOf('p_year')),
     },
     {
       plan_id: 'p_blocked',
-      name: '两年 · 不限量',
+      name: '月付 · 基础',
       kind: 'period',
       kind_label: '按时长',
-      specs: ['不限流量', '3 台设备'],
-      price_minor: 16800,
-      display_price_minor: 16800,
+      specs: ['每月 50 GB', '1 台设备'],
+      price_minor: 900,
+      display_price_minor: 900,
       compare_at_price_minor: null,
       currency: 'CNY',
-      licence_limit: 3,
-      term_days: 730,
-      monthly_quota_gb: null,
+      licence_limit: 1,
+      term_days: 30,
+      monthly_quota_gb: 50,
       traffic_gb: null,
       validity_days: null,
-      payment_methods: [],
+      payment_methods: [{ id: 'alipay', label: '支付宝' }],
       store_product_id: null,
       promo_badge: null,
-      action: 'blocked',
-      buyable: false,
-      reason: '不支持从当前套餐降档',
+      action: actionOf('p_blocked'),
+      buyable: actionOf('p_blocked') !== 'blocked',
+      reason: actionOf('p_blocked') === 'blocked' ? '已有订阅只能续订或升级；降档请等当前订阅到期' : null,
       next_expires_at: null,
-      cta: '不可购买',
-      price_note: '不可购买',
+      cta: ctaOf(actionOf('p_blocked')),
+      price_note: noteOf(actionOf('p_blocked')),
     },
   ];
+  return plans;
 }
 
 const ok = (body, status = 200) => ({ status, body });
@@ -213,17 +290,21 @@ export function respond(input = {}) {
     case 'GET /plans':
       return ok(plansOf(sc));
 
-    case 'POST /quote':
+    case 'POST /quote': {
       if (sc.payFail) return fail(422, 'payment_unavailable', '当前支付方式暂不可用，换一种再试');
+      const plan = plansOf(sc).find((p) => p.plan_id === body.plan_id);
+      if (!plan) return fail(404, 'not_found', '套餐不存在');
+      if (plan.action === 'blocked') return ok({ action: 'blocked', reason: plan.reason });
       return ok({
-        action: 'buy',
-        payable_minor: 1200,
+        action: plan.action,
+        payable_minor: plan.display_price_minor != null ? plan.display_price_minor : plan.price_minor,
         discount_minor: 300,
-        discount_label: '新人券 −¥3.00',
+        discount_label: plan.action === 'renewal' ? '续订优惠 −¥3.00' : '新人券 −¥3.00',
         residual_minor: 0,
         paid_minor: null,
         promo_code: null,
       });
+    }
 
     case 'POST /orders':
       sc.paid = sc.payPending ? false : true;

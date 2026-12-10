@@ -149,8 +149,10 @@ test('连接：激活 → 连接 → 已连接 → 断开；激活码不进 DOM'
   const errors = await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
   await expect(page.locator('#pwr')).toHaveAttribute('data-s', 'disconnected');
 
+  await expect(page.locator('#sync')).toHaveCount(0);
+  await expect(page.locator('#subbar')).toHaveCount(0);
   await page.click('#pwr');
-  await expect(page.locator('#subbar')).toContainText('已订阅');
+  await expect(page.locator('body')).not.toContainText('已订阅');
   await expect(page.locator('#label')).toHaveText('已连接');
   await expect(page.locator('#time')).toBeVisible();
   await expect(page.locator('#stats')).toBeVisible();
@@ -227,6 +229,17 @@ test('账户页：不展示日志；入口齐全；刷新按钮可用', async ({
   await expect(page.locator('.toast').last()).toContainText('已刷新');
 });
 
+test('连接页：未订阅只给未订阅提示，没有同步条/已订阅', async ({ page }) => {
+  await openPage(page, '/account.html', { scenario: createScenario({ session: 'none' }) });
+  await expect(page.locator('#cta')).toContainText('还没有订阅');
+
+  await page.goto('/index.html');
+  await expect(page.locator('#notice')).toContainText('未订阅');
+  await expect(page.locator('#sync')).toHaveCount(0);
+  await expect(page.locator('#subbar')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('已订阅');
+});
+
 test('登录后同步订阅并激活', async ({ page }) => {
   await openPage(page, '/login.html', { auth: false, scenario: createScenario({ session: 'active' }) });
   await page.fill('#email', 'user@example.test');
@@ -295,14 +308,18 @@ test('套餐：只渲染服务端字段，不可买的有整句原因', async ({
   await openPage(page, '/plans.html', { scenario: createScenario({ session: 'active' }) });
   const month = page.locator('[data-studio-id="plans.card.p_month"]');
   await expect(month).toContainText('¥12.00');
-  await expect(month).toContainText('首单 8 折');
+  await expect(month).toContainText('续订 8 折');
+  await expect(month).not.toContainText('首单');
   await expect(month).toContainText('每月 100 GB · 1 台设备');
   await expect(month.locator('s')).toContainText('¥15.00');
-  await expect(month.locator('button')).toHaveText('立即购买');
+  await expect(month.locator('button')).toHaveText('续订');
+
+  const year = page.locator('[data-studio-id="plans.card.p_year"]');
+  await expect(year.locator('button')).toHaveText('升级到年付');
 
   const blocked = page.locator('[data-studio-id="plans.card.p_blocked"]');
   await expect(blocked.locator('button')).toBeDisabled();
-  await expect(blocked).toContainText('不支持从当前套餐降档');
+  await expect(blocked).toContainText('已有订阅只能续订或升级');
 });
 
 test('购买：选择支付方式 → 下单 → 打开收银台 → 轮询到已支付', async ({ page }) => {
@@ -346,6 +363,10 @@ test('账户：邮箱 / 订阅 / 订单；退出登录清凭据并回欢迎页',
   await expect(page.locator('#sub')).toContainText('已订阅');
   await expect(page.locator('#orders')).toContainText('月付');
   await expect(page.locator('#orders')).toContainText('¥12.00');
+  await expect(page.locator('#orders .row')).toHaveCount(5);
+  await expect(page.locator('#orders')).toContainText('待支付');
+  await expect(page.locator('#orders')).toContainText('已退款');
+  await expect(page.locator('#orders')).toContainText('已关闭');
   await expect(page.locator('a[href="settings.html"]')).toBeVisible();
   await expect(page.locator('a[href="redeem.html"]')).toBeVisible();
   await expect(page.locator('a[data-link="website"]')).toBeVisible();
@@ -769,8 +790,8 @@ test('套餐缓存：重载不联网', async ({ page }) => {
   expect(await page.evaluate(() => window.__callsByMethod())).not.toContain('crmRequest');
 });
 
-test('刷新入口：首页/线路/套餐/账户/兑换都有同步条与刷新按钮', async ({ page }) => {
-  for (const path of ['/index.html', '/lines.html', '/plans.html', '/account.html', '/redeem.html']) {
+test('刷新入口：线路/套餐/账户/兑换都有同步条与刷新按钮', async ({ page }) => {
+  for (const path of ['/lines.html', '/plans.html', '/account.html', '/redeem.html']) {
     await openPage(page, path, { scenario: createScenario({ session: 'active' }) });
     await expect(page.locator('#sync')).toBeVisible();
     await expect(page.locator('#sync [data-sync-refresh]')).toBeVisible();
