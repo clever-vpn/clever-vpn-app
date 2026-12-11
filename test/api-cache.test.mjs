@@ -30,12 +30,12 @@ function memoryStorage() {
   };
 }
 
-function makeApi(fetchImpl) {
+function makeApi(fetchImpl, opts = {}) {
   const storage = memoryStorage();
   const calls = [];
-  const fetch = async (url, opts) => {
-    calls.push({ url: String(url), opts });
-    const res = await fetchImpl(String(url), opts, calls.length);
+  const fetch = async (url, opts2) => {
+    calls.push({ url: String(url), opts: opts2 });
+    const res = await fetchImpl(String(url), opts2, calls.length);
     return {
       status: res.status == null ? 200 : res.status,
       text: async () => (typeof res.body === 'string' ? res.body : JSON.stringify(res.body)),
@@ -43,7 +43,7 @@ function makeApi(fetchImpl) {
   };
 
   const window = { BRAND: { crm: { base: 'https://crm.test' } } };
-  const ctx = createContext({
+  const sandbox = {
     window,
     localStorage: storage,
     fetch,
@@ -52,7 +52,10 @@ function makeApi(fetchImpl) {
     clearTimeout,
     console,
     URL,
-  });
+  };
+  // 需要钉时间语义时注入可控时钟；不传则用 vm 里的真实 Date。
+  if (opts.now) sandbox.Date = { now: opts.now };
+  const ctx = createContext(sandbox);
   runInContext(SRC, ctx);
   return { Api: window.Api, storage, calls };
 }
@@ -101,6 +104,18 @@ test('业务失效：invalidate 保留旧数据并标 dirty，下次 load 才拉
   assert.equal(second.changed, true);
   assert.equal(second.data.value, 2);
   assert.equal(Api.cached.read('plans').dirty, false);
+});
+
+test('at 只取一次：落盘的 at 就是返回的 at（跨毫秒不会差 1ms）', async () => {
+  // 确定性时钟：每读一次 Date.now() 前进 1ms，等价于 CI 上恰好跨毫秒边界。
+  // 以前 load 落盘和返回值各取一次时间，invalidate 保留 hit.at 后断言就会随机差 1ms。
+  let clock = 1_000;
+  const { Api } = makeApi(() => ({ status: 200, body: { ok: true } }), { now: () => clock++ });
+
+  const first = await Api.cached.load('plans');
+  const stored = Api.cached.read('plans');
+  assert.equal(stored.at, first.at, '落盘的 at 必须就是返回的 at');
+  assert.equal(typeof first.at, 'number');
 });
 
 test('手动刷新 force：即使 fresh 也联网；内容不变 changed=false', async () => {

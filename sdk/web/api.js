@@ -298,10 +298,13 @@
       .then(function (data) {
         var cleaned = cleanValue(data);
         var changed = !hit || JSON.stringify(hit.data) !== JSON.stringify(cleaned);
-        writeCache(name, cleaned, false);
+        // at 只取一次：落盘的与返回的必须是同一个值，否则 invalidate 保留 hit.at 后
+        // 页面拿到的 at 会比持久化的多 1ms（CI 上偶尔跨毫秒边界就抖）。
+        var at = Date.now();
+        writeCache(name, cleaned, false, at);
         return {
           data: cleaned,
-          at: Date.now(),
+          at: at,
           age: 0,
           dirty: false,
           stale: false,
