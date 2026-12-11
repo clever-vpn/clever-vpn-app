@@ -42,6 +42,7 @@
   --h-control: 50px;     /* 主按钮 / 输入框 */
   --h-row: 48px;         /* 列表行 */
   --h-tab: 49px;         /* 底部分栏 */
+  --safe-top: env(safe-area-inset-top, 0px); /* 状态栏/刘海高度（iPhone 13 = 47pt）；抽成变量便于测试模拟与壳注入 */
   --maxw: 480px;         /* 内容最大宽度（桌面窗口拉宽时不拉伸变形） */
 
   --line: rgb(227 229 233);
@@ -104,12 +105,15 @@ img { max-width: 100%; }
 /* 有底部 tab 的页面：在滚动流里留一段真实空白，最后一行才不会被固定栏盖住 */
 body:not(.no-tabs) .page::after { content: ''; display: block; height: calc(var(--h-tab) + var(--s6)); }
 
-/* ── 顶栏：iOS 导航栏（44pt，吸顶）────────────────────────── */
+/* ── 顶栏：iOS 导航栏（44pt 内容 + 状态栏安全区，吸顶）────────
+   44px 是内容高度，总高要加上 env(safe-area-inset-top)：满屏 WebView 下
+   状态栏盖住页面顶部，而那条区域的触摸归系统 —— 控件留在 44pt 里就压住
+   时间/电池且点不动。padding 放在吸顶元素自身，滚动时这条才有背景。 */
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center; height: 44px;
-  margin: 0 calc(-1 * var(--gap)); padding: 0 var(--s2);
+  align-items: center; height: calc(44px + var(--safe-top, 0px));
+  margin: 0 calc(-1 * var(--gap)); padding: var(--safe-top, 0px) var(--s2) 0;
   background: color-mix(in srgb, var(--bg) 86%, transparent);
   backdrop-filter: saturate(180%) blur(12px);
   border-bottom: 1px solid var(--line);

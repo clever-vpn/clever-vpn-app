@@ -111,6 +111,57 @@ for (const p of PAGES) {
   });
 }
 
+/**
+ * 顶部安全区（iOS 满屏 WebView 的状态栏/刘海，iPhone 13 = 47pt）：
+ *   Chromium 的 env() 恒为 0，所以用 --safe-top 模拟，断言「顶栏背景仍从屏幕顶开始，
+ *   但里面的控件整体落在安全区之下」——控件落进那 47pt 就会压住时间/电池且点不动。
+ *   env() 接线单独断言：变量必须由 env(safe-area-inset-top) 提供，写死就悄悄失效。
+ */
+const TOPBAR_PAGES = PAGES.filter((p) => p.id !== 'welcome' && p.id !== 'login');
+
+for (const p of TOPBAR_PAGES) {
+  test(`${p.id}：顶部安全区不压状态栏`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 }); // iPhone 13
+    await openPage(page, p.path, {
+      auth: p.auth !== false,
+      scenario: createScenario(p.scenario || {}),
+    });
+    await expect(page.locator(p.ready).first()).toBeVisible();
+
+    const css = await page.evaluate(() => fetch('app.css').then((r) => r.text()));
+    expect(css, '--safe-top 必须由 env(safe-area-inset-top) 提供，不能写死').toMatch(
+      /--safe-top:\s*env\(safe-area-inset-top/,
+    );
+
+    // 没有安全区时（桌面 / Android）必须还是 44pt，别把 44+安全区写成总高就忘了默认值
+    const base = await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().height);
+    expect(base, `${p.id}：没有安全区时顶栏应保持 44pt`).toBeCloseTo(44, 0);
+
+    const m = await page.evaluate(() => {
+      document.documentElement.style.setProperty('--safe-top', '47px');
+      const bar = document.querySelector('.topbar');
+      const rects = [...bar.querySelectorAll('a, button'), bar.querySelector('h1')]
+        .filter((el) => el.getClientRects().length > 0) // 隐藏的动作位（hidden）不占位
+        .map((el) => el.getBoundingClientRect());
+      const barRect = bar.getBoundingClientRect();
+      return {
+        barTop: barRect.top,
+        barH: barRect.height,
+        tops: rects.map((r) => r.top),
+        bottoms: rects.map((r) => r.bottom),
+      };
+    });
+    expect(m.barTop, `${p.id}：顶栏背景没有从屏幕顶开始`).toBe(0);
+    expect(m.barH, `${p.id}：顶栏总高应为 44pt 内容 + 47pt 安全区`).toBeCloseTo(91, 0);
+    for (const top of m.tops) {
+      expect(top, `${p.id}：控件/标题进了状态栏安全区`).toBeGreaterThanOrEqual(46.5);
+    }
+    for (const bottom of m.bottoms) {
+      expect(bottom, `${p.id}：控件/标题超出了顶栏`).toBeLessThanOrEqual(91.5);
+    }
+  });
+}
+
 // ── 登录 → 订阅 ─────────────────────────────────────────────
 
 test('登录：发码 → 验证码 → 主界面（会话落 localStorage）', async ({ page }) => {
