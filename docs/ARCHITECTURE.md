@@ -113,6 +113,7 @@ sha 不一致即失败。闸门的逻辑根永远是 `web/…`（调用方剥掉
 | macOS NetworkExtension | 系统扩展必须原生 Swift，任何跨端框架都替代不了 |
 | Windows 隧道提权 | 需要服务 / Wintun 驱动，属壳与 kit 的职责 |
 | Android | 用 WebView 承载同一份 `app/web`；状态栏/返回手势由壳处理，契约不变 |
+| iOS 安全区 | **壳负责量、页面负责画**：壳把 `window.safeAreaInsets.top` 注入 `--safe-top`，页面顶栏据此留位（`.topbar`）。不单靠 `env(safe-area-inset-top)`——WebKit 首帧报 0，页面会先压在状态栏上再跳 |
 | 商店内购 / 设备管理 / 系统代理 / 多语言 | v1 不做，契约留口（见 `clever-vpn-docs` 的 `app-studio-app` §4 与 `clients`） |
 | CRM 的 CF 优选 IP | WebView 不能用"IP + 域名 SNI"拨号；由壳把 `bridge.crmRequest` 转给 kit/libbox（优选 IP → A 记录 → 域名），页面只拿 `{status, body}` |
 | 人机校验（Turnstile） | **永久不做**：App 不加载第三方脚本，CRM 若启用则自行拒绝 |

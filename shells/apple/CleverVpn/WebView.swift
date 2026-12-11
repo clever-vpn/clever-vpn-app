@@ -45,6 +45,11 @@ final class WebViewController: PlatformViewController, WKScriptMessageHandler, W
         configuration.userContentController.addUserScript(
             WKUserScript(source: BridgeShim.source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
+        #if os(iOS)
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: Self.safeAreaScript, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            )
+        #endif
         configuration.userContentController.add(self, name: "bridge")
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
@@ -123,7 +128,43 @@ final class WebViewController: PlatformViewController, WKScriptMessageHandler, W
         }
     }
 
+    // MARK: - 安全区（iOS）：壳负责量，页面负责画
+
+    #if os(iOS)
+        /// 把状态栏/刘海高度写进 `--safe-top`，页面顶栏据此留位（[app.css](../../../app/web/app.css) 的 `.topbar`）。
+        /// 不能只靠 `env(safe-area-inset-top)`：WebKit 首帧会把它报成 0（页面先压在状态栏上再跳），
+        /// 某些宿主则一直报 0 —— 而那条区域归系统所有，控件落在里面就点不动。
+        private static func currentSafeAreaTop() -> CGFloat {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return max(0, scenes.first?.windows.first?.safeAreaInsets.top ?? 0)
+        }
+
+        private static var safeAreaScript: String {
+            "if (document.documentElement) document.documentElement.style.setProperty('--safe-top','\(currentSafeAreaTop())px');"
+        }
+
+        /// 状态栏高度会变（热点 / 通话 / 灵动岛），变化后同步一次。
+        private func refreshSafeArea() {
+            guard webView != nil else { return }
+            let top = max(0, view.window?.safeAreaInsets.top ?? Self.currentSafeAreaTop())
+            webView.evaluateJavaScript(
+                "document.documentElement.style.setProperty('--safe-top','\(top)px')", completionHandler: nil
+            )
+        }
+
+        override func viewSafeAreaInsetsDidChange() {
+            super.viewSafeAreaInsetsDidChange()
+            refreshSafeArea()
+        }
+    #endif
+
     // MARK: - WKNavigationDelegate（内部导航锁）
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        #if os(iOS)
+            refreshSafeArea()
+        #endif
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else {
