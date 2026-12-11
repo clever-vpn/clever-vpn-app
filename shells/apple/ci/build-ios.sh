@@ -75,10 +75,19 @@ if [ -n "${APPLE_DIST_CERT_P12_BASE64:-}" ]; then
   mkdir -p "$PROFILE_DIR"
   printf '%s' "$APPLE_IOS_PROFILE_APP_BASE64" | openssl base64 -d -A > "$PROFILE_DIR/app.mobileprovision"
   printf '%s' "$APPLE_IOS_PROFILE_EXT_BASE64" | openssl base64 -d -A > "$PROFILE_DIR/ext.mobileprovision"
-  APP_PROFILE="$(security cms -D -i "$PROFILE_DIR/app.mobileprovision" | plutil -extract Name raw -o - -)"
-  EXT_PROFILE="$(security cms -D -i "$PROFILE_DIR/ext.mobileprovision" | plutil -extract Name raw -o - -)"
-  SIGNED=1
+  security cms -D -i "$PROFILE_DIR/app.mobileprovision" > "$PROFILE_DIR/app.decoded.plist"
+  security cms -D -i "$PROFILE_DIR/ext.mobileprovision" > "$PROFILE_DIR/ext.decoded.plist"
+  APP_PROFILE="$(plutil -extract Name raw -o - "$PROFILE_DIR/app.decoded.plist")"
+  EXT_PROFILE="$(plutil -extract Name raw -o - "$PROFILE_DIR/ext.decoded.plist")"
   log "签名材料就绪（profile：${APP_PROFILE} / ${EXT_PROFILE}）"
+  # 包名与 profile 是两份独立配置：包名一换，App Group 也跟着变，Xcode 只在
+  # archive 阶段连报三行英文。这里提前对一遍，直接把"profile 是哪个包"说清。
+  python3 "$CI_DIR/check-ios-profile.py" \
+    --app-profile "$PROFILE_DIR/app.decoded.plist" \
+    --ext-profile "$PROFILE_DIR/ext.decoded.plist" \
+    --bundle-id "$APP_ID" \
+    --team-id "$APPLE_TEAM_ID"
+  SIGNED=1
 else
   log "⚠ 没有 APPLE_DIST_CERT_P12_BASE64：只做 unsigned archive（验证编译），不出 .ipa"
 fi
