@@ -105,6 +105,28 @@ Apple Developer → Profiles → **+**，按表创建并下载：
 - 下载 `.provisionprofile` / `.mobileprovision`。
 - 证书、能力、设备不变时，不重新生成 profile。
 
+### 4.1 构建前自检：包名 ↔ profile
+
+包名（`app.lock.json` → `bundle_id.ios`）和 profile 是**两份独立配置**，没有联动：
+包名一换，`App Group` 也跟着变成 `group.<新包名>`，而 Xcode 要到 `archive` 阶段才
+连报三行英文（App ID / App Group / entitlements），看着像“偶发失败”。
+
+`build-ios.sh` 在 archive 之前会跑 `ci/check-ios-profile.py`，把两份 profile 与
+`bundle_id.ios` 对一遍（`application-identifier`、`.network-extension`、`group.<bundle_id>`、
+Team ID）。不一致直接失败：
+
+```text
+✗ 签名材料与包名不一致（app.lock.json → bundle_id.ios = win.cleverpanel.bolinwu）：
+  · 主 App profile「clever-vpn-app ios wubolin test」的 application-identifier = MK7X98FMYX.com.wubolin.clevervpn.test，期望 MK7X98FMYX.win.cleverpanel.bolinwu
+  · 主 App profile「…」不含 App Group group.win.cleverpanel.bolinwu
+
+  修复二选一：
+    A. 在 Apple Developer 为 <bundle> 与 <bundle>.network-extension 建 App ID（开 App Group + Network Extension），重新生成两份 profile……
+    B. 把 app.lock.json 的 bundle_id.ios（studio 草稿的 bundle_id 也要一致）改回 profile 对应的包名……
+```
+
+> 自检只解读 profile，不联网、不改工程；`SIGNED=0`（无签名材料）时跳过。
+
 ## 5. 创建 App Store Connect API Key
 
 App Store Connect → Users and Access → Integrations → App Store Connect API。
@@ -216,6 +238,7 @@ App Store 会校验主 App bundle 的 `com.apple.developer.networking.networkext
 
 | 现象 | 根因/修法 |
 |---|---|
+| `Provisioning profile ... does not match the bundle ID` / `doesn't support the ... App Group` | 包名与 profile 不一致，不是偶发：先看 `check-ios-profile.py` 的自检输出——要么给新包名建 App ID + App Group 并重做 profile，要么把 `bundle_id.ios`（含 studio 草稿）改回 profile 的包名 |
 | `iOS 18.5 SDK` 被拒绝 | Apple runner 必须用 Xcode 26；workflow 用 `macos-26` |
 | `Missing Entitlement ... networkextension` | 主 App ID 也要开 Network Extensions（Packet Tunnel），并重新生成主 App profile |
 | exportArchive 说 profile 不含 Installer 证书 | ExportOptions 显式写 `signingCertificate` / `installerSigningCertificate` |
