@@ -14,7 +14,7 @@
  *
  * 桥的版本在 scripts/lib/web-check.mjs（BRIDGE_VERSION），不在这里读写。
  */
-import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, cpSync, rmSync, existsSync, statSync, copyFileSync, readdirSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIMITS, PLATFORM_SLOTS, WINDOW_DEFAULT, WINDOW_LIMITS, platformAssetProblem } from './lib/web-check.mjs';
@@ -292,6 +292,11 @@ if ('macos_ex' in (lock.bundle_id ?? {})) {
 const webEntry = join(APP, 'web', 'index.html');
 if (!existsSync(webEntry)) errors.push('缺少 app/web/index.html');
 
+// 系统层 CSS：平台契约（目前只有顶部安全区），构建时追加到 app.css 末尾。
+// 它不进租户草稿，租户改不坏；文件本身缺失就是模板坏了。
+const SYSTEM_CSS_PATH = join(ROOT, 'sdk', 'design', 'system.css');
+if (!existsSync(SYSTEM_CSS_PATH)) errors.push('缺少 sdk/design/system.css（系统层 CSS：顶部安全区契约）');
+
 // SDK 是平台实现，只在 sdk/web；构建时注入 dist/web。app/web 里出现同名文件会盖住注入，
 // 也会把平台代码带回租户设计面，直接判错。
 for (const file of SDK_WEB_FILES) {
@@ -394,6 +399,10 @@ for (const file of SDK_WEB_FILES) {
   copyFileSync(join(SDK_WEB, file), join(dist, 'web', file));
 }
 ok(`注入 sdk/web：${SDK_WEB_FILES.join('、')}`);
+// 系统层：追加到 app.css 末尾（页面里的 <link href="app.css"> 不变）。
+// 租户的 app.css 原样保留；系统层选择器优先级更高，覆盖不了这一条契约。
+appendFileSync(join(dist, 'web', 'app.css'), '\n' + readFileSync(SYSTEM_CSS_PATH, 'utf8'));
+ok('追加系统层 CSS → dist/web/app.css（顶部安全区）');
 writeFileSync(join(dist, 'web', '_brand.js'), brandJsText);
 // 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 app.json
 if (iconPath) {

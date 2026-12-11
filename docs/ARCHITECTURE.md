@@ -65,6 +65,13 @@
 因此 `studio/app` 孤儿分支与设计包都不携带这三个文件，平台升级不会卡在租户设计分支。
 旧草稿里的 `app/web` 同名文件只作兼容回退。
 
+## 系统层 CSS 注入
+
+只有**平台契约**才进系统层：`sdk/design/system.css`（目前只有顶部安全区）。
+构建时追加到 `dist/web/app.css` 末尾，`test/serve.mjs` 与 studio 预览同口径合成；
+它不在 `app/` 下，`studio/app` 孤儿分支不携带，租户设计面改不到。
+准入规则见 `docs/UI-PRINCIPLES.md` §4.4：默认拒绝，只收"不放进去就会坏到用户无法自救"的契约。
+
 ## 为什么 UI 用 Web 技术
 
 | 原因 | 说明 |

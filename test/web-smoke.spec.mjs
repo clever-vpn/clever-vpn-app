@@ -115,7 +115,10 @@ for (const p of PAGES) {
  * 顶部安全区（iOS 满屏 WebView 的状态栏/刘海，iPhone 13 = 47pt）：
  *   Chromium 的 env() 恒为 0，所以用 --safe-top 模拟，断言「顶栏背景仍从屏幕顶开始，
  *   但里面的控件整体落在安全区之下」——控件落进那 47pt 就会压住时间/电池且点不动。
- *   env() 接线单独断言：变量必须由 env(safe-area-inset-top) 提供，写死就悄悄失效。
+ *
+ *   这一条是**系统层**契约（`sdk/design/system.css`，构建时追加到 app.css 末尾）：
+ *   租户的 app.css 可以是旧模板/自己写的，只要系统层注入了 --safe-top，
+ *   顶栏就会被压回 44pt + 安全区。这里测的是合成后的 CSS（test/serve.mjs 与构建同口径）。
  */
 const TOPBAR_PAGES = PAGES.filter((p) => p.id !== 'welcome' && p.id !== 'login');
 
@@ -129,7 +132,7 @@ for (const p of TOPBAR_PAGES) {
     await expect(page.locator(p.ready).first()).toBeVisible();
 
     const css = await page.evaluate(() => fetch('app.css').then((r) => r.text()));
-    expect(css, '--safe-top 必须由 env(safe-area-inset-top) 提供，不能写死').toMatch(
+    expect(css, `${p.id}：合成后的 app.css 缺少系统层 --safe-top（sdk/design/system.css 没注入？）`).toMatch(
       /--safe-top:\s*env\(safe-area-inset-top/,
     );
 
@@ -161,6 +164,26 @@ for (const p of TOPBAR_PAGES) {
     }
   });
 }
+
+test('顶部安全区：租户的 .topbar 覆盖被系统层压住', async ({ page }) => {
+  // 旧模板的 app.css 就是 `.topbar { height: 44px; padding-top: 0 }`。
+  // 系统层选择器 `body .topbar` 优先级更高 ⇒ studio 改不坏这一条。
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPage(page, '/index.html', { scenario: createScenario() });
+  await expect(page.locator('#recent .row').first()).toBeVisible();
+
+  const m = await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = '.topbar { height: 44px; padding-top: 0; }';
+    document.head.appendChild(style);
+    document.documentElement.style.setProperty('--safe-top', '47px');
+    const bar = document.querySelector('.topbar').getBoundingClientRect();
+    const button = document.querySelector('.topbar a[aria-label="设置"]').getBoundingClientRect();
+    return { barH: bar.height, buttonTop: button.top };
+  });
+  expect(m.barH, '系统层应把顶栏压回 44pt + 安全区').toBeCloseTo(91, 0);
+  expect(m.buttonTop, '按钮不能被租户的 .topbar 覆盖顶进状态栏').toBeGreaterThanOrEqual(46.5);
+});
 
 // ── 登录 → 订阅 ─────────────────────────────────────────────
 

@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 const WEB = fileURLToPath(new URL('../app/web', import.meta.url));
 const SDK_WEB = fileURLToPath(new URL('../sdk/web', import.meta.url));
 const SDK_FILES = new Set(['api.js', 'data.js', 'shell-guard.js']);
+/** 系统层 CSS：构建时追加到 app.css 末尾；这里合成同一份，测试才等于真机。 */
+const SYSTEM_CSS = fileURLToPath(new URL('../sdk/design/system.css', import.meta.url));
 const PORT = Number(process.env.PORT || 8123);
 const HOST = '127.0.0.1';
 
@@ -33,6 +35,14 @@ createServer(async (req, res) => {
     const url = new URL(req.url, `http://${HOST}`);
     let path = decodeURIComponent(url.pathname);
     if (path === '/' || path === '') path = '/index.html';
+
+    // 系统层：与构建一致 —— 草稿 app.css + 平台契约（顶部安全区）。
+    if (path === '/app.css') {
+      const appCss = await readFile(join(WEB, 'app.css'), 'utf8');
+      const system = await readFile(SYSTEM_CSS, 'utf8').catch(() => '');
+      res.writeHead(200, { 'content-type': TYPES['.css'], 'cache-control': 'no-store' });
+      return res.end(system ? appCss + '\n' + system : appCss);
+    }
 
     // SDK 是平台实现，不在 app/web；本地测试用叠加目录模拟构建注入。
     const root = SDK_FILES.has(path.replace(/^\/+/, '')) ? SDK_WEB : WEB;
