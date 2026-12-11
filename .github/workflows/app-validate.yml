@@ -31,6 +31,12 @@ jobs:
   validate:
     needs: guard
     runs-on: ubuntu-latest
+    # 描述文件是 secret：只能在这里读，给下面「描述文件与包名一致性」那步用。
+    # 模板仓没有这些 secret ⇒ 该步跳过；租户 fork 有 ⇒ 验证阶段就拦不一致。
+    env:
+      APPLE_IOS_PROFILE_APP_BASE64: ${{ secrets.APPLE_IOS_PROFILE_APP_BASE64 }}
+      APPLE_IOS_PROFILE_EXT_BASE64: ${{ secrets.APPLE_IOS_PROFILE_EXT_BASE64 }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +44,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      # 包名（发布设置 → app.lock.json）与描述文件（secret）是两份独立配置。
+      # 以描述文件为准：不一致就现在报错，别等到 archive 阶段那三行英文。
+      - name: 校验 iOS 描述文件与包名（以描述文件为准）
+        if: ${{ env.APPLE_IOS_PROFILE_APP_BASE64 != '' && env.APPLE_IOS_PROFILE_EXT_BASE64 != '' && env.APPLE_TEAM_ID != '' }}
+        run: bash shells/apple/ci/check-ios-profile-secrets.sh
       - name: 校验 template.sha 与 build commit 基线
         run: |
           set -euo pipefail

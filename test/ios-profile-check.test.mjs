@@ -87,8 +87,9 @@ test('主 App profile 是旧包名：拦下并给出两条修法', { skip: !hasP
   assert.match(r.stderr, /不一致/);
   assert.match(r.stderr, /com\.wubolin\.clevervpn\.test/);
   assert.match(r.stderr, new RegExp(`期望 MK7X98FMYX\\.${BUNDLE.replace(/\./g, '\\.')}`));
-  assert.match(r.stderr, /A\. 在 Apple Developer/);
-  assert.match(r.stderr, /B\. 把 app\.lock\.json/);
+  assert.match(r.stderr, /描述文件是签名真相/);
+  assert.match(r.stderr, /把包名改成描述文件里的 com\.wubolin\.clevervpn\.test/);
+  assert.match(r.stderr, /或者上传一份与当前包名匹配的描述文件/);
 });
 
 test('profile 缺 App Group：拦下', { skip: !hasPython && '没有 python3' }, () => {

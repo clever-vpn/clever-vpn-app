@@ -105,27 +105,34 @@ Apple Developer → Profiles → **+**，按表创建并下载：
 - 下载 `.provisionprofile` / `.mobileprovision`。
 - 证书、能力、设备不变时，不重新生成 profile。
 
-### 4.1 构建前自检：包名 ↔ profile
+### 4.1 包名 ↔ profile 自检（验证阶段 + archive 前）
 
-包名（`app.lock.json` → `bundle_id.ios`）和 profile 是**两份独立配置**，没有联动：
-包名一换，`App Group` 也跟着变成 `group.<新包名>`，而 Xcode 要到 `archive` 阶段才
-连报三行英文（App ID / App Group / entitlements），看着像“偶发失败”。
+包名（`app.lock.json` → `bundle_id.ios`，来自发布设置）和 profile（repo secret）是
+**两份独立配置**，没有联动：包名一换，`App Group` 也跟着变成 `group.<新包名>`，而
+Xcode 要到 `archive` 阶段才连报三行英文（App ID / App Group / entitlements），看着像“偶发失败”。
 
-`build-ios.sh` 在 archive 之前会跑 `ci/check-ios-profile.py`，把两份 profile 与
-`bundle_id.ios` 对一遍（`application-identifier`、`.network-extension`、`group.<bundle_id>`、
-Team ID）。不一致直接失败：
+**口径：以描述文件为准。** 不一致就是错，不做自动改包名：
+
+1. **验证阶段**（`app-validate` 的 `validate` job，必过检查）——`ci/check-ios-profile-secrets.sh`
+   把 `APPLE_IOS_PROFILE_APP_BASE64` / `APPLE_IOS_PROFILE_EXT_BASE64` 用 openssl 解出 CMS，
+   再调 `ci/check-ios-profile.py` 对比 `bundle_id.ios`。不一致直接让「验证」失败：
+   提示改成描述文件里的包名（或换一份匹配的描述文件），不必等到构建。
+   没有 Apple profile secret 的仓库（基库/纯 Android）自动跳过。
+2. **archive 之前**（`build-ios.sh`）——同一份 `check-ios-profile.py` 再兜一次底。
+
+不一致时的输出（示意）：
 
 ```text
-✗ 签名材料与包名不一致（app.lock.json → bundle_id.ios = win.cleverpanel.bolinwu）：
+✗ 描述文件与包名不一致（包名来自 app.lock.json → bundle_id.ios = win.cleverpanel.bolinwu）：
   · 主 App profile「clever-vpn-app ios wubolin test」的 application-identifier = MK7X98FMYX.com.wubolin.clevervpn.test，期望 MK7X98FMYX.win.cleverpanel.bolinwu
   · 主 App profile「…」不含 App Group group.win.cleverpanel.bolinwu
 
-  修复二选一：
-    A. 在 Apple Developer 为 <bundle> 与 <bundle>.network-extension 建 App ID（开 App Group + Network Extension），重新生成两份 profile……
-    B. 把 app.lock.json 的 bundle_id.ios（studio 草稿的 bundle_id 也要一致）改回 profile 对应的包名……
+  描述文件是签名真相（以它为准）。去「发布设置 → 基础信息」确认包名：
+    · 把包名改成描述文件里的 com.wubolin.clevervpn.test
+    · 或者上传一份与当前包名匹配的描述文件，然后重新发布
 ```
 
-> 自检只解读 profile，不联网、不改工程；`SIGNED=0`（无签名材料）时跳过。
+> 自检只解读 profile，不联网、不改工程；构建侧在 `SIGNED=0`（无签名材料）时跳过。
 
 ## 5. 创建 App Store Connect API Key
 

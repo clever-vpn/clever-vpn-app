@@ -89,22 +89,17 @@ def main():
     )
 
     if errors:
-        print("✗ 签名材料与包名不一致（app.lock.json → bundle_id.ios = %s）：" % bundle, file=sys.stderr)
+        print(f"✗ 描述文件与包名不一致（包名来自 app.lock.json → bundle_id.ios = {bundle}）：", file=sys.stderr)
         for err in errors:
             print(f"  · {err}", file=sys.stderr)
+        # 以描述文件为准：直接给出它认的包名，省得人再猜。
+        profile_id = str(entitlements(app_profile).get("application-identifier") or "")
+        suggested = profile_id.split(".", 1)[1] if profile_id.count(".") >= 2 else ""
         print("", file=sys.stderr)
-        print("  修复二选一：", file=sys.stderr)
-        print(
-            f"    A. 在 Apple Developer 为 {bundle} 与 {bundle}.network-extension 建 App ID"
-            f"（开 App Group {want_group} + Network Extension），重新生成两份 profile，"
-            "更新 secrets APPLE_IOS_PROFILE_APP_BASE64 / APPLE_IOS_PROFILE_EXT_BASE64",
-            file=sys.stderr,
-        )
-        print(
-            "    B. 把 app.lock.json 的 bundle_id.ios（studio 草稿的 bundle_id 也要一致）"
-            "改回 profile 对应的包名，再重新发布",
-            file=sys.stderr,
-        )
+        print("  描述文件是签名真相（以它为准）。去「发布设置 → 基础信息」确认包名：", file=sys.stderr)
+        if suggested:
+            print(f"    · 把包名改成描述文件里的 {suggested}", file=sys.stderr)
+        print("    · 或者上传一份与当前包名匹配的描述文件，然后重新发布", file=sys.stderr)
         return 1
 
     print(f"✓ iOS profile 与包名一致（{bundle}）")
