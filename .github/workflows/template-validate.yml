@@ -42,7 +42,7 @@ jobs:
         run: node scripts/check-web.mjs --report check-report.json
       - name: 上传检查报告（仅失败）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-report-web-contract
           path: check-report.json
@@ -90,7 +90,7 @@ jobs:
         run: npx playwright test
       - name: 上传报告与截图
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-smoke-report
           path: |
