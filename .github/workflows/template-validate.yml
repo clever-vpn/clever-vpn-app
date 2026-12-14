@@ -80,7 +80,7 @@ jobs:
         run: npm ci
       - name: 生成 web/_brand.js 与品牌标记（构建产物，不入库）
         run: node scripts/build.mjs
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
