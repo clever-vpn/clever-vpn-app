@@ -78,7 +78,7 @@ const httpsUrl = /^https:\/\/[^\s]+$/;
 const errors = [];
 const warnings = [];
 
-// app.json：白名单（防止构建参数、平台标识被加回来）
+// settings.json：白名单（防止构建参数、平台标识被加回来）
 const APP_KEYS = new Set(['name', 'short_name', 'tagline', 'color', 'links', 'theme', 'window']);
 const LINK_KEYS = new Set(['terms', 'privacy', 'support', 'website']);
 /** 模板默认：平台公开页。发布构建仍等于这些值时提醒租户换成自己的。 */
@@ -90,7 +90,7 @@ const TEMPLATE_LINKS = {
 };
 for (const k of Object.keys(app)) {
   if (!APP_KEYS.has(k)) {
-    errors.push(`settings.json 不接受字段 "${k}"（包名放 app.lock.json，外观/业务入口见 clever-vpn-docs 的 app-json 契约）`);
+    errors.push(`settings.json 不接受字段 "${k}"（包名放 app.lock.json；字段白名单见 docs/TENANT-GUIDE.md）`);
   }
 }
 if (app.links !== undefined) {
@@ -143,9 +143,9 @@ if (app.theme !== undefined) {
   }
 }
 
-if (typeof app.name === 'string' && app.name.length > 24) warnings.push(`app.json: name 建议 ≤ 24 字符（当前 ${app.name.length}）`);
-if (typeof app.short_name === 'string' && app.short_name.length > 12) warnings.push(`app.json: short_name 建议 ≤ 12 字符（当前 ${app.short_name.length}）`);
-if (typeof app.tagline === 'string' && app.tagline.length > 24) warnings.push(`app.json: tagline 建议 ≤ 24 字符（当前 ${app.tagline.length}）`);
+if (typeof app.name === 'string' && app.name.length > 24) warnings.push(`settings.json: name 建议 ≤ 24 字符（当前 ${app.name.length}）`);
+if (typeof app.short_name === 'string' && app.short_name.length > 12) warnings.push(`settings.json: short_name 建议 ≤ 12 字符（当前 ${app.short_name.length}）`);
+if (typeof app.tagline === 'string' && app.tagline.length > 24) warnings.push(`settings.json: tagline 建议 ≤ 24 字符（当前 ${app.tagline.length}）`);
 
 /** 只读 PNG 头（IHDR）：宽 / 高 / colorType */
 function pngInfo(buf) {
@@ -404,7 +404,7 @@ ok(`注入 sdk/web：${SDK_WEB_FILES.join('、')}`);
 appendFileSync(join(dist, 'web', 'app.css'), '\n' + readFileSync(SYSTEM_CSS_PATH, 'utf8'));
 ok('追加系统层 CSS → dist/web/app.css（顶部安全区）');
 writeFileSync(join(dist, 'web', '_brand.js'), brandJsText);
-// 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 app.json
+// 图标唯一输入：各壳的 ci 脚本从 dist/icon.png 生成平台图标，不读 settings.json
 if (iconPath) {
   copyFileSync(join(APP, iconPath), join(dist, 'icon.png'));
   ok('拷贝图标 → dist/icon.png');

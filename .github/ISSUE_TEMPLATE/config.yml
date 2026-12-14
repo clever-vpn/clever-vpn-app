@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞
+    url: https://github.com/clever-vpn/clever-vpn-app/security/advisories/new
+    about: 请不要在公开 issue 中报告漏洞，见 SECURITY.md
+  - name: 租户改造指南
+    url: https://github.com/clever-vpn/clever-vpn-app/blob/main/docs/TENANT-GUIDE.md
+    about: 改品牌 / 改界面之前先看这里

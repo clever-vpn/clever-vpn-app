@@ -244,4 +244,4 @@ actionlint .github/workflows/*.yml
 ```
 
 发布后核对：`v*` tag 指向 build commit、Release 里资产齐全 → 下载安装 → 页面上点「连接」真的能上外网
-→ 关闭重开状态正确恢复。**CI 绿不等于能装**，真机验收是 T2（见 `clever-vpn-docs` 的 `design/app-studio.md` §4）。
+→ 关闭重开状态正确恢复。**CI 绿不等于能装**，真机验收是 T2（见 `design/app-studio` 契约 §4）。

@@ -15,7 +15,7 @@ export const RENDERER_VERSION = '2';
 
 const str = (v) => (typeof v === 'string' ? v : '');
 
-/** 把一个可能是 JSON 文本、也可能是对象的 app.json 统一成对象。 */
+/** 把一个可能是 JSON 文本、也可能是对象的 app/settings.json 统一成对象。 */
 function appObject(input) {
   if (typeof input === 'string') {
     const parsed = JSON.parse(input);
@@ -25,7 +25,7 @@ function appObject(input) {
 }
 
 /**
- * `app.json.logo` 是 app/ 内相对路径（assets/logo.svg 或 web/logo.png）。
+ * `assets/logo.svg` 等 logo 是 app/ 内的固定素材，不在 settings.json 里。
  * 产物内的相对 URL：assets/ 下的构建时拷成 `_brand-logo.<ext>`；web/ 下的原样。
  * 其它路径（含绝对路径/`..`/不支持的扩展名）返回空串，由构建侧报错。
  */

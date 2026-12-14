@@ -15,7 +15,7 @@ playwright-report.json
 blob-report/
 .playwright/
 
-# 构建期由 app/app.json 生成，不入库
+# 构建期由 app/settings.json 生成，不入库
 app/web/_brand.js
 
 # 平台构建产物
@@ -25,7 +25,7 @@ shells/android/build/
 shells/android/.gradle/
 shells/android/local.properties
 
-# 构建期产物（由 app/app.json 的 logo/icon 生成）
+# 构建期产物（由 app/assets 的 icon/logo 生成）
 app/web/_brand-logo.*
 shells/windows/**/bin/
 shells/windows/**/obj/

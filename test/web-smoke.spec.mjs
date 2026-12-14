@@ -4,7 +4,7 @@ import { FROZEN_BANNED, MOCK_SHELL_CONFIG, openPage, createScenario, mockCrm, us
 /**
  * web/ 的行为门禁：假壳 + 假 CRM + 真 Chromium。
  *
- * 覆盖：10 页加载、登录 → 订阅 → 购买（stub 收银台）→ 兑换、连接四态、
+ * 覆盖：11 页加载、登录 → 订阅 → 购买（stub 收银台）→ 兑换、连接四态、
  *      线路切换确认、设置/分流/地区、主题与四档视口截图、品牌替换、离线启动。
  * 不覆盖：真隧道、真机 WebView 差异（属于真机验收）。
  */
@@ -639,7 +639,7 @@ test('切换类控件有 role=radio + aria-checked', async ({ page }) => {
 
 // ── 品牌替换 ────────────────────────────────────────────────
 
-test('品牌替换：换一套 app.json 值，所有页面无旧串、颜色生效', async ({ page }) => {
+test('品牌替换：换一套 app/settings.json 值，所有页面无旧串、颜色生效', async ({ page }) => {
   const old = [BRAND.name, BRAND.short_name, BRAND.tagline];
   const errors = await openPage(page, '/welcome.html', {
     auth: false,

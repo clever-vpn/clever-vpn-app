@@ -3,7 +3,7 @@
 Last updated: 2026-12-04
 
 本文是 `clever-vpn-app` 的测试/验收/发布操作规范。跨仓契约（`app.lock.json`、发布参数、tag）
-仍以 `clever-vpn-docs` 的 contracts 为准；本文只描述本仓怎么执行。
+仍以内部契约（不随本仓发布）为准；本文只描述本仓怎么执行。
 
 ## 0. 三条通道
 
@@ -39,7 +39,7 @@ npx playwright test
 
 ### 检查报告
 
-四个检查都会写统一的 `check-report.json`（格式见 clever-vpn-docs `docs/contracts/shared/app-check-report.md`），
+四个检查都会写统一的 `check-report.json`（格式见内部 `app-check-report` 契约），
 job **失败时**，`app-validate` 才以 `check-report-<job>` 上传小 artifact；成功不产生。studio 发布失败时
 优先读它展示具体 `文件:行`，报告缺失/坏掉时才回退 workflow 日志尾。本地可以手动生成：
 

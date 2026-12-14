@@ -4,7 +4,7 @@ Last updated: 2026-12-09
 Status: 生效（评审时按「必须」逐条卡；「推荐」仅供样板参考）
 
 > 本文是 **clever-vpn-app 自己的设计文档**。跨仓库的写权限、`app/settings.json` 字段语义、
-> `bridge` 契约分别在 `clever-vpn-docs/docs/contracts/`，改那些要先动 docs 仓库。
+> `bridge` 契约由内部维护（不随本仓发布），改契约要先改契约、再改实现。
 
 ## 0. 两种定制，一条边界
 

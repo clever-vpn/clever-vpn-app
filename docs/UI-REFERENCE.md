@@ -3,7 +3,7 @@
 Last updated: 2026-12-09
 Status: `design`（素材参考，不是规范；规范见 `UI-PRINCIPLES.md`）
 
-> 来源：`clever-vpn-docs`（2026-11-08 迁入本仓）。这是 app 自己的界面素材清单。
+> 来源：内部资料（2026-11-08 迁入本仓）。这是 app 自己的界面素材清单。
 
 Status: `design`
 
