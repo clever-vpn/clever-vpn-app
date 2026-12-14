@@ -69,7 +69,7 @@ jobs:
         run: node --test "test/*.test.mjs"
       - name: 上传检查报告（仅失败）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-report-validate
           path: check-report.json
@@ -90,7 +90,7 @@ jobs:
         run: node scripts/check-web.mjs --report check-report.json
       - name: 上传检查报告（仅失败）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-report-web-contract
           path: check-report.json
@@ -115,7 +115,7 @@ jobs:
         run: node scripts/check-paths.mjs --base HEAD^1 --head HEAD --report check-report.json
       - name: 上传检查报告（仅失败）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-report-path-whitelist
           path: check-report.json
@@ -150,7 +150,7 @@ jobs:
         run: node scripts/smoke-report.mjs playwright-report.json check-report.json
       - name: 上传检查报告（仅失败）
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-report-web-smoke
           path: check-report.json
@@ -159,7 +159,7 @@ jobs:
           retention-days: 7
       - name: 上传报告与截图
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-smoke-report
           path: |
