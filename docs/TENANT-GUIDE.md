@@ -119,7 +119,7 @@ vi app/web/welcome.html
 | `links.support` | ✗ | 客服入口（本地可得，登录不进去时也能用）；空 ⇒ 欢迎页 `?` 与账户「帮助与客服」都不出现 |
 | `links.website` | ✗ | 官网；欢迎页页脚显示域名，账户「官网」可打开 |
 
-> 字段语义以 `clever-vpn-docs` 的 `contracts/shared/app-json.md` 为准；本表只是操作索引。
+> 字段语义以内部 `shared/app-json` 契约（不随本仓发布）为准；本表只是操作索引。
 > **白名单**：`settings.json` 不接受上表之外的任何字段，写错会直接构建失败。
 
 ### 不在 `settings.json` 里的东西
@@ -171,13 +171,13 @@ logo 放 `app/assets/logo.svg` 或 `logo.png`（两个都在 ⇒ 构建失败；
 
 ```bash
 node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
-node scripts/check-web.mjs         # 14 条静态约束，逐条打印
+node scripts/check-web.mjs         # 静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
 npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/日志
 ```
 
 build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必须全绿。规则来自
-`clever-vpn-docs` 的 `contracts/shared/app-studio-app.md` §4：
+内部 `app-studio-app` 契约 §4（不随本仓发布）：
 
 | 检查 ID | 规则 |
 |---|---|

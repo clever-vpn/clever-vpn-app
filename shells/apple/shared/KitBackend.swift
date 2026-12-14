@@ -236,7 +236,7 @@ final class KitBackend: ShellBackend {
 
     func crmRequest(_ request: CrmRequestInfo) async throws -> CrmResultInfo {
         guard !manifest.crmBase.isEmpty else {
-            throw ShellError.internalError("app.json 的 crm.base 为空：这个 App 没有接 CRM")
+            throw ShellError.internalError("app.lock.json 的 crm.base 为空：这个 App 没有接 CRM")
         }
         do {
             let response = try await vpnClient.crmRequest(

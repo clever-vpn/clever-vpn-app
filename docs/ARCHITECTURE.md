@@ -43,8 +43,8 @@
 ## app 展示数据层（AppData@1）
 
 页面只通过 `AppData` 取展示数据；`sdk/web/api.js` 的 `Api.cached` 是数据层的内部实现，页面不直接用。
-标准接口见 [`clever-vpn-docs/shared/app-data.md`](../../../clever-vpn-docs/docs/contracts/shared/app-data.md)，
-类型见 [`sdk/app-data.d.ts`](sdk/app-data.d.ts)。
+标准接口由内部 `shared/app-data` 契约定义（不随本仓发布），
+类型见 [`sdk/app-data.d.ts`](../sdk/app-data.d.ts)。
 
 - `AppData.<resource>.peek()`：同步读当前快照，首屏先画；`get()`：缓存优先，缺失/dirty/手动刷新才联网；
   `save()`：只回填本地快照（去 code/token）；`invalidate()`：标 dirty，下次 `get` 才拉。
@@ -121,6 +121,6 @@ sha 不一致即失败。闸门的逻辑根永远是 `web/…`（调用方剥掉
 | Windows 隧道提权 | 需要服务 / Wintun 驱动，属壳与 kit 的职责 |
 | Android | 用 WebView 承载同一份 `app/web`；状态栏/返回手势由壳处理，契约不变 |
 | iOS 安全区 | **壳负责量、页面负责画**：壳把 `window.safeAreaInsets.top` 注入 `--safe-top`，页面顶栏据此留位（`.topbar`）。不单靠 `env(safe-area-inset-top)`——WebKit 首帧报 0，页面会先压在状态栏上再跳 |
-| 商店内购 / 设备管理 / 系统代理 / 多语言 | v1 不做，契约留口（见 `clever-vpn-docs` 的 `app-studio-app` §4 与 `clients`） |
+| 商店内购 / 设备管理 / 系统代理 / 多语言 | v1 不做，契约留口（见 `app-studio-app` §4 与 `clients` 契约） |
 | CRM 的 CF 优选 IP | WebView 不能用"IP + 域名 SNI"拨号；由壳把 `bridge.crmRequest` 转给 kit/libbox（优选 IP → A 记录 → 域名），页面只拿 `{status, body}` |
 | 人机校验（Turnstile） | **永久不做**：App 不加载第三方脚本，CRM 若启用则自行拒绝 |

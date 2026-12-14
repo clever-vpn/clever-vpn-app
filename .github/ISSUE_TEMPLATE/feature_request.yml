@@ -1,0 +1,32 @@
+name: 功能建议
+description: 模板、UI 或桥接能力的新需求
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 先描述场景，再说方案
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你的建议
+      description: 改哪里、怎么改；如果涉及 bridge 契约请说明兼容性
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - 租户面 app/（settings.json / assets / web）
+        - 上游外壳 shells/
+        - 桥接契约 / SDK
+        - 构建脚本 / 门禁
+        - 文档
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他

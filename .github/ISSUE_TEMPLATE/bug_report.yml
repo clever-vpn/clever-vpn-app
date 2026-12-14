@@ -1,0 +1,51 @@
+name: Bug 报告
+description: 构建、界面、bridge 或发布流程不符合预期
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全漏洞请**不要**在这里提交，见 [SECURITY.md](../blob/main/SECURITY.md)。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 实际行为是什么
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你期望什么
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台
+      options:
+        - Windows
+        - macOS
+        - iOS
+        - Android
+        - Web UI / 模拟壳
+        - 构建 / CI
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 commit
+      description: tag（如 template-v1.0.16 / v1.0.0）或 commit sha
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 越短越好；能贴 `build.mjs --check` / `check-web.mjs` / `npm test` 的输出更好
+  - type: textarea
+    id: extra
+    attributes:
+      label: 日志 / 截图 / 其他

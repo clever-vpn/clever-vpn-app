@@ -30,7 +30,7 @@ export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INT
 /** app.css 必须定义的 8 个品牌变量（UI-PRINCIPLES R1） */
 export const BRAND_VARS = ['--brand', '--bg', '--surface', '--text', '--dim', '--radius', '--gap', '--font'];
 
-/** app.json 白名单（app-json §1；icon/logo 自 Contract 3 起是固定素材，不在 settings） */
+/** settings.json 白名单（app-json 契约 §1；icon/logo 自 Contract 3 起是固定素材，不在 settings） */
 export const APP_KEYS = ['name', 'short_name', 'tagline', 'color', 'links', 'theme', 'window'];
 export const LINK_KEYS = ['terms', 'privacy', 'support', 'website'];
 

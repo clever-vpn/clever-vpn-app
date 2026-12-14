@@ -220,7 +220,7 @@ public sealed class KitBackend : IShellBackend
     {
         if (string.IsNullOrWhiteSpace(_crmBase))
         {
-            throw ShellException.Internal("app.json 的 crm.base 为空：这个 App 没有接 CRM");
+            throw ShellException.Internal("app.lock.json 的 crm.base 为空：这个 App 没有接 CRM");
         }
 
         try

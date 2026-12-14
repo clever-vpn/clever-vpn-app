@@ -211,7 +211,7 @@ class KitBackend(
 
     override suspend fun crmRequest(request: CrmRequestInfo): CrmResultInfo {
         if (manifest.crmBase.isBlank()) {
-            throw ShellException(ShellErrorKind.INTERNAL, "app.json 的 crm.base 为空：这个 App 没有接 CRM")
+            throw ShellException(ShellErrorKind.INTERNAL, "app.lock.json 的 crm.base 为空：这个 App 没有接 CRM")
         }
         return try {
             val response = client.crmRequest(

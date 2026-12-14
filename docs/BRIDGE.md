@@ -13,7 +13,7 @@
 > cf-api 的“优选 IP → A 记录 → 域名”拨号），WebView 不再直连 CRM。
 >
 > @1 的 `connect(configJson)` 已作废：它让页面自己攒节点，与
-> `clever-vpn-docs` 的 `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
+> `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
 > @2 里线路是**壳的一等概念**，页面只说“选哪条线路”，不碰节点。
 
 ## 1. 方法与类型（20 个，全部返回 Promise）

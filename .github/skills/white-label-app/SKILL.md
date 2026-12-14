@@ -115,13 +115,13 @@ node scripts/build.mjs --check
 
 ```bash
 node scripts/build.mjs --check     # settings.json / icon / logo / app.lock.json
-node scripts/check-web.mjs        # 14 条静态约束，退出码非 0 = 有违规
+node scripts/check-web.mjs        # 静态约束，退出码非 0 = 有违规
 node --test                 # 闸门与构建脚本自检
-npx playwright test               # 10 页 × 视口 × 主题 + 品牌替换 + 购买/兑换流程
+npx playwright test               # 11 页 × 视口 × 主题 + 品牌替换 + 购买/兑换流程
 ```
 
 CI 里是 `validate` / `web-contract` / `web-smoke` / `path-whitelist`。规则来自
-`clever-vpn-docs` 的 `contracts/shared/app-studio-app.md` §4：
+内部 `app-studio-app` 契约 §4（不随本仓发布）：
 
 | 检查 ID | 规则 |
 |---|---|

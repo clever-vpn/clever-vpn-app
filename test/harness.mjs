@@ -8,7 +8,7 @@ export { createScenario };
  * Playwright 的角色：
  *   · 模拟壳（shells/mock/bridge.js，与 app-studio 预览同一份）→ 断言 UI 与壳的交互
  *   · 假 CRM（同一套 /api/app/v1 端点与信封）→ 断言 UI 只渲染服务端字段
- *   · 品牌注入（拦截 _brand.js）→ 断言"只改 app.json 就能换品牌"
+ *   · 品牌注入（拦截 _brand.js）→ 断言"只改 app/settings.json 就能换品牌"
  */
 
 /** 模拟壳的源码：CI 从仓库读，不经过网络 */
@@ -32,7 +32,7 @@ export const FROZEN_BANNED = /违规|封禁|作弊|滥用|违反/;
 const PORT = Number(process.env.PORT || 8123);
 export const ORIGIN = `http://127.0.0.1:${PORT}`;
 
-/** 一套"一般租户"的品牌值（与仓库里 app.json 的 Next VPN 完全不同，便于断言无残留） */
+/** 一套"一般租户"的品牌值（与仓库里 app/settings.json 的 Next VPN 完全不同，便于断言无残留） */
 export const BRAND = {
   name: 'Acme VPN',
   short_name: 'Acme',
@@ -93,7 +93,7 @@ export async function mockCrm(page, scenario) {
   });
 }
 
-/** 拦截 _brand.js，等价于"租户只改了 app.json" */
+/** 拦截 _brand.js，等价于"租户只改了 app/settings.json" */
 export async function useBrand(page, brand = BRAND, settings = null) {
   await page.route('**/_brand.js', (route) =>
     route.fulfill({
