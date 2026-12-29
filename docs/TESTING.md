@@ -24,6 +24,7 @@ Last updated: 2026-12-04
 触发：
 
 - PR / main：`template-validate`（validate / web-contract / web-smoke / path-whitelist）；
+- 租户 build 分支：`app-validate`（validate / web-contract / path-whitelist；视觉/功能冒烟由租户自测）；
 - 本地或手动 shell dispatch：出临时 artifacts，**不建 tag、不建 Release**。
 
 本地：

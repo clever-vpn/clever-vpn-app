@@ -40,6 +40,8 @@ jobs:
           node-version-file: .nvmrc
       - name: 校验 web/ 契约（与 studio 的 check_draft 同一份实现）
         run: node scripts/check-web.mjs --report check-report.json
+      - name: 校验模板复用契约（默认模板的品牌/运行行为/可访问性）
+        run: node scripts/check-web.mjs --template
       - name: 上传检查报告（仅失败）
         if: failure()
         uses: actions/upload-artifact@v4

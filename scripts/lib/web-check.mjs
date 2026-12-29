@@ -3,12 +3,13 @@
  *
  * 真源：clever-vpn-app/scripts/lib/web-check.mjs
  * 用法：
- *   CI / 本地     scripts/check-web.mjs 读盘后调用 runWebCheck()
- *   studio       逐字节副本 src/gate/web-check.mjs（WEB_CHECK_ID = 该文件 sha256 前 16 位）
+ *   CI / 本地     scripts/check-web.mjs 读盘后调用 runWebCheck()（发布硬门禁）
+ *   模板复用时   runTemplateCheck() = 硬门禁 + 品牌/主题、运行行为、可访问性等模板契约
+ *   studio       平台快照里的 web-check.mjs（WEB_CHECK_ID = 该文件 sha256 前 16 位）
  *   写路径        checkFiles() 只做"能不能写"的规模/路径/外链判定
  *
  * 契约：clever-vpn-docs 的 `app-studio-app` + `app-json`。
- * 本文件不定义业务，只实现契约 §4 的 check id 全表。
+ * runWebCheck 只保留平台/运行/安全/打包；设计质量、品牌变量、功能/导航不在发布门禁里。
  */
 
 /** 归档规模上限（app-studio-app §4；只放宽不升版，收紧要升版） */
@@ -228,7 +229,7 @@ const NATIVE_HOOKS = [
   [/\bBridge\s*\.\s*postMessage/i, '直接使用 Android Bridge.postMessage（必须走 bridge）'],
 ];
 
-function checkBridge(ctx, texts, bridgeVersion) {
+function checkBridgeMethods(ctx, texts, bridgeVersion) {
   const allowed = new Set(BRIDGE_METHODS);
   let methodsOk = true;
 
@@ -256,7 +257,10 @@ function checkBridge(ctx, texts, bridgeVersion) {
     }
   }
   if (methodsOk) ctx.pass('bridge.methods', `只使用了 bridge@${BRIDGE_VERSION} 白名单方法`);
+}
 
+/** 运行时行为（模板契约）：加载后取一次状态、错误码文案齐全、FROZEN 文案中性。 */
+function checkBridgeBehavior(ctx, texts) {
   const entry = texts.find((f) => f.path === 'web/index.html');
   if (entry && /\b(?:bridge|BRIDGE)\s*\.\s*state\s*\(/.test(entry.content)) {
     ctx.pass('bridge.state-on-load', 'index.html 调用了 state()');
@@ -695,16 +699,46 @@ export function checkFiles({ files, limits } = {}) {
  * @param {{files:Array<{path:string,content?:string,bytes?:Uint8Array}>,
  *          appJson?:object|string, bridge?:number}} input
  */
+function prepare(input) {
+  const list = normalize(input.files);
+  const web = list.filter((f) => isUnder(f.path, 'web'));
+  return { list, web, texts: textFiles(web), parsed: parseAppJson(input.appJson) };
+}
+
+/**
+ * 发布硬门禁：只保证 App 能在 WebView 里安全、静态地打包运行。
+ * 品牌/设计系统/视觉/功能完整性/导航都不在这里判。
+ */
 export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
   const ctx = makeCtx();
-  const list = normalize(files);
-  const web = list.filter((f) => isUnder(f.path, 'web'));
-  const texts = textFiles(web);
-  const { app, error } = parseAppJson(appJson);
+  const { list, web, texts, parsed } = prepare({ files, appJson });
+  const { app, error } = parsed;
 
   checkWebFiles(ctx, web, LIMITS);
   checkNoExternal(ctx, texts);
-  checkBridge(ctx, texts, bridge);
+  checkBridgeMethods(ctx, texts, bridge);
+  checkAppConfig(ctx, app, error);
+  checkIcon(ctx, list);
+  checkLogo(ctx, list);
+  checkPlatformAssets(ctx, list);
+
+  return finish(ctx);
+}
+
+/**
+ * 模板契约（只用于「这套设计能不能分享给其他租户」）：
+ * 硬门禁 + 品牌变量/字面量、运行行为、可访问性、版本行。
+ * 不用于租户私有设计的发布，也不向设计方输出设计建议。
+ */
+export function runTemplateCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
+  const ctx = makeCtx();
+  const { list, web, texts, parsed } = prepare({ files, appJson });
+  const { app, error } = parsed;
+
+  checkWebFiles(ctx, web, LIMITS);
+  checkNoExternal(ctx, texts);
+  checkBridgeMethods(ctx, texts, bridge);
+  checkBridgeBehavior(ctx, texts);
   checkBrandVars(ctx, texts);
   checkBrandLiterals(ctx, texts, app);
   checkA11y(ctx, web);
@@ -718,4 +752,4 @@ export function runWebCheck({ files, appJson, bridge = BRIDGE_VERSION } = {}) {
 }
 
 /** 供报告/排障：一眼看出这是什么版本的门禁 */
-export const WEB_CHECK_VERSION = 2;
+export const WEB_CHECK_VERSION = 3;

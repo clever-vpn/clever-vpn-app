@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runWebCheck, checkFiles, LIMITS, BRAND_VARS, ERROR_CODES } from '../scripts/lib/web-check.mjs';
+import { runWebCheck, runTemplateCheck, checkFiles, LIMITS, BRAND_VARS, ERROR_CODES } from '../scripts/lib/web-check.mjs';
 
 /**
  * 闸门纯函数库的 fixtures。
@@ -187,20 +187,20 @@ test('app.platform-assets：非 PNG', () => {
   assert.deepEqual(failedIds(r), ['app.platform-assets']);
 });
 
-test('brand.vars：缺一个品牌变量', () => {
+test('brand.vars：缺一个品牌变量（模板契约，不拦私有发布）', () => {
   const broken = css().replace('  --radius: inherit;\n', '');
-  const r = runWebCheck(fixture({ files: [{ path: 'web/app.css', content: broken }] }));
+  const r = runTemplateCheck(fixture({ files: [{ path: 'web/app.css', content: broken }] }));
   assert.deepEqual(failedIds(r), ['brand.vars']);
 });
 
-test('brand.vars：变量区外出现 #rrggbb', () => {
+test('brand.vars：变量区外出现 #rrggbb（模板契约）', () => {
   const broken = `${css()}\n.card { border-color: #123456; }\n`;
-  const r = runWebCheck(fixture({ files: [{ path: 'web/app.css', content: broken }] }));
+  const r = runTemplateCheck(fixture({ files: [{ path: 'web/app.css', content: broken }] }));
   assert.deepEqual(failedIds(r), ['brand.vars']);
 });
 
-test('brand.from-window-brand：品牌字面量出现在其它文件', () => {
-  const r = runWebCheck(
+test('brand.from-window-brand：品牌字面量出现在其它文件（模板契约）', () => {
+  const r = runTemplateCheck(
     fixture({ files: [{ path: 'web/ui.js', content: `const n = 'Acme VPN';\n// ${ERROR_CODES.join(' ')}` }] }),
   );
   assert.deepEqual(failedIds(r), ['brand.from-window-brand']);
@@ -227,20 +227,20 @@ test('bridge.methods：直接触碰原生注入点', () => {
   assert.deepEqual(failedIds(r), ['bridge.methods']);
 });
 
-test('bridge.state-on-load：加载后没问 state()', () => {
-  const r = runWebCheck(fixture({ index: { script: 'bridge.connect();' } }));
+test('bridge.state-on-load：加载后没问 state()（模板契约）', () => {
+  const r = runTemplateCheck(fixture({ index: { script: 'bridge.connect();' } }));
   assert.deepEqual(failedIds(r), ['bridge.state-on-load']);
 });
 
-test('bridge.error-copy：缺错误码文案', () => {
-  const r = runWebCheck(
+test('bridge.error-copy：缺错误码文案（模板契约）', () => {
+  const r = runTemplateCheck(
     fixture({ files: [{ path: 'web/ui.js', content: '// only EXPIRED\n' }] }),
   );
   assert.deepEqual(failedIds(r), ['bridge.error-copy']);
 });
 
-test('bridge.frozen-neutral：FROZEN 用定性文案', () => {
-  const r = runWebCheck(
+test('bridge.frozen-neutral：FROZEN 用定性文案（模板契约）', () => {
+  const r = runTemplateCheck(
     fixture({
       files: [{ path: 'web/ui.js', content: `// ${ERROR_CODES.join(' ')}\nvar m = 'FROZEN 账号因违规被封禁';` }],
     }),
@@ -248,9 +248,23 @@ test('bridge.frozen-neutral：FROZEN 用定性文案', () => {
   assert.deepEqual(failedIds(r), ['bridge.frozen-neutral']);
 });
 
-test('a11y.basic：img 缺 alt', () => {
-  const r = runWebCheck(fixture({ index: { body: '<img src="_brand-logo.png">' } }));
+test('a11y.basic：img 缺 alt（模板契约）', () => {
+  const r = runTemplateCheck(fixture({ index: { body: '<img src="_brand-logo.png">' } }));
   assert.deepEqual(failedIds(r), ['a11y.basic']);
+});
+
+test('私有设计：品牌/可访问性/运行时行为不满足也不被发布硬门禁拦', () => {
+  const r = runWebCheck(
+    fixture({
+      files: [
+        { path: 'web/index.html', content: '<!doctype html><html><body><img src="x"><script>bridge.connect()</script></body></html>' },
+        { path: 'web/app.css', content: '.card { color: #123456; }' },
+        { path: 'web/ui.js', content: '// no error copy here' },
+      ],
+    }),
+  );
+  assert.equal(r.ok, true, JSON.stringify(r.violations, null, 2));
+  assert.ok(!r.checks.some((c) => ['brand.vars', 'brand.from-window-brand', 'a11y.basic', 'bridge.state-on-load', 'bridge.error-copy'].includes(c.id)));
 });
 
 test('web.paths：后缀不在白名单', () => {
