@@ -1,5 +1,6 @@
 # 租户 App 设计/构建门禁：只对 studio/build/* 分支 dispatch。
-# job 名保持 validate / web-contract / web-smoke / path-whitelist，供 Studio 轮询与分支保护使用。
+# job 名保持 validate / web-contract / path-whitelist，供 Studio 轮询与分支保护使用。
+# 视觉/功能冒烟不再作为租户发布的硬检查（租户自行测试）；模板仓的 template-validate 仍跑 web-smoke。
 name: app-validate
 
 on:
@@ -122,49 +123,3 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
           retention-days: 7
-
-  web-smoke:
-    name: web-smoke
-    needs: guard
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - name: 安装测试依赖
-        run: npm ci
-      - name: 生成 web/_brand.js 与品牌标记（构建产物，不入库）
-        run: node scripts/build.mjs
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - name: 安装 Chromium
-        run: npx playwright install --with-deps chromium
-      - name: 行为冒烟（假壳 + 真实 Chromium，10 页 × 视口 × 主题 + 品牌替换）
-        run: npx playwright test
-      - name: 生成检查报告
-        if: always()
-        run: node scripts/smoke-report.mjs playwright-report.json check-report.json
-      - name: 上传检查报告（仅失败）
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: check-report-web-smoke
-          path: check-report.json
-          if-no-files-found: ignore
-          overwrite: true
-          retention-days: 7
-      - name: 上传报告与截图
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-smoke-report
-          path: |
-            playwright-report/
-            test-results/
-          if-no-files-found: warn
-          overwrite: true
-          retention-days: 14

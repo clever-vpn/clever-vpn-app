@@ -149,8 +149,9 @@ bridge.on('state', s => {})        // 状态变化事件
 | `path-whitelist` | 按 ref 判允许路径（`studio/app` 设计、`studio/build/*` 构建），越界即失败 |
 
 本地跑同一套：`npm ci && node scripts/build.mjs && npm test && npx playwright test`。
-`main` 已设为必需这些检查才能合并；平台 app-studio 的构建分支另有 `app-validate`（同样的 job 名，
-只接受 `studio/build/*`）。`web` 不是平台：`dist/web` 是各壳的共同输入。
+`main` 已设为必需这些检查才能合并；平台 app-studio 的构建分支另有 `app-validate`（只接受 `studio/build/*`）：
+必需 `validate` / `web-contract` / `path-whitelist`，视觉/功能冒烟不再作为租户发布必需项（租户自测）。
+`web` 不是平台：`dist/web` 是各壳的共同输入。
 
 ## 发布与 tag
 

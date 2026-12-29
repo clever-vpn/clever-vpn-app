@@ -1,6 +1,6 @@
 ---
 name: white-label-app
-description: **WORKFLOW SKILL** — 把 clever-vpn-app 变成自有品牌应用并由 GitHub Actions 出包。USE FOR: 改应用名/副标题/图标/标记/配色、`app/settings.json` 校验失败、图标被拒（尺寸/alpha）、`node scripts/build.mjs` 报错、改登录/套餐/购买/连接页、`web-contract` 或 `web-smoke` 红了、不知道怎么在 CI 出包、不确定 `app/web/` 里能改什么。DO NOT USE FOR: 改原生壳 `shells/` 或 bridge 契约（那是修改项目本身，要同步 `docs/BRIDGE.md` 并三端一起改）、改钉死的 `app.lock.json`（包名）、改闭源核心 `kit/`、部署 CRM（用 `white-label-crm`）。INVOKES: 读 `app/settings.json`/`app/assets/`/`app/web/`、`node scripts/build.mjs --check`、`node scripts/check-web.mjs`、分支 + PR。
+description: **WORKFLOW SKILL** — 把 clever-vpn-app 变成自有品牌应用并由 GitHub Actions 出包。USE FOR: 改应用名/副标题/图标/标记/配色、`app/settings.json` 校验失败、图标被拒（尺寸/alpha）、`node scripts/build.mjs` 报错、改登录/套餐/购买/连接页、`web-contract` 红了、不知道怎么在 CI 出包、不确定 `app/web/` 里能改什么。DO NOT USE FOR: 改原生壳 `shells/` 或 bridge 契约（那是修改项目本身，要同步 `docs/BRIDGE.md` 并三端一起改）、改钉死的 `app.lock.json`（包名）、改闭源核心 `kit/`、部署 CRM（用 `white-label-crm`）。INVOKES: 读 `app/settings.json`/`app/assets/`/`app/web/`、`node scripts/build.mjs --check`、`node scripts/check-web.mjs`、分支 + PR。
 ---
 
 # 白标 App 定制（租户视角）
@@ -25,7 +25,7 @@ private 消耗你的配额；macOS runner 计费倍率 ×10）。
 
 1. `Settings → Rules → Rulesets → New branch ruleset`
 2. Name 填 `protect-main`，Enforcement 选 **Active**，Target 选 **Include default branch**
-3. 勾 **Require status checks to pass** → 添加 `validate`、`web-contract`、`web-smoke`、`path-whitelist`
+3. 勾 **Require status checks to pass** → 添加 `validate`、`web-contract`、`path-whitelist`
 4. 勾 **Block force pushes** → Create
 
 > 检查名要**先跑过一次**才会出现在搜索框里；搜不到就先提一个 PR。
@@ -120,7 +120,7 @@ node --test                 # 闸门与构建脚本自检
 npx playwright test               # 11 页 × 视口 × 主题 + 品牌替换 + 购买/兑换流程
 ```
 
-CI 里是 `validate` / `web-contract` / `web-smoke` / `path-whitelist`。规则来自
+CI 里是 `validate` / `web-contract` / `path-whitelist`；视觉/功能冒烟由你自测。规则来自
 内部 `app-studio-app` 契约 §4（不随本仓发布）：
 
 | 检查 ID | 规则 |

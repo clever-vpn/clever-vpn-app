@@ -24,7 +24,7 @@
 1. 仓库页 → **Settings** → **Rules** → **Rulesets** → **New branch ruleset**
 2. Name 填 `protect-main`，Enforcement 选 **Active**，Target 选 **Include default branch**
 3. 勾下面两项后 **Create**：
-   - **Require status checks to pass** → 添加 `validate`、`web-contract`、`web-smoke`、`path-whitelist`（这些 job 名仍用于 build 分支）
+   - **Require status checks to pass** → 添加 `validate`、`web-contract`、`path-whitelist`（这些 job 名仍用于 build 分支；视觉/功能冒烟不再要求）
    - **Block force pushes**
 
 说明：
@@ -173,10 +173,10 @@ logo 放 `app/assets/logo.svg` 或 `logo.png`（两个都在 ⇒ 构建失败；
 node scripts/build.mjs --check     # settings.json / 图标 / logo / app.lock.json
 node scripts/check-web.mjs         # 静态约束，逐条打印
 node --test "test/*.test.mjs"      # 闸门与构建脚本自检
-npx playwright test                # 页面点击流 + 三档视口 × 深浅主题截图 + 缓存/刷新/日志
+npx playwright test                # 可选：页面点击流 + 视口/主题截图（租户自测，不再是发布必需）
 ```
 
-build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必须全绿。规则来自
+build 分支的 `validate` / `web-contract` / `path-whitelist` 必须全绿。视觉/导航/功能完整性由租户自行测试，不再作为发布硬项。平台发布硬检查来自
 内部 `app-studio-app` 契约 §4（不随本仓发布）：
 
 | 检查 ID | 规则 |
@@ -190,15 +190,10 @@ build 分支的 `validate` / `web-contract` / `web-smoke` / `path-whitelist` 必
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |
 | `assets.no-external` | 不得引用任何外部 URL（CDN / 字体 / 图片 / import） |
 | `bridge.methods` | 只调用 `bridge@5` 的 20 个方法（含 `storeProducts`/`storePurchase`/`storeFinish`/`storePending`）；不得直接碰原生注入点 |
-| `bridge.state-on-load` | 加载后必须调一次 `state()`（事件不会重放） |
-| `bridge.error-copy` | 5 个错误码都有用户可见文案 |
-| `bridge.frozen-neutral` | `FROZEN` 必须中性（不得出现违规/封禁） |
-| `brand.from-window-brand` | 品牌值只从 `window.BRAND` 读 |
-| `brand.vars` | `app.css` 定义 8 个品牌变量，变量区外无 `#rrggbb` |
-| `a11y.basic` | 每页有 `lang`、`viewport`、`img alt` |
 
-> 静态检查只拦「一眼能看出的错」。点击流、console、三档视口截图由 `web-smoke` 判定；
-> 失败时去 Actions 下载 `web-smoke-report`（截图在 `test-results/`）。
+> 发布硬检查只拦平台/运行/安全/打包。设计、品牌/设计系统、导航/路由、功能是否完整由你和 design studio 决定，
+> 发布前请自行测试；`npx playwright test` 可选（模板仓的 `template-validate` 仍会跑）。
+> 品牌变量、`a11y`、`bridge.state-on-load` 等属于「模板复用」检查（`runTemplateCheck()`），不影响私有设计发布。
 
 ## 四、本地开发（不需要真壳）
 
@@ -210,7 +205,7 @@ cd app/web && python3 -m http.server 8000
 
 - 浏览器里没有壳 ⇒ `sdk/web/shell-guard.js`（构建注入）fail-closed：页面显示“缺少系统组件”，**不能连接**。正式 App 必须有壳。
 - 想看「过期 / 冻结 / 慢网 / 断网 / 空线路」这些边缘态，注入仓库里的模拟壳
-  `shells/mock/bridge.js`（Studio 预览与 `web-smoke` 用的就是它）。
+  `shells/mock/bridge.js`（Studio 预览与本地自测用的就是它）。
 - 登录/购买需要真 CRM：`app.lock.json.crm` 由 Studio 写；直接 fork 时按 `app-json` 契约维护
   `node scripts/build.mjs`（`window.BRAND` 是构建期常量，改完必须重建）。
 - 测试用模拟壳 + 假 CRM（`test/harness.mjs`）；`scripts/*.mjs` 仍然零依赖。
