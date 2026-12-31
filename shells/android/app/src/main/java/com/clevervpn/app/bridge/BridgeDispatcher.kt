@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * bridge@5 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
+ * bridge@6 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
  * 与 Windows / macOS 的实现同构（同一份 docs/BRIDGE.md）。
  */
 class BridgeDispatcher(private val backend: ShellBackend) {
@@ -46,6 +46,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
             JSONObject().put("lines", lines)
         }
         "setLine" -> { backend.setLine(requireInt(args, "id")); null }
+        "testLine" -> backend.testLine(requireInt(args, "lineId")).toJson()
         "connect" -> { backend.connect(); null }
         "disconnect" -> { backend.disconnect(); null }
         "state" -> backend.state().toJson()
@@ -178,7 +179,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
 
     companion object {
         val METHODS = listOf(
-            "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+            "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
             "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
             "storePending",

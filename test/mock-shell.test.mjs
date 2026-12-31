@@ -39,10 +39,10 @@ test('mock 不提供白名单以外的方法（页面只能走 bridge）', () =>
   }
 });
 
-test('capabilities 返回 bridge@5 与平台', async () => {
+test('capabilities 返回 bridge@6 与平台', async () => {
   const win = run();
   const caps = await win.bridge.capabilities();
-  assert.equal(caps.bridge, '5');
+  assert.equal(caps.bridge, '6');
   assert.equal(caps.store, null);
   assert.ok(['windows', 'macos', 'android', 'ios'].includes(caps.platform));
 });

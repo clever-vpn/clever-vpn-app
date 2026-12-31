@@ -1,4 +1,4 @@
-# Bridge 契约 `bridge@5`
+# Bridge 契约 `bridge@6`
 
 壳（原生）与 UI（`web/`）之间**唯一**的接口。UI 不直接接触核心库，核心也不认识 UI。
 
@@ -16,7 +16,7 @@
 > `clients` 契约 §8「CRM 不得下发 server/line/wg」矛盾。
 > @2 里线路是**壳的一等概念**，页面只说“选哪条线路”，不碰节点。
 
-## 1. 方法与类型（20 个，全部返回 Promise）
+## 1. 方法与类型（21 个，全部返回 Promise）
 
 ```ts
 interface Line {
@@ -28,6 +28,15 @@ interface Line {
   isDefault?: boolean | null;
   hasRelay?: boolean;            // 有中继（排障用，不在选择列表里展示）
   hasUpstream?: boolean;         // 有下游代理（同上）
+}
+
+interface LineTestResult {
+  line: number;
+  status: 'ok' | 'unavailable' | 'timeout' | 'cancelled';
+  latencyMs?: number | null;      // 隧道内 HTTPS RTT 中位数（丢首个样本后）
+  jitterMs?: number | null;       // 相邻 RTT 差绝对值的平均
+  downloadMbps?: number | null;   // 10 MiB / 8s 封顶下载的实测值
+  testedAt: number;               // Date.now()
 }
 
 type Protocol = 'auto' | 'udpTunnel' | 'udpFast' | 'udpStable' | 'tcpFast' | 'tcpStable';
@@ -98,12 +107,13 @@ type StorePurchaseResult =
   | { status: 'cancelled' };
 
 interface Bridge {
-  capabilities(): Promise<{ bridge: '5'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
+  capabilities(): Promise<{ bridge: '6'; platform: 'windows' | 'macos' | 'android' | 'ios'; store: 'apple' | 'google' | null }>;
   appInfo(): Promise<AppInfo>;  // 当前 App 的版本与构建号；设置页“关于”用
   activate(key: string): Promise<void>;   // key = GET /subscription 的 code；**不得展示 / 记录 / 进 URL**
   deactivate(): Promise<void>;
   lines(opts?: { refresh?: boolean }): Promise<{ lines: Line[] }>;
   setLine(id: number): Promise<void>;
+  testLine(lineId: number): Promise<LineTestResult>; // 用该线路的真实连接在隧道内测；不返回 ip/port/protocol
   connect(): Promise<void>;               // 无参数：线路由 setLine 决定，激活由 activate 决定
   disconnect(): Promise<void>;
   state(): Promise<State>;
@@ -186,11 +196,11 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 - `id` 必须回显（WebView 的消息无序且异步）。
 - 只传 JSON 可序列化数据；不要传函数、二进制。
 - `args` 是**单值**还是对象由方法签名定：`setLine` 传 `{id}`，`activate` 传 `{key}`，
-  `open` 传 `{url}`，`crmRequest` 传 `{method,path,headers,body,timeoutMs}`，无参数方法传 `null`。
+  `open` 传 `{url}`，`testLine` 传 `{lineId}`，`crmRequest` 传 `{method,path,headers,body,timeoutMs}`，无参数方法传 `null`。
 
 ### 到 kit 的映射（壳内部，不进契约）
 
-| bridge@5 | kit |
+| bridge@6 | kit |
 |---|---|
 | `capabilities` | 平台常量 + 安装来源（StoreKit / Play Billing / 直装） |
 | `appInfo` | App 版本 + 平台构建号（Bundle/versionCode/package version） |
@@ -201,6 +211,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 | `activate` / `deactivate` | `VpnClient.activate` / `deactivate` |
 | `lines` | `refreshLines` + `getCachedLines` |
 | `setLine` | `updateLine` |
+| `testLine` | `testLine`（切线路 → 连接 → 调 libbox 探测 → 恢复；已连别的线路先断开） |
 | `connect` / `disconnect` | `start` / `stop` |
 | `state` | 本地状态机 + `ConnInfo` |
 | `setProtocol` | `updateProtocolType` |
@@ -212,7 +223,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 
 | 必须 | 说明 |
 |---|---|
-| **方法白名单** | 仅本文件 §1 的 20 个字符串；下划线开头的数据字段不是方法 |
+| **方法白名单** | 仅本文件 §1 的 21 个字符串；下划线开头的数据字段不是方法 |
 | **资源目录白名单** | 只允许加载内置资源目录 + `kit://line-icon/…` |
 | **内部导航锁** | 页面之间只允许相对路径；`window.open` / 外部跳转一律拦下 |
 | **外链只走系统浏览器** | 客服 / 官网 / 条款 / 收银台只能由 `open()` 打开（页面有降级分支） |
@@ -233,7 +244,7 @@ bridge.on('log', (line) => { /* KitLogLine */ });
 | 文件 | 是什么 | 谁用 |
 |---|---|---|
 | `sdk/web/shell-guard.js` | **壳缺失守卫**：只提供 fail-closed 的 `window.bridge` + 不可关闭提示 | 浏览器直开/旧壳缺席；构建注入 `dist/web`，**不模拟连接** |
-| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@5（含错误码、慢网/断网/空线路/流量、`crmRequest`、`appInfo`、商店 IAP） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
+| `shells/mock/bridge.js` | **模拟壳**：完整 bridge@6（含错误码、慢网/断网/空线路/流量、`crmRequest`、`appInfo`、商店 IAP） | app-studio 模拟运行（真实 CRM）；CI 复用做契约校验 |
 
 - 两者都不覆盖真壳：真壳注入的 `window.bridge` 存在时都直接 return。
 - `shell-guard.js` **不伪造**线路或已连接状态；没有壳就是不可用。

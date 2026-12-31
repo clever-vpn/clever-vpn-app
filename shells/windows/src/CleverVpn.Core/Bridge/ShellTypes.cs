@@ -28,6 +28,14 @@ public sealed record LineInfo(
     [property: JsonPropertyName("hasRelay")] bool HasRelay,
     [property: JsonPropertyName("hasUpstream")] bool HasUpstream);
 
+public sealed record LineTestResult(
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("latencyMs")] int? LatencyMs,
+    [property: JsonPropertyName("jitterMs")] int? JitterMs,
+    [property: JsonPropertyName("downloadMbps")] double? DownloadMbps,
+    [property: JsonPropertyName("testedAt")] long TestedAt);
+
 public sealed record StateError(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message);
@@ -81,7 +89,7 @@ public sealed record LogLineInfo(
     [property: JsonPropertyName("level")] string Level,
     [property: JsonPropertyName("message")] string Message);
 
-// ── 商店（bridge@5）────────────────────────────────────────
+// ── 商店（bridge@6）────────────────────────────────────────
 
 /// <summary>`storeProducts` 的一个商品；价格用商店给的本地化字符串。</summary>
 public sealed record StoreProductInfo(
