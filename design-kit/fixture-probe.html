@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Design Kit fixture probe</title></head>
+<body>
+<script src="mock-runtime.js"></script>
+<script>
+(async function () {
+  var mockState = window.__DESIGN_MOCK_STATE || '';
+  var settle = mockState === 'connecting' ? 900 : mockState === 'connected' ? 700 : mockState === 'connect-error' ? 250 : 0;
+  if (settle) await new Promise(function (resolve) { setTimeout(resolve, settle); });
+  function errorOf(e) {
+    if (!e) return { code: 'INTERNAL', message: 'unknown' };
+    if (e.error && typeof e.error === 'object') return e.error;
+    return { code: e.code || 'INTERNAL', message: e.message || String(e), status: e.status };
+  }
+  var result = { state: window.__DESIGN_KIT_STATE && window.__DESIGN_KIT_STATE.name, hasToken: !!(window.Api && Api.hasToken()), resources: {}, bridge: {} };
+  var names = ['meta', 'me', 'subscription', 'plans', 'orders', 'gifts'];
+  for (var i = 0; i < names.length; i += 1) {
+    var name = names[i];
+    try {
+      var resource = await AppData[name].get();
+      result.resources[name] = resource;
+    } catch (e) {
+      result.resources[name] = { error: errorOf(e) };
+    }
+  }
+  var calls = {
+    state: function () { return bridge.state(); },
+    lines: function () { return bridge.lines(); },
+    settings: function () { return bridge.settings(); },
+    appInfo: function () { return bridge.appInfo(); },
+    capabilities: function () { return bridge.capabilities(); }
+  };
+  for (var key in calls) {
+    try { result.bridge[key] = await calls[key](); }
+    catch (e) { result.bridge[key] = { error: errorOf(e) }; }
+  }
+  window.__FIXTURE_RESULT = result;
+})();
+</script>
+</body>
+</html>

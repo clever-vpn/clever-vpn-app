@@ -1,12 +1,22 @@
-# Design Kit：设计工具用 mock runtime
+# Design Kit：设计工具用资源包
 
-这是给设计工具（DSH design studio / Stitch 等）使用的**设计态运行时**。设计页面可以完全自由地决定页面、路由、布局和资源，只需调用与生产相同的接口：
+这是给设计工具（DSH design studio / Stitch 等）使用的**设计态资源包**。设计页面可以完全自由地决定页面、路由、布局和资源，只需调用与生产相同的接口：
 
 - `window.Api`、`window.AppData`、`window.bridge`
 - `query ?mock=<state>` 切换完整语义状态
 - `window.__DESIGN_KIT_STATE` 返回当前状态名
 
-## 使用
+## 资源文件
+
+- `manifest.json`：带版本和 SHA-256 的资源清单，首先读取它。
+- `states.json`：13 个状态的语义和场景映射。
+- `mock-data.json`：每个状态的完整 mock 值（`meta`、`me`、`subscription`、`plans`、`orders`、`gifts`、`bridge.state`、`lines`、`settings`、`appInfo`、错误）。
+- `mock-runtime.js`：可执行的设计态运行时，供设计页面预览。
+- `README.md`：本文件。
+
+设计 AI 有网络和文件读取能力时，先读 `manifest.json`，再按清单读取 `states.json` 和 `mock-data.json`；不要从提示词猜 mock 值。无法访问网络时，向用户索取这个资源包作为附件。设计阶段只需读取前两个 JSON 就能设计状态页面；运行时用于预览。
+
+## 运行时使用
 
 在设计页面中先加载 `design-kit/mock-runtime.js`，再用页面自己的脚本调用接口。
 
@@ -26,7 +36,7 @@
 
 ## 状态
 
-完整状态见 [states.json](states.json)。通过 `?mock=` 选择：
+完整语义见 [states.json](states.json)，完整值见 [mock-data.json](mock-data.json)。通过 `?mock=` 选择：
 
 - `anonymous`、`active`、`no-subscription`、`provisioning`、`expired`、`exhausted`、`frozen`
 - `session-invalid`、`network-down`、`lines-empty`
