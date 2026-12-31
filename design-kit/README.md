@@ -34,4 +34,10 @@
 
 `active` 等状态会设置本地登录 token；`session-invalid` 保留 token 但让 CRM 返回 401。连接状态页面可在加载后自动连接（`connecting` / `connected` / `connect-error`），设计工具也可以自行调用 `bridge.connect()`。
 
-这是设计时的 mock，不包含真实网络、真实壳或真实租户数据；App Studio 的最终生成必须接真实 runtime。
+设计页要自己覆盖需要的页面和路由（包括登录、欢迎、错误、返回等）；App Studio 不会用基础 App 页面补位。
+
+入口默认是 `index.html`；如果入口不叫 `index.html`，在设计项目根放 `design-entry.json`（`{"entry":"<页面路径>"}`）。平台最终只生成一个入口跳转页，不改设计页面名。
+
+最终页面必须通过 `Api` / `AppData` / `bridge` 的真实状态决定展示和跳转；`?mock` 和 `window.__DESIGN_KIT_STATE` 只用于设计预览。
+
+这是设计时的 mock，不包含真实网络、真实壳或真实租户数据；App Studio 的最终生成必须接真实 runtime，并移除 mock-runtime.js。
