@@ -475,8 +475,15 @@ function respond(input = {}) {
       var u;
       try { u = new URL(url); } catch (e) { return Promise.reject(e); }
       var method = String((init && init.method) || 'GET').toUpperCase();
-      var body = init && typeof init.body === 'string' ? init.body : undefined;
-      var scenario = window.__DESIGN_KIT_CRM.createScenario({ session: window.__DESIGN_KIT_CRM_STATE, networkDown: !!window.__DESIGN_KIT_CRM_NETWORK_DOWN });
+      var body;
+      if (init && typeof init.body === 'string') {
+        try { body = JSON.parse(init.body); } catch (e) { body = init.body; }
+      }
+      var scenario = window.__DESIGN_KIT_CRM_SCENARIO_OBJ;
+      if (!scenario) {
+        scenario = window.__DESIGN_KIT_CRM.createScenario({ session: window.__DESIGN_KIT_CRM_STATE, networkDown: !!window.__DESIGN_KIT_CRM_NETWORK_DOWN });
+        window.__DESIGN_KIT_CRM_SCENARIO_OBJ = scenario;
+      }
       var result = window.__DESIGN_KIT_CRM.respond({ method: method, path: u.pathname.replace(/^\/api\/app\/v1/, '') + u.search, body: body, scenario: scenario });
       return Promise.resolve(new Response(JSON.stringify(result.body), { status: result.status, headers: { 'content-type': 'application/json' } }));
     }
