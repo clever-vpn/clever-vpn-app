@@ -7,6 +7,7 @@ private final class FakeBackend: ShellBackend {
     var lastProtocol: String?
     var lastSplit: SplitResult?
     var lastLine: Int?
+    var lastTestLine: Int?
     var lastCrm: CrmRequestInfo?
     var onLog: (([LogLineInfo]) -> Void)?
     var storeValue: Any = NSNull()
@@ -16,7 +17,7 @@ private final class FakeBackend: ShellBackend {
     var purchaseOutcome: StorePurchaseOutcome = .cancelled
     var pendingPurchases: [StorePendingPurchase] = []
 
-    func capabilities() async -> [String: Any] { ["bridge": "5", "platform": "macos", "store": storeValue] }
+    func capabilities() async -> [String: Any] { ["bridge": "6", "platform": "macos", "store": storeValue] }
     func appInfo() async -> [String: Any] { ["version": "1.0.3", "build": "501"] }
     func activate(key: String) async throws { lastKey = key }
     func deactivate() async throws {}
@@ -24,6 +25,10 @@ private final class FakeBackend: ShellBackend {
         [LineInfo(id: 1, label: "香港 01", factor: 1, icon: "HK", iconKind: "flag", isDefault: true, hasRelay: true, hasUpstream: false)]
     }
     func setLine(id: Int) async throws { lastLine = id }
+    func testLine(lineId: Int) async throws -> LineTestInfo {
+        lastTestLine = lineId
+        return LineTestInfo(line: lineId, status: "ok", latencyMs: 50, jitterMs: 3, downloadMbps: 10.0, testedAt: 1)
+    }
     func connect() async throws {}
     func disconnect() async throws {}
     func state() async throws -> StateResult {
@@ -63,6 +68,9 @@ private final class ThrowingBackend: ShellBackend {
     func deactivate() async throws {}
     func lines(refresh: Bool) async throws -> [LineInfo] { [] }
     func setLine(id: Int) async throws {}
+    func testLine(lineId: Int) async throws -> LineTestInfo {
+        LineTestInfo(line: lineId, status: "ok", latencyMs: nil, jitterMs: nil, downloadMbps: nil, testedAt: 0)
+    }
     func connect() async throws { throw ShellError(.frozen, "account frozen") }
     func disconnect() async throws {}
     func state() async throws -> StateResult { StateResult(status: "disconnected", errorCode: nil, errorMessage: nil, since: nil, line: nil, bytesIn: 0, bytesOut: 0, activated: false) }
@@ -90,10 +98,10 @@ private func req(_ id: String, _ method: String, _ args: [String: Any]? = nil) -
 
 @MainActor
 final class BridgeDispatcherTests: XCTestCase {
-    func testMethodsAreThe20ContractMethods() {
-        XCTAssertEqual(BridgeDispatcher.methods.count, 20)
+    func testMethodsAreThe21ContractMethods() {
+        XCTAssertEqual(BridgeDispatcher.methods.count, 21)
         XCTAssertEqual(BridgeDispatcher.methods, [
-            "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+            "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
             "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
             "storePending",
@@ -105,7 +113,7 @@ final class BridgeDispatcherTests: XCTestCase {
         XCTAssertEqual(root["id"] as? String, "17")
         XCTAssertEqual(root["ok"] as? Bool, true)
         let result = try XCTUnwrap(root["result"] as? [String: Any])
-        XCTAssertEqual(result["bridge"] as? String, "5")
+        XCTAssertEqual(result["bridge"] as? String, "6")
         XCTAssertEqual(result["platform"] as? String, "macos")
         XCTAssertTrue(result["store"] is NSNull)
     }
@@ -156,7 +164,7 @@ final class BridgeDispatcherTests: XCTestCase {
         ]
         let root = try await call(backend, req("7", "setSplit", ["split": split]))
         XCTAssertEqual(root["ok"] as? Bool, true)
-        XCTAssertEqual(backend.lastSplit?.regionCode, "CN")
+        XCTAssertEqual(backend.lastSplit?.regionCode, "cn")
     }
 
     func testSetProtocolOnlySixValues() async throws {
@@ -209,7 +217,7 @@ final class BridgeDispatcherTests: XCTestCase {
         XCTAssertEqual((root["payload"] as? [String: Any])?["status"] as? String, "disconnected")
     }
 
-    // MARK: - 商店（bridge@5）
+    // MARK: - 商店（bridge@6）
 
     func testStoreProductsValidatesAndPassesIds() async throws {
         let missing = try await call(FakeBackend(), req("20", "storeProducts"))
@@ -289,5 +297,15 @@ final class BridgeDispatcherTests: XCTestCase {
         XCTAssertEqual(purchases[0]["productId"] as? String, "pro.monthly")
         XCTAssertEqual(purchases[0]["receipt"] as? String, "jws")
         XCTAssertEqual(purchases[0]["transactionId"] as? String, "1")
+    }
+
+    func testLinePassesLineIdAndResult() async throws {
+        let backend = FakeBackend()
+        let root = try await call(backend, req("31", "testLine", ["lineId": 7]))
+        XCTAssertEqual(root["ok"] as? Bool, true)
+        XCTAssertEqual(backend.lastTestLine, 7)
+        let result = try XCTUnwrap(root["result"] as? [String: Any])
+        XCTAssertEqual(result["status"] as? String, "ok")
+        XCTAssertEqual(result["latencyMs"] as? Int, 50)
     }
 }

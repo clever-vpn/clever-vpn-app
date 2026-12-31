@@ -10,6 +10,7 @@ import org.junit.Test
 
 private class FakeBackend : ShellBackend {
     var lastLine: Int? = null
+    var lastTestLine: Int? = null
     var lastProtocol: String? = null
     var lastSplit: SplitInfo? = null
     var openedUrl: String? = null
@@ -22,7 +23,7 @@ private class FakeBackend : ShellBackend {
     override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
-        .put("bridge", "5").put("platform", "android").put("store", "google")
+        .put("bridge", "6").put("platform", "android").put("store", "google")
 
     override suspend fun appInfo(): JSONObject = JSONObject()
         .put("version", "1.0.3").put("build", "10003001")
@@ -35,6 +36,10 @@ private class FakeBackend : ShellBackend {
     )
 
     override suspend fun setLine(id: Int) { lastLine = id }
+    override suspend fun testLine(lineId: Int): LineTestInfo {
+        lastTestLine = lineId
+        return LineTestInfo(lineId, "ok", 50, 3, 10.0, 1)
+    }
     override suspend fun connect() {}
     override suspend fun disconnect() {}
 
@@ -90,11 +95,11 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe20ContractMethods() {
-        assertEquals(20, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe21ContractMethods() {
+        assertEquals(21, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
-                "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+                "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
                 "storePending",
@@ -109,7 +114,7 @@ class BridgeDispatcherTest {
         assertEquals("17", root.getString("id"))
         assertTrue(root.getBoolean("ok"))
         val result = root.getJSONObject("result")
-        assertEquals("5", result.getString("bridge"))
+        assertEquals("6", result.getString("bridge"))
         assertEquals("android", result.getString("platform"))
         assertEquals("google", result.getString("store"))
     }
@@ -225,7 +230,7 @@ class BridgeDispatcherTest {
         assertEquals("disconnected", root.getJSONObject("payload").getString("status"))
     }
 
-    // ── 商店（bridge@5）────────────────────────────────────
+    // ── 商店（bridge@6）────────────────────────────────────
 
     @Test
     fun storeProductsValidatesAndPassesIds() {
@@ -307,5 +312,17 @@ class BridgeDispatcherTest {
         assertEquals("pro.monthly", purchase.getString("productId"))
         assertEquals("purchase-token", purchase.getString("receipt"))
         assertEquals("GPA.1234", purchase.getString("transactionId"))
+    }
+
+    @Test
+    fun testLinePassesLineIdAndResult() {
+        val backend = FakeBackend()
+        val root = call(backend, req("31", "testLine", JSONObject().put("lineId", 7)))
+        assertTrue(root.getBoolean("ok"))
+        assertEquals(7, backend.lastTestLine)
+        val result = root.getJSONObject("result")
+        assertEquals("ok", result.getString("status"))
+        assertEquals(50, result.getInt("latencyMs"))
+        assertEquals(3, result.getInt("jitterMs"))
     }
 }

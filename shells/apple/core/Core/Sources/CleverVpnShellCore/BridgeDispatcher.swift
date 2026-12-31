@@ -1,11 +1,11 @@
 import Foundation
 
-/// bridge@5 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
+/// bridge@6 的壳侧唯一判决点：方法白名单、参数校验、错误信封。
 /// 与 Windows 的 `CleverVpn.Core.Bridge.BridgeDispatcher` 同构（同一份 docs/BRIDGE.md）。
 @MainActor
 public final class BridgeDispatcher {
     public static let methods = [
-        "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+        "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
         "storePending",
@@ -78,6 +78,8 @@ public final class BridgeDispatcher {
         case "setLine":
             try await backend.setLine(id: try requireInt(args, "id"))
             return nil
+        case "testLine":
+            return try await backend.testLine(lineId: try requireInt(args, "lineId")).json
         case "connect":
             try await backend.connect()
             return nil

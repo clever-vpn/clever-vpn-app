@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace CleverVpn.Core.Bridge;
 
 /// <summary>
-/// bridge@5 的**唯一判决点**（壳侧）：方法白名单、参数校验、错误信封。
+/// bridge@6 的**唯一判决点**（壳侧）：方法白名单、参数校验、错误信封。
 ///
 /// 输入是 WebView 发来的 `{id, method, args}`；输出是 `{id, ok, result|error}`。
 /// `args` 的形状与 `docs/BRIDGE.md` 一一对应（`setLine` 传 `{id}`、`activate` 传 `{key}`…）。
@@ -13,7 +13,7 @@ public sealed class BridgeDispatcher
 {
     public static readonly string[] Methods =
     {
-        "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+        "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
         "storePending",
@@ -119,6 +119,9 @@ public sealed class BridgeDispatcher
             case "setLine":
                 await _backend.SetLineAsync(RequireInt(args, "id"));
                 return null;
+
+            case "testLine":
+                return await _backend.TestLineAsync(RequireInt(args, "lineId"));
 
             case "connect":
                 await _backend.ConnectAsync();

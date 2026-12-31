@@ -14,6 +14,7 @@ public interface IShellBackend
 
     Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh);
     Task SetLineAsync(int id);
+    Task<LineTestResult> TestLineAsync(int lineId);
 
     Task ConnectAsync();
     Task DisconnectAsync();
@@ -30,7 +31,7 @@ public interface IShellBackend
     Task<CrmResult> CrmRequestAsync(CrmRequest request);
 
     /// <summary>
-    /// 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，但四个方法都必须在 bridge 上存在。
+    /// 商店内购（bridge@6）。没有商店渠道的壳返回空列表 / 抛错，但四个方法都必须在 bridge 上存在。
     /// </summary>
     Task<IReadOnlyList<StoreProductInfo>> StoreProductsAsync(IReadOnlyList<string> productIds);
     Task<StorePurchaseResult> StorePurchaseAsync(string productId, string accountToken);

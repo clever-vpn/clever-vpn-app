@@ -13,6 +13,7 @@ public sealed class BridgeDispatcherTests
         public string? LastProtocol;
         public SplitResult? LastSplit;
         public int? LastLine;
+        public int? LastTestLine;
         public IReadOnlyList<string>? LastProductIds;
         public (string ProductId, string AccountToken)? LastPurchase;
         public string? LastFinished;
@@ -22,13 +23,18 @@ public sealed class BridgeDispatcherTests
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
 
-        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("5", "windows", null));
+        public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("6", "windows", null));
         public Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public Task ActivateAsync(string key) => Task.CompletedTask;
         public Task DeactivateAsync() => Task.CompletedTask;
         public Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) =>
             Task.FromResult<IReadOnlyList<LineInfo>>(new[] { new LineInfo(1, "香港 01", 1, "HK", "flag", true, true, false) });
         public Task SetLineAsync(int id) { LastLine = id; return Task.CompletedTask; }
+        public Task<LineTestResult> TestLineAsync(int lineId)
+        {
+            LastTestLine = lineId;
+            return Task.FromResult(new LineTestResult(lineId, "ok", 50, 3, 10.0, 1));
+        }
         public Task ConnectAsync() => Task.CompletedTask;
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<StateResult> StateAsync() =>
@@ -81,13 +87,13 @@ public sealed class BridgeDispatcherTests
         JsonSerializer.Serialize(new { id, method, args });
 
     [Fact]
-    public void Methods_is_the_20_method_whitelist()
+    public void Methods_is_the_21_method_whitelist()
     {
-        Assert.Equal(20, BridgeDispatcher.Methods.Length);
+        Assert.Equal(21, BridgeDispatcher.Methods.Length);
         Assert.Equal(
             new[]
             {
-                "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+                "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
                 "storePending",
@@ -101,7 +107,7 @@ public sealed class BridgeDispatcherTests
         var (root, _) = await Call(Req("17", "capabilities"));
         Assert.Equal("17", root.GetProperty("id").GetString());
         Assert.True(root.GetProperty("ok").GetBoolean());
-        Assert.Equal("5", root.GetProperty("result").GetProperty("bridge").GetString());
+        Assert.Equal("6", root.GetProperty("result").GetProperty("bridge").GetString());
         Assert.Equal("windows", root.GetProperty("result").GetProperty("platform").GetString());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("result").GetProperty("store").ValueKind);
     }
@@ -249,7 +255,7 @@ public sealed class BridgeDispatcherTests
         Assert.Equal("disconnected", root.GetProperty("payload").GetProperty("status").GetString());
     }
 
-    // ── 商店（bridge@5）────────────────────────────────────
+    // ── 商店（bridge@6）────────────────────────────────────
 
     [Fact]
     public async Task StoreProducts_validates_and_passes_ids()
@@ -360,7 +366,7 @@ public sealed class BridgeDispatcherTests
         public event EventHandler? StateChanged;
         public event EventHandler<IReadOnlyList<LogLineInfo>>? LogsReceived;
         protected void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
-        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("5", "windows", null));
+        public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("6", "windows", null));
         public virtual Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
         public virtual Task ActivateAsync(string key) => Task.CompletedTask;
         public virtual Task DeactivateAsync() => Task.CompletedTask;

@@ -1,7 +1,7 @@
-/* 模拟壳（bridge@5）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
+/* 模拟壳（bridge@6）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
- * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 20 个方法（bridge@5）
+ * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 21 个方法（bridge@6）
  * （test/mock-shell.test.mjs 拿 window.bridge 的键与闸门白名单对账）。
  *
  * 调用方在页面脚本之前注入两样东西：
@@ -282,7 +282,7 @@
     capabilities: function () {
       record('capabilities');
       return Promise.resolve({
-        bridge: '5',
+        bridge: '6',
         platform: cfg.platform || platformOf(),
         store: cfg.store === 'none' || !cfg.store ? null : cfg.store
       });
@@ -374,6 +374,20 @@
       if (!hit) return reject('INTERNAL', '线路不存在');
       lineId = id;
       return Promise.resolve();
+    },
+
+    testLine: function (id) {
+      record('testLine', { lineId: id });
+      if (!lineOf(id)) return reject('INTERNAL', '线路不存在');
+      if (state.status === 'connected' && lineId !== id) return reject('INTERNAL', '请先断开当前连接');
+      return delay(120, {
+        line: id,
+        status: 'ok',
+        latencyMs: 42,
+        jitterMs: 3,
+        downloadMbps: 85.5,
+        testedAt: Date.now(),
+      });
     },
 
     connect: function () {
