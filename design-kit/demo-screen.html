@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design Kit state probe</title></head>
+<body>
+<h1>Design Kit state probe</h1>
+<pre id="out"></pre>
+<script src="mock-runtime.js"></script>
+<script>
+(async function () {
+  var out = { state: window.__DESIGN_KIT_STATE, hasToken: !!(window.Api && Api.hasToken()) };
+  try { out.me = await AppData.me.get(); } catch (e) { out.meError = String(e && e.message || e); }
+  try { out.subscription = await AppData.subscription.get(); } catch (e) { out.subscriptionError = String(e && e.message || e); }
+  try { out.plans = await AppData.plans.get(); } catch (e) { out.plansError = String(e && e.message || e); }
+  try { out.lines = await bridge.lines(); } catch (e) { out.linesError = String(e && e.message || e); }
+  try { out.connection = await bridge.state(); } catch (e) { out.connectionError = String(e && e.message || e); }
+  out.brand = window.BRAND && window.BRAND.name;
+  document.getElementById('out').textContent = JSON.stringify(out, null, 2);
+  window.__DESIGN_KIT_RESULT = out;
+})();
+</script>
+</body>
+</html>

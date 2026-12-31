@@ -1,0 +1,88 @@
+{
+  "schema": "clever-vpn-app/design-mock@1",
+  "states": {
+    "anonymous": {
+      "auth": false,
+      "crm": "anon",
+      "shell": "anon",
+      "description": "未登录；Api.hasToken() 为 false，需要登录的接口返回 401。"
+    },
+    "active": {
+      "auth": true,
+      "crm": "active",
+      "shell": "active",
+      "description": "已登录，订阅生效中。"
+    },
+    "no-subscription": {
+      "auth": true,
+      "crm": "none",
+      "shell": "active",
+      "description": "已登录，但没有订阅。"
+    },
+    "provisioning": {
+      "auth": true,
+      "crm": "provisioning",
+      "shell": "active",
+      "description": "已登录，订阅正在开通。"
+    },
+    "expired": {
+      "auth": true,
+      "crm": "expired",
+      "shell": "expired",
+      "description": "已登录，订阅已到期；连接会返回 EXPIRED。"
+    },
+    "exhausted": {
+      "auth": true,
+      "crm": "exhausted",
+      "shell": "active",
+      "description": "已登录，本周期流量用完。"
+    },
+    "frozen": {
+      "auth": true,
+      "crm": "frozen",
+      "shell": "frozen",
+      "description": "已登录，账号被暂停；连接会返回 FROZEN。"
+    },
+    "session-invalid": {
+      "auth": true,
+      "crm": "anon",
+      "shell": "active",
+      "description": "本地有 token，但登录态已失效：接口返回 401；设计应回到登录/欢迎页。"
+    },
+    "network-down": {
+      "auth": true,
+      "crm": "active",
+      "crmNetworkDown": true,
+      "shell": "net_down",
+      "description": "已登录，CRM 与壳都断网；加载/连接失败。"
+    },
+    "lines-empty": {
+      "auth": true,
+      "crm": "active",
+      "shell": "active",
+      "shellConfig": { "lines": "empty" },
+      "description": "已登录，订阅正常，但线路列表为空。"
+    },
+    "connecting": {
+      "auth": true,
+      "crm": "active",
+      "shell": "slow",
+      "autoConnect": true,
+      "description": "已登录；打开页面后自动开始连接，桥处于连接中（慢连接）。"
+    },
+    "connected": {
+      "auth": true,
+      "crm": "active",
+      "shell": "active",
+      "autoConnect": true,
+      "description": "已登录；打开页面后自动连接并进入已连接状态。"
+    },
+    "connect-error": {
+      "auth": true,
+      "crm": "active",
+      "shell": "device_limit",
+      "autoConnect": true,
+      "description": "已登录；自动连接，壳返回同时设备数上限错误。"
+    }
+  }
+}
