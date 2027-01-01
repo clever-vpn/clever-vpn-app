@@ -98,8 +98,8 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe21ContractMethods() {
-        assertEquals(21, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe22ContractMethods() {
+        assertEquals(22, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
                 "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",

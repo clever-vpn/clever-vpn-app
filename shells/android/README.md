@@ -10,7 +10,7 @@ app/src/main/java/com/clevervpn/app/
   shell/BridgeShim.kt      document-start 注入的 window.bridge
   shell/Manifest.kt        读 assets/manifest.json（crm.base）
   bridge/ShellBackend.kt   数据形状 + 能力接口
-  bridge/BridgeDispatcher.kt  21 方法 + 参数校验 + 错误信封
+  bridge/BridgeDispatcher.kt  22 方法 + 参数校验 + 错误信封
   kit/KitBackend.kt        用 VpnClient 实现能力面
   store/StoreEnvironment.kt    安装来源 → Google Play 识别（API 30+ InstallSourceInfo）
   store/PlayBillingStore.kt    Play Billing 一次性商品（bridge@6 的 store*）

@@ -89,9 +89,9 @@ public sealed class BridgeDispatcherTests
         JsonSerializer.Serialize(new { id, method, args });
 
     [Fact]
-    public void Methods_is_the_21_method_whitelist()
+    public void Methods_is_the_22_method_whitelist()
     {
-        Assert.Equal(21, BridgeDispatcher.Methods.Length);
+        Assert.Equal(22, BridgeDispatcher.Methods.Length);
         Assert.Equal(
             new[]
             {
@@ -386,6 +386,7 @@ public sealed class BridgeDispatcherTests
         public virtual Task DeactivateAsync() => Task.CompletedTask;
         public virtual Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) => Task.FromResult<IReadOnlyList<LineInfo>>(Array.Empty<LineInfo>());
         public virtual Task SetLineAsync(int id) => Task.CompletedTask;
+        public virtual Task<LineTestResult> TestLineAsync(int lineId) => Task.FromResult(new LineTestResult(lineId, "ok", 1, 1, 1.0, 1));
         public virtual Task ConnectAsync() => Task.CompletedTask;
         public virtual Task DisconnectAsync() => Task.CompletedTask;
         public virtual Task<StateResult> StateAsync() => Task.FromResult(new StateResult("disconnected", null, null, null, 0, 0, false));
