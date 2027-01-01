@@ -16,7 +16,7 @@ public sealed class BridgeDispatcher
         "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-        "storePending",
+        "storePending", "activation",
     };
 
     private static readonly HashSet<string> AllowedMethods = new(Methods, StringComparer.Ordinal);
@@ -104,6 +104,9 @@ public sealed class BridgeDispatcher
                 return await _backend.CapabilitiesAsync();
             case "appInfo":
                 return await _backend.AppInfoAsync();
+
+            case "activation":
+                return await _backend.ActivationAsync();
 
             case "activate":
                 await _backend.ActivateAsync(RequireString(args, "key"));

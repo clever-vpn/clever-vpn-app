@@ -5,6 +5,8 @@ import Foundation
 public protocol ShellBackend: AnyObject {
     func capabilities() async -> [String: Any]
     func appInfo() async -> [String: Any]
+    /// 当前激活快照（{activated, key}）；只读 kit 状态，不触发 cf-api。
+    func activation() async -> [String: Any]
     func activate(key: String) async throws
     func deactivate() async throws
     func lines(refresh: Bool) async throws -> [LineInfo]

@@ -79,6 +79,7 @@ UI.page(function () {
   var lines = [];
   var lastLinesKey = '';
   var subError = null;
+  var sessionLost = false;
   var connError = null;    // { code, message }：本次连接失败的原始信息
   var attempted = false;   // 用户点过连接才显示失败横幅，避免启动时展示上次的旧错误
   var tick = null;
@@ -350,6 +351,13 @@ UI.page(function () {
     }
   }
 
+  function showSubBlocked(s) {
+    subError = null;
+    paintNotice();
+    var text = (s && (s.status_text || s.tag)) || '订阅不可用，请续费或升级';
+    UI.toast(text, 'warn');
+  }
+
   // 原始 /subscription：含 code，只用于激活/分类；展示走 AppData.subscription。
   function loadSub() {
     if (!window.Api || !Api.available()) return Promise.resolve(null);
@@ -361,7 +369,7 @@ UI.page(function () {
       paintNotice();
       return s;
     }).catch(function (e) {
-      if (e && e.status === 401) { Api.clearToken(); UI.go('welcome.html'); return null; }
+      if (e && e.status === 401) { sessionLost = true; Api.clearToken(); UI.go('welcome.html'); return null; }
       UI.log('warn', '订阅同步失败：' + ((e && e.message) || '未知错误'));
       return null;
     });
@@ -385,7 +393,7 @@ UI.page(function () {
       }
       return r;
     }).catch(function (e) {
-      if (e && e.status === 401) { Api.clearToken(); UI.go('login.html'); return null; }
+      if (e && e.status === 401) { sessionLost = true; Api.clearToken(); UI.go('login.html'); return null; }
       UI.log('warn', '订阅同步失败：' + ((e && e.message) || '未知错误'));
       if (!sub) {
         subError = '订阅信息加载失败，请检查网络后重试';
@@ -459,25 +467,44 @@ UI.page(function () {
       var chosen = selectedLine();
       if (!s.line && chosen && chosen.id) await bridge.setLine(chosen.id);
 
-      // 已激活：直接连，不依赖 CRM（正常使用不碰 CRM）。
-      // 未激活：必须先从订阅拿激活码；这条路径永远走原始 /subscription，不读展示缓存。
-      if (!s.activated) {
-        var fresh = await loadSub();
-        if (!fresh) {
-          connError = { code: 'NETWORK', message: '无法获取订阅信息（CRM 不可达）' };
-          UI.log('warn', '连接前取订阅失败');
+      // Web 连接门禁：已知订阅非 active 时不 connect。CRM 可达时用新鲜 /subscription；
+      // 不可达时按本地缓存（sub，已去 code）判断；完全没有已知数据才是 unknown 离线回退。
+      var fresh = null;
+      var hasCrm = !!(window.Api && Api.available());
+      if (hasCrm) {
+        fresh = await loadSub();
+        if (sessionLost) {
+          paintState(await bridge.state().catch(function () { return st; }));
+          return;
+        }
+      }
+      var known = fresh || sub || null;
+      if (known && known.status !== 'active') {
+        showSubBlocked(known);
+        paintState(await bridge.state().catch(function () { return st; }));
+        return;
+      }
+
+      // 只有这次新鲜响应里的 code 才能用来激活；CRM 不可达时不使用缓存/旧响应里的 code。
+      var freshCode = fresh && fresh.code ? fresh.code : null;
+      if (freshCode) {
+        await UI.ensureActivation(freshCode);
+      } else if (known && known.status === 'active') {
+        // active 但没有可用 code：shell 已激活可继续（server 最终校验），否则无法激活。
+        if (!s.activated) {
+          connError = { code: 'INTERNAL', message: '当前订阅未返回激活码，无法激活设备' };
           paintNotice();
           paintState(await bridge.state().catch(function () { return st; }));
           return;
         }
-        if (fresh.status === 'none') { location.href = 'plans.html'; return; }
-        if (fresh.status !== 'active') {
-          // 开通中 / 到期 / 冻结：只提示，不跳转、不连接
+      } else {
+        // unknown：没有已知订阅；shell 已激活时按离线回退连接，否则没有 code 不能激活。
+        if (!s.activated) {
+          connError = { code: 'NETWORK', message: hasCrm ? '无法获取订阅信息，且当前设备尚未激活' : '当前环境没有可用的订阅信息，设备尚未激活' };
           paintNotice();
           paintState(await bridge.state().catch(function () { return st; }));
           return;
         }
-        if (fresh.code) await bridge.activate(fresh.code);  // code 不展示、不落盘
       }
 
       await bridge.connect();

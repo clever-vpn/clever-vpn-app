@@ -14,6 +14,10 @@ public sealed record AppInfoResult(
     [property: JsonPropertyName("version")] string Version,
     [property: JsonPropertyName("build")] string Build);
 
+public sealed record ActivationResult(
+    [property: JsonPropertyName("activated")] bool Activated,
+    [property: JsonPropertyName("key")] string? Key);
+
 public sealed record LineSummary(
     [property: JsonPropertyName("id")] int Id,
     [property: JsonPropertyName("label")] string Label);

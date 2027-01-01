@@ -38,6 +38,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
     private suspend fun dispatch(method: String, args: JSONObject?): Any? = when (method) {
         "capabilities" -> backend.capabilities()
         "appInfo" -> backend.appInfo()
+        "activation" -> backend.activation()
         "activate" -> { backend.activate(requireString(args, "key")); null }
         "deactivate" -> { backend.deactivate(); null }
         "lines" -> {
@@ -182,7 +183,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
             "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
             "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-            "storePending",
+            "storePending", "activation",
         )
         private val PROTOCOLS = setOf("auto", "udpTunnel", "udpFast", "udpStable", "tcpFast", "tcpStable")
         private val ALLOWED_HEADERS = setOf("authorization", "accept", "content-type")

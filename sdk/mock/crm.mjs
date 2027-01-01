@@ -99,7 +99,7 @@ function subscriptionOf(sc) {
   if (sc.session === 'none') {
     return { ...base, status: 'none', status_text: '还没有订阅', tag: null, tag_tone: null, kind: null, plan_id: null, expires_at: null, licence_limit: null, remaining_gb: null, next_reset_at: null, code: null };
   }
-  if (sc.session === 'provisioning') return { ...base, status: 'provisioning', status_text: '正在开通，请稍候', tag: '开通中', tag_tone: 'info' };
+  if (sc.session === 'provisioning') return { ...base, status: 'provisioning', status_text: '正在开通，请稍候', tag: '开通中', tag_tone: 'info', code: null };
   if (sc.session === 'expired') {
     return { ...base, status: 'inactive', reason: 'expired', status_text: '订阅已到期，续费后可继续使用', tag: '已过期', tag_tone: 'warn' };
   }

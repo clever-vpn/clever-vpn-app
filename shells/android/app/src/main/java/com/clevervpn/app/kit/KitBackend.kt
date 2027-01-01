@@ -103,6 +103,14 @@ class KitBackend(
         .put("version", com.clevervpn.app.BuildConfig.VERSION_NAME)
         .put("build", com.clevervpn.app.BuildConfig.VERSION_CODE.toString())
 
+    override suspend fun activation(): JSONObject {
+        val user = client.userInfo.value
+        val activated = user?.activated ?: false
+        return JSONObject()
+            .put("activated", activated)
+            .put("key", if (activated && !user?.key.isNullOrEmpty()) user!!.key else JSONObject.NULL)
+    }
+
     override suspend fun activate(key: String) {
         client.activate(key)?.let { throw map(it) }
     }

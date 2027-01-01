@@ -20,6 +20,7 @@ private class FakeBackend : ShellBackend {
     var lastFinished: String? = null
     var purchaseResult: StorePurchaseResult = StorePurchaseResult.Cancelled
     var pendingPurchases: List<StorePendingPurchase> = emptyList()
+    var activationSnapshot = JSONObject().put("activated", false).put("key", JSONObject.NULL)
     override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
@@ -27,6 +28,8 @@ private class FakeBackend : ShellBackend {
 
     override suspend fun appInfo(): JSONObject = JSONObject()
         .put("version", "1.0.3").put("build", "10003001")
+
+    override suspend fun activation(): JSONObject = activationSnapshot
 
     override suspend fun activate(key: String) {}
     override suspend fun deactivate() {}
@@ -102,7 +105,7 @@ class BridgeDispatcherTest {
                 "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-                "storePending",
+                "storePending", "activation",
             ),
             BridgeDispatcher.METHODS,
         )
@@ -117,6 +120,17 @@ class BridgeDispatcherTest {
         assertEquals("6", result.getString("bridge"))
         assertEquals("android", result.getString("platform"))
         assertEquals("google", result.getString("store"))
+    }
+
+    @Test
+    fun activationReturnsCurrentKeySnapshot() {
+        val backend = FakeBackend()
+        backend.activationSnapshot = JSONObject().put("activated", true).put("key", "ACT-KEY-MUST-NOT-RENDER")
+        val root = call(backend, req("20", "activation"))
+        assertTrue(root.getBoolean("ok"))
+        val result = root.getJSONObject("result")
+        assertTrue(result.getBoolean("activated"))
+        assertEquals("ACT-KEY-MUST-NOT-RENDER", result.getString("key"))
     }
 
     @Test

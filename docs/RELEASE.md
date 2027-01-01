@@ -36,6 +36,8 @@ channel-<platform>-<channel>.json     // 如 channel-ios-store.json
 
 `app-release` 只接受 `studio/build/*` 分支；tag 只能指向该 build commit，已存在且指向别的 commit 时直接失败，不会移动发布 tag。
 
+`template-v*` 发布同时会由工作流构建 design-kit 并发布到 R2；只发布平台版本，不发布租户 `v*`。内容、R2 布局和 Bitwarden 凭证见 [`DESIGN-KIT.md`](DESIGN-KIT.md)。
+
 ## 1. 输入
 
 | 输入 | 说明 |

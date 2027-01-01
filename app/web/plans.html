@@ -416,11 +416,7 @@ UI.page(function () {
   async function activateCurrent(code) {
     if (!window.bridge || !code) return;
     try {
-      var st = await bridge.state();
-      if (st && (st.status === 'connected' || st.status === 'connecting')) {
-        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续激活 */ }
-      }
-      await bridge.activate(code);
+      await UI.ensureActivation(code);
     } catch (e) {
       UI.toast(UI.errText(e, '激活失败，请到账户页刷新重试'), 'bad');
     }

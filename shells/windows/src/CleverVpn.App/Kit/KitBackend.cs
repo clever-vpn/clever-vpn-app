@@ -113,6 +113,14 @@ public sealed class KitBackend : IShellBackend
         return Task.FromResult(new AppInfoResult(version, build));
     }
 
+    public Task<ActivationResult> ActivationAsync()
+    {
+        var user = _client.UserInfo;
+        var activated = user?.Activated ?? false;
+        var key = activated && !string.IsNullOrEmpty(user?.Key) ? user!.Key : null;
+        return Task.FromResult(new ActivationResult(activated, key));
+    }
+
     public async Task ActivateAsync(string key)
     {
         var error = await _client.Activate(key);

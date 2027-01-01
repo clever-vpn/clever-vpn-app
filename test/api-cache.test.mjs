@@ -43,6 +43,7 @@ function makeApi(fetchImpl, opts = {}) {
   };
 
   const window = { BRAND: { crm: { base: 'https://crm.test' } } };
+  if (opts.bridge) window.bridge = opts.bridge;
   const sandbox = {
     window,
     localStorage: storage,
@@ -57,7 +58,7 @@ function makeApi(fetchImpl, opts = {}) {
   if (opts.now) sandbox.Date = { now: opts.now };
   const ctx = createContext(sandbox);
   runInContext(SRC, ctx);
-  return { Api: window.Api, storage, calls };
+  return { Api: window.Api, storage, calls, window };
 }
 
 function cacheKeys(storage) {
@@ -203,4 +204,68 @@ test('缓存层只暴露展示资源；真值/命令端点不在 cached 上', as
   }
   assert.equal(typeof Api.order, 'function', '原始 order(code) 仍然存在');
   assert.equal(typeof Api.subscription, 'function', '原始 subscription() 仍然存在');
+});
+
+
+function fakeShellBridge(status = 'connected') {
+  const calls = [];
+  const bridge = {
+    calls,
+    state: async () => { calls.push('state'); return { status }; },
+    disconnect: async () => { calls.push('disconnect'); },
+    deactivate: async () => { calls.push('deactivate'); },
+  };
+  return bridge;
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('会话丢失撤销：启动无 token / 401 / 显式清 token / 换身份 → disconnect + deactivate', async () => {
+  const startupBridge = fakeShellBridge('connected');
+  makeApi(() => ({ status: 200, body: {} }), { bridge: startupBridge });
+  await tick();
+  assert.deepEqual(startupBridge.calls, ['state', 'disconnect', 'deactivate'], '启动无 token 要撤销壳激活');
+
+  const loginBridge = fakeShellBridge('connected');
+  const login = makeApi(() => ({ status: 401, body: { error: { code: 'unauthorized', message: '登录已失效' } } }), {});
+  login.window.bridge = loginBridge; // 模块启动时无壳，之后才接入；模拟页面运行中拿到壳
+  login.Api.setToken('tok-a');       // null → 新 token 是登录，不撤销
+  await tick();
+  assert.deepEqual(loginBridge.calls, [], '登录不应撤销');
+
+  await assert.rejects(() => login.Api.cached.load('me'));
+  await tick();
+  assert.deepEqual(loginBridge.calls, ['state', 'disconnect', 'deactivate'], '401 要清 token/缓存并撤销激活');
+
+  const clearBridge = fakeShellBridge('disconnected');
+  const clear = makeApi(() => ({ status: 200, body: {} }), {});
+  clear.window.bridge = clearBridge;
+  clear.Api.setToken('tok-a');
+  clear.Api.setToken('tok-b');
+  await tick();
+  assert.deepEqual(clearBridge.calls, ['state', 'deactivate'], '换身份撤销壳激活');
+});
+
+test('订阅非 active / 503 不撤销激活；缓存非 active 也不撤销', async () => {
+  const bridge = fakeShellBridge('connected');
+  const { Api, window } = makeApi((url) => {
+    if (String(url).endsWith('/subscription')) {
+      return { status: 200, body: { status: 'inactive', reason: 'expired', code: 'ACT-KEY-MUST-NOT-RENDER' } };
+    }
+    return { status: 503, body: { error: { code: 'service_unavailable', message: 'down' } } };
+  });
+  window.bridge = bridge;
+  Api.setToken('tok-a');
+  const sub = await Api.subscription();
+  assert.equal(sub.status, 'inactive');
+  await assert.rejects(() => Api.cached.load('me'));
+  await tick();
+  assert.deepEqual(bridge.calls, [], '订阅非 active / CRM 503 不能撤销客户级激活');
+
+  const cacheBridge = fakeShellBridge('connected');
+  const cache = makeApi(() => ({ status: 200, body: { status: 'active', reason: null } }));
+  cache.window.bridge = cacheBridge;
+  cache.Api.setToken('tok-a');
+  await cache.Api.cached.load('subscription');
+  assert.deepEqual(cacheBridge.calls, [], '缓存 active 也不撤销');
 });

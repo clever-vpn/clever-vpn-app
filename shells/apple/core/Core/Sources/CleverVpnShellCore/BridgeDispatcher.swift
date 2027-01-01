@@ -8,7 +8,7 @@ public final class BridgeDispatcher {
         "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-        "storePending",
+        "storePending", "activation",
     ]
 
     private static let protocols: Set<String> = [
@@ -65,6 +65,8 @@ public final class BridgeDispatcher {
             return await backend.capabilities()
         case "appInfo":
             return await backend.appInfo()
+        case "activation":
+            return await backend.activation()
         case "activate":
             try await backend.activate(key: try requireString(args, "key"))
             return nil

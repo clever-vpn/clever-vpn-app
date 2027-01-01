@@ -3,7 +3,7 @@
  *
  * 实现：原生壳（真机）或 shells/mock/bridge.js（Studio 模拟运行）。
  * 没有壳时由 sdk/web/shell-guard.js fail-closed，不模拟连接。
- * 契约：clever-vpn-app/docs/BRIDGE.md（21 个方法）。
+ * 契约：clever-vpn-app/docs/BRIDGE.md（22 个方法）。
  */
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'disconnecting';
@@ -84,6 +84,8 @@ export type StorePurchaseResult =
 export interface Bridge {
   capabilities(): Promise<{ bridge: '6'; platform: string; store?: 'apple' | 'google' | null; [key: string]: unknown }>;
   appInfo(): Promise<AppInfo>;
+  /** 当前激活快照；key 只用于与 /subscription 的 code 比较，不得展示/记录/落盘。 */
+  activation(): Promise<{ activated: boolean; key: string | null }>;
   activate(key: string): Promise<void>;
   deactivate(): Promise<void>;
   lines(options?: { refresh?: boolean }): Promise<{ lines: Line[]; [key: string]: unknown }>;

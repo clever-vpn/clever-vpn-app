@@ -23,7 +23,7 @@ export const BRIDGE_METHODS = [
   'capabilities', 'activate', 'deactivate', 'lines', 'setLine', 'testLine', 'connect',
   'disconnect', 'state', 'settings', 'setProtocol', 'setSplit', 'open', 'on',
   'crmRequest', 'logs', 'appInfo', 'storeProducts', 'storePurchase', 'storeFinish',
-  'storePending',
+  'storePending', 'activation',
 ];
 
 export const ERROR_CODES = ['EXPIRED', 'FROZEN', 'DEVICE_LIMIT', 'NETWORK', 'INTERNAL'];

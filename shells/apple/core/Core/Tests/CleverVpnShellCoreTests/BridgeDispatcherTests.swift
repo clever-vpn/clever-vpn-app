@@ -16,9 +16,11 @@ private final class FakeBackend: ShellBackend {
     var lastFinishedTransaction: String?
     var purchaseOutcome: StorePurchaseOutcome = .cancelled
     var pendingPurchases: [StorePendingPurchase] = []
+    var activationResult: [String: Any] = ["activated": false, "key": NSNull()]
 
     func capabilities() async -> [String: Any] { ["bridge": "6", "platform": "macos", "store": storeValue] }
     func appInfo() async -> [String: Any] { ["version": "1.0.3", "build": "501"] }
+    func activation() async -> [String: Any] { activationResult }
     func activate(key: String) async throws { lastKey = key }
     func deactivate() async throws {}
     func lines(refresh: Bool) async throws -> [LineInfo] {
@@ -64,6 +66,7 @@ private final class ThrowingBackend: ShellBackend {
     func logs(limit: Int) async -> [LogLineInfo] { [] }
     func capabilities() async -> [String: Any] { [:] }
     func appInfo() async -> [String: Any] { [:] }
+    func activation() async -> [String: Any] { ["activated": false, "key": NSNull()] }
     func activate(key: String) async throws {}
     func deactivate() async throws {}
     func lines(refresh: Bool) async throws -> [LineInfo] { [] }
@@ -104,8 +107,17 @@ final class BridgeDispatcherTests: XCTestCase {
             "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
             "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-            "storePending",
+            "storePending", "activation",
         ])
+    }
+
+    func testActivationReturnsCurrentKeySnapshot() async throws {
+        let backend = FakeBackend()
+        backend.activationResult = ["activated": true, "key": "ACT-KEY-MUST-NOT-RENDER"]
+        let root = try await call(backend, req("20", "activation"))
+        let result = try XCTUnwrap(root["result"] as? [String: Any])
+        XCTAssertEqual(result["activated"] as? Bool, true)
+        XCTAssertEqual(result["key"] as? String, "ACT-KEY-MUST-NOT-RENDER")
     }
 
     func testEchoesIdAndWrapsResult() async throws {

@@ -32,6 +32,7 @@
       return Promise.resolve({ bridge: '6', platform: 'unknown', store: null, shell: false });
     },
     appInfo: function () { return Promise.resolve({ version: '', build: '' }); },
+    activation: function () { return Promise.resolve({ activated: false, key: null }); },
     activate: fail,
     deactivate: fail,
     lines: function () { return Promise.resolve({ lines: [] }); },

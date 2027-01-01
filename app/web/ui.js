@@ -681,6 +681,25 @@
     start();
   }
 
+  // 当前激活码与订阅 code 相同时不调用 activate（激活会走 cf-api）；只有不同/未激活才激活。
+  // code 只用于比较与交给壳，禁止展示/记录/落盘。
+  async function ensureActivation(code) {
+    if (!code || !window.bridge) return false;
+    var b = window.bridge;
+    var cur = null;
+    if (typeof b.activation === 'function') {
+      try { cur = await b.activation(); } catch (e) { cur = null; }
+      if (cur && cur.activated && cur.key === code) return true;
+    }
+    var st = null;
+    try { st = await b.state(); } catch (e) { st = null; }
+    if (st && (st.status === 'connected' || st.status === 'connecting')) {
+      try { await b.disconnect(); } catch (e) { /* 断不开也继续尝试激活 */ }
+    }
+    await b.activate(code);
+    return true;
+  }
+
   window.UI = {
     brand: B,
     esc: esc,
@@ -693,6 +712,7 @@
     duration: duration,
     bytes: bytes,
     errText: errText,
+    ensureActivation: ensureActivation,
     lineIcon: lineIcon,
     regions: REGIONS,
     regionName: regionName,

@@ -123,6 +123,13 @@ final class KitBackend: ShellBackend {
         return ["version": version, "build": build]
     }
 
+    func activation() async -> [String: Any] {
+        let user = vpnClient.userInfo
+        let activated = user?.activated ?? false
+        let key: Any = (activated && !(user?.key.isEmpty ?? true)) ? user!.key : NSNull()
+        return ["activated": activated, "key": key]
+    }
+
     func activate(key: String) async throws {
         vpnClient.activate(key: key)
         try await settle()

@@ -1,0 +1,61 @@
+{
+  "schema": "clever-vpn-app/design-kit@3",
+  "version": "2027.01.01",
+  "bridge": 6,
+  "platformRef": "local",
+  "platformSha": "",
+  "entrypoints": {
+    "states": "states.json",
+    "flows": "flows.json",
+    "reference": "reference.json",
+    "fixtures": "fixtures.json",
+    "runtime": "mock-runtime.js",
+    "readme": "README.md"
+  },
+  "read": {
+    "required": [
+      "README.md",
+      "states.json",
+      "flows.json",
+      "reference.json"
+    ],
+    "recommended": [
+      "fixtures.json"
+    ],
+    "runtime-only": [
+      "mock-runtime.js"
+    ]
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 6370,
+      "sha256": "e5159bd6ad4b7b1381a77072bfc0b66185d35bbb2afff2aeaeef0b3fb561f14b"
+    },
+    {
+      "path": "states.json",
+      "bytes": 14527,
+      "sha256": "e735bad43ab48d718bc3a7810d5940cc518f0fbb20da36b22b345dcad6fdc0c6"
+    },
+    {
+      "path": "flows.json",
+      "bytes": 24372,
+      "sha256": "4e1df3f554274d5c6775d0a91cd340da2e193f3a1f1883b8916947fcf428b16c"
+    },
+    {
+      "path": "reference.json",
+      "bytes": 33043,
+      "sha256": "d98ce95d12c4a0c0dfe82142c6b23d77d7d2f7ab5b649059656e6470ddf4a79d"
+    },
+    {
+      "path": "fixtures.json",
+      "bytes": 54393,
+      "sha256": "5d425780d5b80bca979d653890c5cc83b67231a01ad7c3238946691098520040"
+    },
+    {
+      "path": "mock-runtime.js",
+      "bytes": 68889,
+      "sha256": "2c3e8d73762390747139130f8dcb84627ed08f257a463625b03e87b61c7956f3"
+    }
+  ]
+}

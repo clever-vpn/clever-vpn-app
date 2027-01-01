@@ -189,7 +189,7 @@ build 分支的 `validate` / `web-contract` / `path-whitelist` 必须全绿。�
 | `web.index` | `web/index.html` 存在 |
 | `web.paths` | 相对路径、无 `..`、后缀在白名单 |
 | `assets.no-external` | 不得引用任何外部 URL（CDN / 字体 / 图片 / import） |
-| `bridge.methods` | 只调用 `bridge@6` 的 21 个方法（含 `storeProducts`/`storePurchase`/`storeFinish`/`storePending`）；不得直接碰原生注入点 |
+| `bridge.methods` | 只调用 `bridge@6` 的 22 个方法（含 `activation`、`testLine`、`storeProducts`/`storePurchase`/`storeFinish`/`storePending`）；不得直接碰原生注入点 |
 
 > 发布硬检查只拦平台/运行/安全/打包。设计、品牌/设计系统、导航/路由、功能是否完整由你和 design studio 决定，
 > 发布前请自行测试；`npx playwright test` 可选（模板仓的 `template-validate` 仍会跑）。

@@ -131,7 +131,7 @@ const s = await bridge.state()     // 状态快照（页面刷新后必调）
 bridge.on('state', s => {})        // 状态变化事件
 ```
 
-`bridge@6` 共 21 个方法 + 2 个事件（`state` / `log`）：`capabilities` / `appInfo` / `activate` / `deactivate` /
+`bridge@6` 共 22 个方法 + 2 个事件（`state` / `log`）：`capabilities` / `appInfo` / `activation` / `activate` / `deactivate` /
 `lines` / `setLine` / `testLine` / `connect` / `disconnect` / `state` / `settings` / `setProtocol` / `setSplit` /
 可选的 `open` / `on` / CRM 的 `crmRequest` / kit 日志 `logs` / 商店内购 `storeProducts` /
 `storePurchase` / `storeFinish` / `storePending`。
@@ -177,6 +177,8 @@ bridge.on('state', s => {})        // 状态变化事件
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 分层、为什么用 Web UI、壳如何隔离 |
 | [`docs/BRIDGE.md`](docs/BRIDGE.md) | `bridge@6` 方法、状态结构、错误码、安全约束 |
+| [`docs/STATES.md`](docs/STATES.md) | 会话/订阅/激活/连接状态模型与 Web 门禁 |
+| [`docs/DESIGN-KIT.md`](docs/DESIGN-KIT.md) | design-kit v3 内容、R2 发布与 Bitwarden 凭证 |
 | [`docs/UI-PRINCIPLES.md`](docs/UI-PRINCIPLES.md) | 界面原则（M1–M14）与产品级验收清单 |
 | [`docs/TENANT-GUIDE.md`](docs/TENANT-GUIDE.md) | 租户改造清单（改哪些、别改哪些、怎么验收） |
 | [`docs/UI-REFERENCE.md`](docs/UI-REFERENCE.md) | 竞品与平台实测（素材参考，不是规范） |

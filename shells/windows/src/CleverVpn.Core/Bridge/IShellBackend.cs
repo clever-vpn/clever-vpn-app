@@ -2,12 +2,15 @@ namespace CleverVpn.Core.Bridge;
 
 /// <summary>
 /// 壳的能力面（kit 的真实实现是 App 里的 `KitBackend`；单测用假的实现）。
-/// dispatcher 只依赖这个接口，所以 15 个方法的参数校验 / 错误信封可以脱离 kit 测。
+/// dispatcher 只依赖这个接口，所以方法参数校验 / 错误信封可以脱离 kit 测。
 /// </summary>
 public interface IShellBackend
 {
     Task<CapabilitiesResult> CapabilitiesAsync();
     Task<AppInfoResult> AppInfoAsync();
+
+    /// <summary>当前激活快照（只读 kit 状态，不触发 cf-api）。</summary>
+    Task<ActivationResult> ActivationAsync();
 
     Task ActivateAsync(string key);
     Task DeactivateAsync();

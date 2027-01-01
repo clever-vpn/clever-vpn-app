@@ -17,6 +17,7 @@ public sealed class BridgeDispatcherTests
         public IReadOnlyList<string>? LastProductIds;
         public (string ProductId, string AccountToken)? LastPurchase;
         public string? LastFinished;
+        public ActivationResult Activation = new ActivationResult(false, null);
         public StorePurchaseResult Purchase = StorePurchaseResult.Cancelled();
         public IReadOnlyList<StorePendingPurchase> Pending = Array.Empty<StorePendingPurchase>();
 
@@ -25,6 +26,7 @@ public sealed class BridgeDispatcherTests
 
         public Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("6", "windows", null));
         public Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
+        public Task<ActivationResult> ActivationAsync() => Task.FromResult(Activation);
         public Task ActivateAsync(string key) => Task.CompletedTask;
         public Task DeactivateAsync() => Task.CompletedTask;
         public Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) =>
@@ -96,9 +98,20 @@ public sealed class BridgeDispatcherTests
                 "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-                "storePending",
+                "storePending", "activation",
             },
             BridgeDispatcher.Methods);
+    }
+
+    [Fact]
+    public async Task Activation_returns_current_key_snapshot()
+    {
+        var backend = new FakeBackend { Activation = new ActivationResult(true, "ACT-KEY-MUST-NOT-RENDER") };
+        var dispatcher = new BridgeDispatcher(backend);
+        using var doc = JsonDocument.Parse(await dispatcher.HandleAsync(Req("20", "activation")));
+        var result = doc.RootElement.GetProperty("result");
+        Assert.True(result.GetProperty("activated").GetBoolean());
+        Assert.Equal("ACT-KEY-MUST-NOT-RENDER", result.GetProperty("key").GetString());
     }
 
     [Fact]
@@ -368,6 +381,7 @@ public sealed class BridgeDispatcherTests
         protected void Raise() => StateChanged?.Invoke(this, EventArgs.Empty);
         public virtual Task<CapabilitiesResult> CapabilitiesAsync() => Task.FromResult(new CapabilitiesResult("6", "windows", null));
         public virtual Task<AppInfoResult> AppInfoAsync() => Task.FromResult(new AppInfoResult("1.0.3", "501"));
+        public virtual Task<ActivationResult> ActivationAsync() => Task.FromResult(new ActivationResult(false, null));
         public virtual Task ActivateAsync(string key) => Task.CompletedTask;
         public virtual Task DeactivateAsync() => Task.CompletedTask;
         public virtual Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) => Task.FromResult<IReadOnlyList<LineInfo>>(Array.Empty<LineInfo>());
