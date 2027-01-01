@@ -2,7 +2,7 @@
 
 Kotlin + WebView + VpnService 薄壳。全屏 WebView 用 `WebViewAssetLoader` 以
 `https://appassets.androidplatform.net` 加载 assets 里的 `web/`（localStorage 可用），
-21 个 bridge 方法由 `BridgeDispatcher` 校验，能力来自闭源 `VpnClient`。
+22 个 bridge 方法由 `BridgeDispatcher` 校验，能力来自闭源 `VpnClient`。
 
 ```
 app/src/main/java/com/clevervpn/app/
