@@ -101,8 +101,8 @@ private func req(_ id: String, _ method: String, _ args: [String: Any]? = nil) -
 
 @MainActor
 final class BridgeDispatcherTests: XCTestCase {
-    func testMethodsAreThe21ContractMethods() {
-        XCTAssertEqual(BridgeDispatcher.methods.count, 21)
+    func testMethodsAreThe22ContractMethods() {
+        XCTAssertEqual(BridgeDispatcher.methods.count, 22)
         XCTAssertEqual(BridgeDispatcher.methods, [
             "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
