@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 public final class BridgeDispatcher {
     public static let methods = [
-        "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+        "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
         "storePending", "activation",
@@ -80,6 +80,8 @@ public final class BridgeDispatcher {
         case "setLine":
             try await backend.setLine(id: try requireInt(args, "id"))
             return nil
+        case "testLine":
+            return try await backend.testLine(lineId: try requireInt(args, "lineId")).json
         case "connect":
             try await backend.connect()
             return nil

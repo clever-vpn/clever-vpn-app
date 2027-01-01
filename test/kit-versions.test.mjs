@@ -6,13 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { parseKitVersions } from '../scripts/lib/kit-versions.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
-const VALID = JSON.stringify({ android: '2.1.9', apple: '2.1.9', windows: '2.1.7' });
+const VALID = JSON.stringify({ android: '2.1.11', apple: '2.1.12', windows: '2.1.8' });
 
 test('真实文件合法', () => {
   const text = readFileSync(`${REPO}/shells/versions.json`, 'utf8');
   const parsed = parseKitVersions(text);
   assert.equal(parsed.ok, true, parsed.error);
-  assert.deepEqual(parsed.versions, { android: '2.1.9', apple: '2.1.9', windows: '2.1.7' });
+  assert.deepEqual(parsed.versions, { android: '2.1.11', apple: '2.1.12', windows: '2.1.8' });
 });
 
 test('缺键 / 多键都拒绝', () => {
@@ -33,7 +33,7 @@ test('CLI 打印单个平台；未知平台退出 2', () => {
     encoding: 'utf8',
   });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(ok.stdout.trim(), '2.1.9');
+  assert.equal(ok.stdout.trim(), '2.1.12');
 
   const bad = spawnSync(process.execPath, ['scripts/kit-version.mjs', '--platform', 'ios'], {
     cwd: REPO,

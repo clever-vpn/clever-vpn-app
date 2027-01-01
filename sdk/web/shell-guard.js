@@ -37,6 +37,7 @@
     deactivate: fail,
     lines: function () { return Promise.resolve({ lines: [] }); },
     setLine: fail,
+    testLine: fail,
     connect: fail,
     disconnect: function () { return Promise.resolve(); },
     state: function () {

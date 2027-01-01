@@ -62,6 +62,7 @@ object BridgeShim {
             deactivate: function () { return send('deactivate', null); },
             lines: function (opts) { return send('lines', opts && opts.refresh ? { refresh: true } : null); },
             setLine: function (id) { return send('setLine', { id: id }); },
+            testLine: function (lineId) { return send('testLine', { lineId: lineId }); },
             connect: function () { return send('connect', null); },
             disconnect: function () { return send('disconnect', null); },
             state: function () { return send('state', null); },

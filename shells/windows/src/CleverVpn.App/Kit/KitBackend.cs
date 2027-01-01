@@ -137,6 +137,18 @@ public sealed class KitBackend : IShellBackend
 
     public Task SetLineAsync(int id) => _client.UpdateLine(id);
 
+    public async Task<CleverVpn.Core.Bridge.LineTestResult> TestLineAsync(int lineId)
+    {
+        var result = await _client.TestLineAsync(lineId);
+        return new CleverVpn.Core.Bridge.LineTestResult(
+            result.Line,
+            result.Status,
+            result.LatencyMs,
+            result.JitterMs,
+            result.DownloadMbps,
+            result.TestedAt);
+    }
+
     public async Task ConnectAsync()
     {
         _client.ClearLastError();
@@ -252,7 +264,7 @@ public sealed class KitBackend : IShellBackend
         }
     }
 
-    // ── 商店（bridge@5）──────────────────────────────────────
+    // ── 商店（bridge@6）──────────────────────────────────────
 
     // Windows 没有应用内购：MSIX 商店包也不卖 IAP 商品。四个方法必须在 bridge 上存在，
     // 但一律 fail-closed（空列表 / 明确的“仅 Apple/Google”错误），不能让页面以为能买。

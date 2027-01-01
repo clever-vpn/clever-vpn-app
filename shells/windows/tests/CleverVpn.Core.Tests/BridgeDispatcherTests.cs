@@ -13,6 +13,7 @@ public sealed class BridgeDispatcherTests
         public string? LastProtocol;
         public SplitResult? LastSplit;
         public int? LastLine;
+        public int? LastTestLine;
         public IReadOnlyList<string>? LastProductIds;
         public (string ProductId, string AccountToken)? LastPurchase;
         public string? LastFinished;
@@ -31,6 +32,11 @@ public sealed class BridgeDispatcherTests
         public Task<IReadOnlyList<LineInfo>> LinesAsync(bool refresh) =>
             Task.FromResult<IReadOnlyList<LineInfo>>(new[] { new LineInfo(1, "香港 01", 1, "HK", "flag", true, true, false) });
         public Task SetLineAsync(int id) { LastLine = id; return Task.CompletedTask; }
+        public Task<LineTestResult> TestLineAsync(int lineId)
+        {
+            LastTestLine = lineId;
+            return Task.FromResult(new LineTestResult(lineId, "ok", 50, 3, 10.0, 1));
+        }
         public Task ConnectAsync() => Task.CompletedTask;
         public Task DisconnectAsync() => Task.CompletedTask;
         public Task<StateResult> StateAsync() =>
@@ -89,7 +95,7 @@ public sealed class BridgeDispatcherTests
         Assert.Equal(
             new[]
             {
-                "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+                "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
                 "storePending", "activation",
@@ -262,7 +268,7 @@ public sealed class BridgeDispatcherTests
         Assert.Equal("disconnected", root.GetProperty("payload").GetProperty("status").GetString());
     }
 
-    // ── 商店（bridge@5）────────────────────────────────────
+    // ── 商店（bridge@6）────────────────────────────────────
 
     [Fact]
     public async Task StoreProducts_validates_and_passes_ids()

@@ -35,6 +35,23 @@ data class LineInfo(
         .put("hasUpstream", hasUpstream)
 }
 
+data class LineTestInfo(
+    val line: Int,
+    val status: String,
+    val latencyMs: Int?,
+    val jitterMs: Int?,
+    val downloadMbps: Double?,
+    val testedAt: Long,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("line", line)
+        .put("status", status)
+        .put("latencyMs", latencyMs ?: JSONObject.NULL)
+        .put("jitterMs", jitterMs ?: JSONObject.NULL)
+        .put("downloadMbps", downloadMbps ?: JSONObject.NULL)
+        .put("testedAt", testedAt)
+}
+
 data class StateInfo(
     val status: String,
     val errorCode: String?,
@@ -202,6 +219,7 @@ interface ShellBackend {
     suspend fun deactivate()
     suspend fun lines(refresh: Boolean): List<LineInfo>
     suspend fun setLine(id: Int)
+    suspend fun testLine(lineId: Int): LineTestInfo
     suspend fun connect()
     suspend fun disconnect()
     suspend fun state(): StateInfo
@@ -213,7 +231,7 @@ interface ShellBackend {
 
     suspend fun logs(limit: Int): List<LogInfo>
 
-    /** 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。 */
+    /** 商店内购（bridge@6）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。 */
     suspend fun storeProducts(productIds: List<String>): List<StoreProductInfo>
     suspend fun storePurchase(productId: String, accountToken: String): StorePurchaseResult
     suspend fun storeFinish(transactionId: String)

@@ -160,6 +160,18 @@ final class KitBackend: ShellBackend {
         if let error = vpnClient.lastError { throw map(error) }
     }
 
+    func testLine(lineId: Int) async throws -> LineTestInfo {
+        let result = await vpnClient.testLine(lineId: lineId)
+        return LineTestInfo(
+            line: result.line,
+            status: result.status,
+            latencyMs: result.latencyMs,
+            jitterMs: result.jitterMs,
+            downloadMbps: result.downloadMbps,
+            testedAt: result.testedAt
+        )
+    }
+
     func connect() async throws {
         vpnClient.lastError = nil
         vpnClient.startVPN()
@@ -218,7 +230,7 @@ final class KitBackend: ShellBackend {
 
     func setSplit(_ split: SplitResult) async throws {
         let mapped = Split(
-            region: Region(enable: split.regionEnable, code: split.regionCode.isEmpty ? "CN" : split.regionCode),
+            region: Region(enable: split.regionEnable, code: split.regionCode.isEmpty ? "cn" : split.regionCode),
             ip: IpRule(enable: split.ipEnable, ipCidr: split.ipCidr),
             domain: DomainRule(enable: split.domainEnable, domain: split.domain,
                                domainSuffix: split.domainSuffix, domainRegex: split.domainRegex)
@@ -263,7 +275,7 @@ final class KitBackend: ShellBackend {
         }
     }
 
-    // MARK: - 商店（bridge@5）
+    // MARK: - 商店（bridge@6）
 
     func storeProducts(productIds: [String]) async throws -> [StoreProductInfo] {
         guard storeChannel == .apple else { return [] }
@@ -292,7 +304,7 @@ final class KitBackend: ShellBackend {
     private func map(_ split: Split) -> SplitResult {
         SplitResult(
             regionEnable: split.region.enable,
-            regionCode: split.region.code.isEmpty ? "CN" : split.region.code,
+            regionCode: split.region.code.isEmpty ? "cn" : split.region.code,
             ipEnable: split.ip.enable,
             ipCidr: split.ip.ipCidr,
             domainEnable: split.domain.enable,

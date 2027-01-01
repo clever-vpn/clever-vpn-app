@@ -13,7 +13,7 @@ public sealed class BridgeDispatcher
 {
     public static readonly string[] Methods =
     {
-        "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+        "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
         "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
         "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
         "storePending", "activation",
@@ -122,6 +122,9 @@ public sealed class BridgeDispatcher
             case "setLine":
                 await _backend.SetLineAsync(RequireInt(args, "id"));
                 return null;
+
+            case "testLine":
+                return await _backend.TestLineAsync(RequireInt(args, "lineId"));
 
             case "connect":
                 await _backend.ConnectAsync();

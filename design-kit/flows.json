@@ -23,7 +23,8 @@
       "支付渠道由 bridge.capabilities().store 决定：null/无壳 → web；apple/google → store；壳存在但 capabilities 失败 → 错误/重试，绝不回退 web；用户不能手动切换。",
       "商店模式只展示商店套餐：套餐元数据可来自 AppData.plans，但价格只来自 bridge.storeProducts 的 displayPrice；只把有 store_product_id[store] 且商品可用的套餐作为可购买项；不显示 CRM 价格、促销、payment_methods 或网页支付链接。",
       "Web 模式只展示 Web 套餐：价格用 AppData.plans 的 display_price_minor/price_minor，支付方式用 payment_methods；走 Api.quote/orders/order；不使用 storeProducts/storePurchase。",
-      "商店购买用 bridge.storePurchase 的 receipt 提交 Api.iapOrder；Apple 只在 CRM 确认 paid 后 storeFinish，Google 由 CRM consume；进入商店套餐时用 storePending 补交未完成交易。"
+      "商店购买用 bridge.storePurchase 的 receipt 提交 Api.iapOrder；Apple 只在 CRM 确认 paid 后 storeFinish，Google 由 CRM consume；进入商店套餐时用 storePending 补交未完成交易。",
+      "testLine 会临时切线路、连接并可能断开现有连接；调用前明确提示，测速状态不是连接状态，结果以 bridge.state()/testLine 返回为准。"
     ]
   },
   "groups": {
@@ -206,7 +207,7 @@
       }
     },
     "lines": {
-      "label": "线路",
+      "label": "线路与测速",
       "actions": {
         "listLines": {
           "when": "进入线路选择或连接前",
@@ -246,6 +247,28 @@
           ],
           "next": [
             "连接"
+          ]
+        },
+        "testLine": {
+          "when": "用户要求测线路延迟/抖动/下载；会临时切换/连接该线路并可能断开现有连接",
+          "inputs": [
+            "lineId"
+          ],
+          "calls": [
+            "bridge.testLine"
+          ],
+          "pending": "测速中；提示可能暂时断开现有连接，避免重复触发",
+          "success": [
+            "展示 status 与 latencyMs/jitterMs/downloadMbps（只展示存在的值）",
+            "测速结束后的连接状态以 bridge.state() 为准"
+          ],
+          "errors": [
+            "unavailable/timeout/cancelled 属于测速结果，不要伪装成连接成功",
+            "壳错误按 bridge 错误码处理"
+          ],
+          "next": [
+            "线路页",
+            "连接页/状态刷新"
           ]
         }
       }

@@ -29,7 +29,7 @@ Status: 模板与默认产品的设计参考；**不是 app-studio 的发布门�
 |---|---|---|
 | M1 | 品牌值（名字/副标题/主色/链接/标记）从 `window.BRAND` 取，不写死在页面里 | `app/settings.json.color` 同时决定图标、托盘、商店素材；写死了就是"图标紫色、界面蓝色" |
 | M2 | 不引用任何外部资源（CDN / 字体 / 远程图片 / 第三方脚本） | 离线崩；三端 WebView 还可能白屏 |
-| M3 | 只通过 `bridge@6` 与壳交互：`capabilities appInfo activation activate deactivate lines setLine connect disconnect state settings setProtocol setSplit open crmRequest on storeProducts storePurchase storeFinish storePending` | 碰 kit 内部接口，换壳即废 |
+| M3 | 只通过 `bridge@6` 与壳交互：`capabilities appInfo activation activate deactivate lines setLine testLine connect disconnect state settings setProtocol setSplit open crmRequest on storeProducts storePurchase storeFinish storePending` | 碰 kit 内部接口，换壳即废 |
 | M4 | 守住 `app/web/` 限制：单文件 1 MB / 总量 8 MB / 200 文件 / 深度 3 | CI 直接红，出不了包 |
 | M5 | 任何页面都要有回退路径 | 用户卡死，只能杀进程 |
 | M6 | 触控热区 ≥ 44×44（开关这类小控件让整行可点） | 不是审美，是手指尺寸 |

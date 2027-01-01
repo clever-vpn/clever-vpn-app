@@ -114,7 +114,7 @@ test('fixtures 不包含内部缓存时间、激活码或 token', () => {
   assert.equal(bridgeState.bytesIn, 0);
 });
 
-test('reference 覆盖 21 个 bridge 方法、Api、AppData 与字段语义', () => {
+test('reference 覆盖 22 个 bridge 方法、Api、AppData 与字段语义', () => {
   assert.equal(reference.schema, 'clever-vpn-app/design-reference@1');
   assert.equal(reference.bridge.version, 6);
   assert.deepEqual(reference.bridge.methods.map((m) => m.name).sort(), [...BRIDGE_METHODS].sort());
@@ -123,6 +123,8 @@ test('reference 覆盖 21 个 bridge 方法、Api、AppData 与字段语义', ()
   assert.deepEqual(Object.keys(reference.paymentChannels.modes), ['web', 'apple', 'google']);
   assert.ok(reference.displayRules.some((line) => line.includes('绝不回退 web')));
   assert.ok(reference.fields.storeProduct.some((f) => f.name === 'displayPrice'));
+  assert.ok(reference.bridge.methods.some((m) => m.name === 'testLine'));
+  assert.ok(reference.fields.lineTest.some((f) => f.name === 'status'));
   assert.ok(reference.displayRules.some((line) => line.includes('status_text')));
   assert.ok(reference.displayRules.some((line) => line.includes('不撤销激活')));
   assert.ok(reference.api.methods.some((m) => m.name === 'sendCode'));

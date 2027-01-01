@@ -115,7 +115,7 @@ public struct SplitResult {
     public init(regionEnable: Bool, regionCode: String, ipEnable: Bool, ipCidr: [String],
                 domainEnable: Bool, domain: [String], domainSuffix: [String], domainRegex: [String]) {
         self.regionEnable = regionEnable
-        self.regionCode = regionCode.isEmpty ? "CN" : regionCode
+        self.regionCode = regionCode.isEmpty ? "cn" : regionCode
         self.ipEnable = ipEnable
         self.ipCidr = ipCidr
         self.domainEnable = domainEnable
@@ -125,7 +125,7 @@ public struct SplitResult {
     }
 
     public static func defaultSplit() -> SplitResult {
-        .init(regionEnable: true, regionCode: "CN", ipEnable: false, ipCidr: [],
+        .init(regionEnable: true, regionCode: "cn", ipEnable: false, ipCidr: [],
               domainEnable: false, domain: [], domainSuffix: [], domainRegex: [])
     }
 
@@ -136,7 +136,7 @@ public struct SplitResult {
               let domain = value["domain"] as? [String: Any] else { return nil }
         return SplitResult(
             regionEnable: region["enable"] as? Bool ?? false,
-            regionCode: region["code"] as? String ?? "CN",
+            regionCode: region["code"] as? String ?? "cn",
             ipEnable: ip["enable"] as? Bool ?? false,
             ipCidr: ip["ip_cidr"] as? [String] ?? [],
             domainEnable: domain["enable"] as? Bool ?? false,
@@ -209,4 +209,33 @@ public struct CrmResultInfo {
     }
 
     public var json: [String: Any] { ["status": status, "body": body] }
+}
+
+public struct LineTestInfo {
+    public var line: Int
+    public var status: String
+    public var latencyMs: Int?
+    public var jitterMs: Int?
+    public var downloadMbps: Double?
+    public var testedAt: Int64
+
+    public init(line: Int, status: String, latencyMs: Int?, jitterMs: Int?, downloadMbps: Double?, testedAt: Int64) {
+        self.line = line
+        self.status = status
+        self.latencyMs = latencyMs
+        self.jitterMs = jitterMs
+        self.downloadMbps = downloadMbps
+        self.testedAt = testedAt
+    }
+
+    public var json: [String: Any] {
+        [
+            "line": line,
+            "status": status,
+            "latencyMs": latencyMs ?? NSNull(),
+            "jitterMs": jitterMs ?? NSNull(),
+            "downloadMbps": downloadMbps ?? NSNull(),
+            "testedAt": testedAt,
+        ]
+    }
 }

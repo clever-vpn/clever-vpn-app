@@ -3,7 +3,7 @@
  *
  * 实现：原生壳（真机）或 shells/mock/bridge.js（Studio 模拟运行）。
  * 没有壳时由 sdk/web/shell-guard.js fail-closed，不模拟连接。
- * 契约：clever-vpn-app/docs/BRIDGE.md（21 个方法）。
+ * 契约：clever-vpn-app/docs/BRIDGE.md（22 个方法）。
  */
 
 export type ConnStatus = 'disconnected' | 'connecting' | 'connected' | 'disconnecting';
@@ -14,6 +14,15 @@ export interface Line {
   icon?: string;
   iconKind?: 'emoji' | 'mono' | 'image' | string;
   [key: string]: unknown;
+}
+
+export interface LineTestResult {
+  line: number;
+  status: 'ok' | 'unavailable' | 'timeout' | 'cancelled';
+  latencyMs?: number | null;
+  jitterMs?: number | null;
+  downloadMbps?: number | null;
+  testedAt: number;
 }
 
 export interface BridgeState {
@@ -81,6 +90,7 @@ export interface Bridge {
   deactivate(): Promise<void>;
   lines(options?: { refresh?: boolean }): Promise<{ lines: Line[]; [key: string]: unknown }>;
   setLine(id: number): Promise<void>;
+  testLine(lineId: number): Promise<LineTestResult>;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   state(): Promise<BridgeState>;

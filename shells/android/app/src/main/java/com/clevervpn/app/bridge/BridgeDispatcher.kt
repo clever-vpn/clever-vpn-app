@@ -47,6 +47,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
             JSONObject().put("lines", lines)
         }
         "setLine" -> { backend.setLine(requireInt(args, "id")); null }
+        "testLine" -> backend.testLine(requireInt(args, "lineId")).toJson()
         "connect" -> { backend.connect(); null }
         "disconnect" -> { backend.disconnect(); null }
         "state" -> backend.state().toJson()
@@ -179,7 +180,7 @@ class BridgeDispatcher(private val backend: ShellBackend) {
 
     companion object {
         val METHODS = listOf(
-            "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+            "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
             "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
             "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
             "storePending", "activation",

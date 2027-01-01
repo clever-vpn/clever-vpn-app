@@ -46,6 +46,12 @@
         "notes": "选择连接线路。"
       },
       {
+        "name": "testLine",
+        "args": "lineId: number",
+        "returns": "LineTestResult",
+        "notes": "用该线路的真实连接在隧道内测；先切线路→连接→探测→恢复，已连别的线路会先断开（会打断现有连接）。只返回延迟/抖动/下载，不返回 ip/port/protocol。"
+      },
+      {
         "name": "connect",
         "args": "无",
         "returns": "Promise<void>",
@@ -849,6 +855,28 @@
         "name": "purchases",
         "type": "StorePurchase[]",
         "notes": "未完成/待处理商店交易；逐笔 iapOrder 补交，成功时再按平台 finish/consume。"
+      }
+    ],
+    "lineTest": [
+      {
+        "name": "line",
+        "type": "number",
+        "notes": "被测线路 id。"
+      },
+      {
+        "name": "status",
+        "type": "ok|unavailable|timeout|cancelled",
+        "notes": "测速结果状态；不是连接状态。"
+      },
+      {
+        "name": "latencyMs / jitterMs / downloadMbps",
+        "type": "number|null|undefined",
+        "notes": "隧道内延迟/抖动/下载（可能缺失）；只展示实际值，不换算/不编造。"
+      },
+      {
+        "name": "testedAt",
+        "type": "number",
+        "notes": "测速时间戳；只用于说明新鲜度。"
       }
     ]
   },

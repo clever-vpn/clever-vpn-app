@@ -131,8 +131,8 @@ const s = await bridge.state()     // 状态快照（页面刷新后必调）
 bridge.on('state', s => {})        // 状态变化事件
 ```
 
-`bridge@6` 共 21 个方法 + 2 个事件（`state` / `log`）：`capabilities` / `appInfo` / `activation` / `activate` / `deactivate` /
-`lines` / `setLine` / `connect` / `disconnect` / `state` / `settings` / `setProtocol` / `setSplit` /
+`bridge@6` 共 22 个方法 + 2 个事件（`state` / `log`）：`capabilities` / `appInfo` / `activation` / `activate` / `deactivate` /
+`lines` / `setLine` / `testLine` / `connect` / `disconnect` / `state` / `settings` / `setProtocol` / `setSplit` /
 可选的 `open` / `on` / CRM 的 `crmRequest` / kit 日志 `logs` / 商店内购 `storeProducts` /
 `storePurchase` / `storeFinish` / `storePending`。
 登录 / 注册 / 计费也走 `bridge.crmRequest`：WebView 不直接请求 CRM，由壳 → kit → libbox 完成（无壳时回退 `fetch`）。

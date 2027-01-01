@@ -10,6 +10,7 @@ import org.junit.Test
 
 private class FakeBackend : ShellBackend {
     var lastLine: Int? = null
+    var lastTestLine: Int? = null
     var lastProtocol: String? = null
     var lastSplit: SplitInfo? = null
     var openedUrl: String? = null
@@ -38,6 +39,10 @@ private class FakeBackend : ShellBackend {
     )
 
     override suspend fun setLine(id: Int) { lastLine = id }
+    override suspend fun testLine(lineId: Int): LineTestInfo {
+        lastTestLine = lineId
+        return LineTestInfo(lineId, "ok", 50, 3, 10.0, 1)
+    }
     override suspend fun connect() {}
     override suspend fun disconnect() {}
 
@@ -97,7 +102,7 @@ class BridgeDispatcherTest {
         assertEquals(21, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
-                "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
+                "capabilities", "activate", "deactivate", "lines", "setLine", "testLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
                 "storePending", "activation",
@@ -239,7 +244,7 @@ class BridgeDispatcherTest {
         assertEquals("disconnected", root.getJSONObject("payload").getString("status"))
     }
 
-    // ── 商店（bridge@5）────────────────────────────────────
+    // ── 商店（bridge@6）────────────────────────────────────
 
     @Test
     fun storeProductsValidatesAndPassesIds() {
@@ -321,5 +326,17 @@ class BridgeDispatcherTest {
         assertEquals("pro.monthly", purchase.getString("productId"))
         assertEquals("purchase-token", purchase.getString("receipt"))
         assertEquals("GPA.1234", purchase.getString("transactionId"))
+    }
+
+    @Test
+    fun testLinePassesLineIdAndResult() {
+        val backend = FakeBackend()
+        val root = call(backend, req("31", "testLine", JSONObject().put("lineId", 7)))
+        assertTrue(root.getBoolean("ok"))
+        assertEquals(7, backend.lastTestLine)
+        val result = root.getJSONObject("result")
+        assertEquals("ok", result.getString("status"))
+        assertEquals(50, result.getInt("latencyMs"))
+        assertEquals(3, result.getInt("jitterMs"))
     }
 }

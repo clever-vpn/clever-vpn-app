@@ -3,6 +3,7 @@ package com.clevervpn.app.kit
 import com.clevervpn.app.bridge.CrmRequestInfo
 import com.clevervpn.app.bridge.CrmResultInfo
 import com.clevervpn.app.bridge.LineInfo
+import com.clevervpn.app.bridge.LineTestInfo
 import com.clevervpn.app.bridge.LogInfo
 import com.clevervpn.app.bridge.SettingsInfo
 import com.clevervpn.app.bridge.ShellBackend
@@ -141,6 +142,19 @@ class KitBackend(
         client.updateLine(id)
     }
 
+    override suspend fun testLine(lineId: Int): LineTestInfo {
+        ensureVpnPermission()
+        val result = client.testLine(lineId)
+        return LineTestInfo(
+            line = result.line,
+            status = result.status,
+            latencyMs = result.latencyMs,
+            jitterMs = result.jitterMs,
+            downloadMbps = result.downloadMbps,
+            testedAt = result.testedAt,
+        )
+    }
+
     override suspend fun connect() {
         ensureVpnPermission()
         client.start()?.let { throw map(it) }
@@ -239,7 +253,7 @@ class KitBackend(
         }
     }
 
-    // ── 商店（bridge@5）─────────────────────────────────────
+    // ── 商店（bridge@6）─────────────────────────────────────
 
     override suspend fun storeProducts(productIds: List<String>): List<StoreProductInfo> =
         if (store == StoreEnvironment.GOOGLE) billing.products(productIds) else emptyList()

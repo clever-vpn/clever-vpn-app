@@ -11,6 +11,7 @@ public protocol ShellBackend: AnyObject {
     func deactivate() async throws
     func lines(refresh: Bool) async throws -> [LineInfo]
     func setLine(id: Int) async throws
+    func testLine(lineId: Int) async throws -> LineTestInfo
     func connect() async throws
     func disconnect() async throws
     func state() async throws -> StateResult
@@ -20,7 +21,7 @@ public protocol ShellBackend: AnyObject {
     func open(url: String) async throws
     func crmRequest(_ request: CrmRequestInfo) async throws -> CrmResultInfo
 
-    /// 商店内购（bridge@5）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。
+    /// 商店内购（bridge@6）。没有商店渠道的壳返回空列表 / 抛错，四个方法都必须存在。
     func storeProducts(productIds: [String]) async throws -> [StoreProductInfo]
     func storePurchase(productId: String, accountToken: String) async throws -> StorePurchaseOutcome
     func storeFinish(transactionId: String) async throws

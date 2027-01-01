@@ -20,7 +20,7 @@ export const BRIDGE_VERSION = 6;
 
 /** bridge@6 方法白名单（decisions §10）；下划线开头的内部字段放行 */
 export const BRIDGE_METHODS = [
-  'capabilities', 'activate', 'deactivate', 'lines', 'setLine', 'connect',
+  'capabilities', 'activate', 'deactivate', 'lines', 'setLine', 'testLine', 'connect',
   'disconnect', 'state', 'settings', 'setProtocol', 'setSplit', 'open', 'on',
   'crmRequest', 'logs', 'appInfo', 'storeProducts', 'storePurchase', 'storeFinish',
   'storePending', 'activation',
