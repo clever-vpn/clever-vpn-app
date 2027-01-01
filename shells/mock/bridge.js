@@ -1,14 +1,14 @@
-/* 模拟壳（bridge@5）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
+/* 模拟壳（bridge@6）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
- * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 20 个方法（bridge@5）
+ * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 21 个方法（bridge@6）
  * （test/mock-shell.test.mjs 拿 window.bridge 的键与闸门白名单对账）。
  *
  * 调用方在页面脚本之前注入两样东西：
  *   window.__MOCK_SCENARIO      'real' | 'anon' | 'active' | 'slow' |
  *                               'expired' | 'frozen' | 'device_limit' | 'net_down'
  *   window.__MOCK_SHELL_CONFIG  { shell, platform, store, connect, errorCode,
- *                                 activated, lines, traffic, protocol, split }
+ *                                 activated, activationKey, initialError, lines, traffic, protocol, split }
  * 没有配置时按 scenario 推导；scenario 也没有时就是「正常的壳」。
  *
  * 测试钩子（Studio 不用，冒烟用）：
@@ -88,6 +88,8 @@
       connect: 'ok',
       errorCode: 'NETWORK',
       activated: true,
+      activationKey: null,
+      initialError: true,
       lines: 'normal',
       traffic: true,
       protocol: 'auto',
@@ -120,6 +122,7 @@
   var reconnectTimer = null;
   // 激活状态落盘：真壳的 kit 状态跨重启保留，mock 也保持一致（Studio 预览/冒烟可复现）
   var ACTIVE_KEY = 'app.activated';
+  var ACT_KEY = 'app.activationKey';
   function readStore(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -132,6 +135,7 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式忽略 */ }
   }
   var activated = readStore(ACTIVE_KEY, cfg.activated !== false);
+  var activationKey = readStore(ACT_KEY, activated ? (cfg.activationKey || null) : null);
   var protocol = PROTOCOLS.indexOf(cfg.protocol) >= 0 ? cfg.protocol : 'auto';
   var split = splitOf(cfg.split);
   var lineId = 1;
@@ -155,7 +159,7 @@
     return { code: key, message: ERR[key] };
   }
 
-  if (cfg.connect === 'fail') {
+  if (cfg.connect === 'fail' && cfg.initialError !== false) {
     state.status = 'error';
     state.error = errorOf(cfg.errorCode);
   }
@@ -273,7 +277,12 @@
     }
     emit();
   };
-  window.__activate = function () { activated = true; writeStore(ACTIVE_KEY, true); emit(); };
+  window.__activate = function (key) {
+    activated = true;
+    if (key) { activationKey = key; writeStore(ACT_KEY, key); }
+    writeStore(ACTIVE_KEY, true);
+    emit();
+  };
 
   /* 面板对照用：这条分支让租户自带的 app/web/bridge.js 接管（无壳对照） */
   if (cfg.shell === false) return;
@@ -282,7 +291,7 @@
     capabilities: function () {
       record('capabilities');
       return Promise.resolve({
-        bridge: '5',
+        bridge: '6',
         platform: cfg.platform || platformOf(),
         store: cfg.store === 'none' || !cfg.store ? null : cfg.store
       });
@@ -291,6 +300,11 @@
     appInfo: function () {
       record('appInfo');
       return Promise.resolve({ version: cfg.version || '0.0.0', build: cfg.build || '0' });
+    },
+
+    activation: function () {
+      record('activation');
+      return Promise.resolve({ activated: activated, key: activated ? activationKey : null });
     },
 
     storeProducts: function (input) {
@@ -342,6 +356,8 @@
       record('activate', key ? { key: key } : null);
       if (!key) return reject('INTERNAL', '缺少激活码');
       activated = true;
+      activationKey = key;
+      writeStore(ACT_KEY, key);
       writeStore(ACTIVE_KEY, true);
       emit();
       return Promise.resolve();
@@ -350,6 +366,8 @@
     deactivate: function () {
       record('deactivate');
       activated = false;
+      activationKey = null;
+      writeStore(ACT_KEY, null);
       writeStore(ACTIVE_KEY, false);
       clearReconnect();
       stopClock();

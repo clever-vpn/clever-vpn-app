@@ -278,10 +278,91 @@ test('登录门禁：无 token 访问主界面 → 欢迎页（即使隧道已�
   await expect(page).toHaveURL(/welcome\.html/);
 });
 
-test('无订阅点连接 → 去套餐页', async ({ page }) => {
+test('会话丢失：已登录但 /subscription 401 → 清 token + deactivate', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    scenario: createScenario({ session: 'active' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true, activationKey: 'ACT-KEY-MUST-NOT-RENDER' },
+  });
+  await page.route('**/api/app/v1/subscription', (route) =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthorized', message: '登录已失效' } }) }),
+  );
+  await page.evaluate(() => window.Api.subscription().catch(() => null));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('app.activated') || 'false') === false);
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).toContain('deactivate');
+  expect(await page.evaluate(() => window.Api.hasToken())).toBe(false);
+});
+
+test('无订阅点连接 → 不 connect，显示订阅提示', async ({ page }) => {
   await openPage(page, '/index.html', { scenario: createScenario({ session: 'none' }) });
   await page.click('#pwr');
-  await expect(page).toHaveURL(/plans\.html/);
+  await expect(page.locator('#notice')).toContainText('未订阅');
+  expect(page.url()).toContain('index.html');
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).not.toContain('connect');
+  expect(methods).not.toContain('deactivate');
+});
+
+test('当前激活码与订阅 code 相同：连接前不调用 activate', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    scenario: createScenario({ session: 'active' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true, activationKey: 'ACT-KEY-MUST-NOT-RENDER' },
+  });
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('已连接');
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).toContain('connect');
+  expect(methods).not.toContain('activate');
+});
+
+test('订阅 code 变化：当前激活码不同时才调用 activate', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    scenario: createScenario({ session: 'active' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true, activationKey: 'OLD-KEY' },
+  });
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('已连接');
+  const calls = await page.evaluate(() => window.__calls());
+  const activate = calls.find((c) => c.method === 'activate');
+  expect(activate && activate.key).toBe('ACT-KEY-MUST-NOT-RENDER');
+});
+
+test('离线且有缓存 active：保持激活，壳可连接', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    scenario: createScenario({ session: 'active' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true },
+  });
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('已连接');
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('未连接');
+  await page.route('**/api/app/v1/**', (route) => route.abort());
+  await page.click('#pwr');
+  await expect(page.locator('#label')).toHaveText('已连接');
+});
+
+test('离线且有缓存 expired：不 connect、不 deactivate，仍提示订阅不可用', async ({ page }) => {
+  await openPage(page, '/index.html', {
+    scenario: createScenario({ session: 'expired' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true },
+  });
+  await page.click('#pwr');
+  await expect(page.locator('#notice')).toContainText('订阅已到期');
+  await page.route('**/api/app/v1/**', (route) => route.abort());
+  await page.click('#pwr');
+  await expect(page.locator('#notice')).toContainText('订阅已到期');
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).not.toContain('connect');
+  expect(methods).not.toContain('deactivate');
+  expect(await page.evaluate(() => window.bridge.state().then((s) => s.activated))).toBe(true);
+});
+
+test('离线且没有订阅缓存、壳未激活：不能激活/连接', async ({ page }) => {
+  await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }), offline: true });
+  await page.click('#pwr');
+  await expect(page.locator('#notice')).toContainText('无法获取订阅信息');
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).not.toContain('connect');
 });
 
 test('开通中点连接 → 显示正在开通，不去套餐页', async ({ page }) => {
@@ -301,6 +382,18 @@ test('账户页：不展示日志；入口齐全；刷新按钮可用', async ({
   expect(await page.content()).not.toContain('ACT-KEY-MUST-NOT-RENDER');
   await page.click('#refreshSub');
   await expect(page.locator('.toast').last()).toContainText('已刷新');
+});
+
+test('账户刷新：订阅非 active 不调用 activate', async ({ page }) => {
+  await openPage(page, '/account.html', {
+    scenario: createScenario({ session: 'expired' }),
+    shell: { ...MOCK_SHELL_CONFIG, activated: true, activationKey: 'ACT-KEY-MUST-NOT-RENDER' },
+  });
+  await page.click('#refreshSub');
+  await expect(page.locator('.toast').last()).toContainText('已刷新');
+  const methods = await page.evaluate(() => window.__callsByMethod());
+  expect(methods).not.toContain('activate');
+  expect(await page.evaluate(() => window.bridge.state().then((s) => s.activated))).toBe(true);
 });
 
 test('连接页：未订阅只给未订阅提示，没有同步条/已订阅', async ({ page }) => {
@@ -346,7 +439,7 @@ test('无壳：fail-closed 守卫，不伪造线路/连接', async ({ page }) =>
 
 test('CRM 传输：有壳时走 bridge.crmRequest', async ({ page }) => {
   await openPage(page, '/index.html', { scenario: createScenario({ session: 'active' }) });
-  // 正常使用不主动请求 CRM；点连接（未激活）时才取订阅并激活
+  // 点连接前会刷新订阅；请求走 bridge.crmRequest。
   await page.click('#pwr');
   const methods = await page.evaluate(() => window.__callsByMethod());
   expect(methods).toContain('crmRequest');

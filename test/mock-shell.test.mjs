@@ -32,6 +32,21 @@ test('mock 的方法集合 == 闸门白名单（一个不多、一个不少）',
   for (const name of BRIDGE_METHODS) assert.equal(typeof win.bridge[name], 'function', `${name} 必须是函数`);
 });
 
+test('activation 读取当前 key，activate/deactivate 更新', async () => {
+  const win = run({ activated: false });
+  let act = await win.bridge.activation();
+  assert.equal(act.activated, false);
+  assert.equal(act.key, null);
+  await win.bridge.activate('CURRENT-KEY');
+  act = await win.bridge.activation();
+  assert.equal(act.activated, true);
+  assert.equal(act.key, 'CURRENT-KEY');
+  await win.bridge.deactivate();
+  act = await win.bridge.activation();
+  assert.equal(act.activated, false);
+  assert.equal(act.key, null);
+});
+
 test('mock 不提供白名单以外的方法（页面只能走 bridge）', () => {
   const win = run();
   for (const name of ['readFile', 'exec', 'postMessage', 'send']) {
@@ -39,10 +54,10 @@ test('mock 不提供白名单以外的方法（页面只能走 bridge）', () =>
   }
 });
 
-test('capabilities 返回 bridge@5 与平台', async () => {
+test('capabilities 返回 bridge@6 与平台', async () => {
   const win = run();
   const caps = await win.bridge.capabilities();
-  assert.equal(caps.bridge, '5');
+  assert.equal(caps.bridge, '6');
   assert.equal(caps.store, null);
   assert.ok(['windows', 'macos', 'android', 'ios'].includes(caps.platform));
 });

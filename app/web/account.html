@@ -224,13 +224,9 @@ UI.page(function () {
 
     if (manual) {
       var rawSub = await rawJob;
-      // 有 code 且还没激活 → 顺手同步给壳（已连接先断开，避免激活报错）
-      if (rawSub && rawSub.code) {
-        var st = await bridge.state().catch(function () { return null; });
-        if (st && (st.status === 'connected' || st.status === 'connecting')) {
-          try { await bridge.disconnect(); } catch (e) { /* 继续 */ }
-        }
-        try { await bridge.activate(rawSub.code); } catch (e) { /* 激活失败不挡刷新 */ }
+      // 订阅 active 且带 code → 按需激活；当前激活码相同则跳过（避免无谓的 cf-api 激活）。
+      if (rawSub && rawSub.status === 'active' && rawSub.code) {
+        try { await UI.ensureActivation(rawSub.code); } catch (e) { /* 激活失败不挡刷新 */ }
       }
       UI.toast(errors.length ? '部分信息刷新失败' : '已刷新', errors.length ? 'bad' : 'ok');
     }

@@ -1,0 +1,930 @@
+{
+  "schema": "clever-vpn-app/design-reference@1",
+  "bridge": {
+    "version": 6,
+    "methods": [
+      {
+        "name": "capabilities",
+        "args": "无",
+        "returns": "{ bridge: '6', platform: 'windows'|'macos'|'android'|'ios', store: 'apple'|'google'|null }",
+        "notes": "按平台能力裁剪入口；store=null 时不要展示商店购买/恢复。"
+      },
+      {
+        "name": "appInfo",
+        "args": "无",
+        "returns": "{ version: string, build: string }",
+        "notes": "设置页“关于”与诊断使用。"
+      },
+      {
+        "name": "activation",
+        "args": "无",
+        "returns": "{ activated: boolean, key: string|null }",
+        "notes": "只读 kit 当前激活快照，不触发 cf-api；key 只可比较，不得展示/记录/落盘/URL。"
+      },
+      {
+        "name": "activate",
+        "args": "key: string",
+        "returns": "Promise<void>",
+        "notes": "key 为新鲜 /subscription 的 code；调用前先比较 activation().key，相同不调用。"
+      },
+      {
+        "name": "deactivate",
+        "args": "无",
+        "returns": "Promise<void>",
+        "notes": "只在会话丢失/显式退出时调用；订阅非 active 不调用。"
+      },
+      {
+        "name": "lines",
+        "args": "opts?: { refresh?: boolean }",
+        "returns": "{ lines: Line[] }",
+        "notes": "默认线路看 isDefault，不按数组下标猜；空数组展示空态。"
+      },
+      {
+        "name": "setLine",
+        "args": "id: number",
+        "returns": "Promise<void>",
+        "notes": "选择连接线路。"
+      },
+      {
+        "name": "connect",
+        "args": "无",
+        "returns": "Promise<void>",
+        "notes": "Web 先做订阅门禁/激活比较；server license 最终校验；不能重复并发 connect。"
+      },
+      {
+        "name": "disconnect",
+        "args": "无",
+        "returns": "Promise<void>",
+        "notes": "用户主动断开；保留订阅和激活。"
+      },
+      {
+        "name": "state",
+        "args": "无",
+        "returns": "State",
+        "notes": "status 为 disconnected|connecting|connected|error；error 可能为 EXPIRED|FROZEN|DEVICE_LIMIT|NETWORK|INTERNAL；activated 是壳激活而非订阅。"
+      },
+      {
+        "name": "settings",
+        "args": "无",
+        "returns": "{ protocol, split, systemProxy?: boolean }",
+        "notes": "只渲染实际支持的字段。"
+      },
+      {
+        "name": "setProtocol",
+        "args": "p: Protocol",
+        "returns": "Promise<void>",
+        "notes": "Protocol = auto|udpTunnel|udpFast|udpStable|tcpFast|tcpStable。"
+      },
+      {
+        "name": "setSplit",
+        "args": "s: Split",
+        "returns": "Promise<void>",
+        "notes": "Split 包含 region/ip/domain/domain_suffix/domain_regex。"
+      },
+      {
+        "name": "open",
+        "args": "url: string",
+        "returns": "Promise<void>",
+        "notes": "可选能力；只接受 https 并交给系统浏览器；不把它当通用代理。"
+      },
+      {
+        "name": "on",
+        "args": "evt: 'state'|'log', cb",
+        "returns": "void",
+        "notes": "事件是通知不是真相；状态以 state() 为准。"
+      },
+      {
+        "name": "crmRequest",
+        "args": "req: CrmRequest",
+        "returns": "{ status: number, body: string }",
+        "notes": "CRM 唯一网络出口；method 为 GET/POST，path 由壳拼 /api/app/v1；不跟随任意外部地址。"
+      },
+      {
+        "name": "logs",
+        "args": "opts?: { limit?: number }",
+        "returns": "{ logs: KitLogLine[] }",
+        "notes": "最近日志快照（默认 500，最多 1000）；日志页先取快照再订阅 log。"
+      },
+      {
+        "name": "storeProducts",
+        "args": "{ productIds: string[] }",
+        "returns": "{ products: StoreProduct[] }",
+        "notes": "仅商店模式；入参 id 来自 store_product_id[store]；返回本地化 displayPrice，原样展示。"
+      },
+      {
+        "name": "storePurchase",
+        "args": "{ productId: string, accountToken: string }",
+        "returns": "{ status: 'purchased'|'cancelled', ... }",
+        "notes": "仅商店模式；取消是正常结果；成功返回 receipt/transactionId 供 Api.iapOrder，不展示 receipt。"
+      },
+      {
+        "name": "storeFinish",
+        "args": "{ transactionId: string }",
+        "returns": "Promise<void>",
+        "notes": "Apple finish；Google no-op（CRM consume）；服务端回源验证，不在页面伪造权益。"
+      },
+      {
+        "name": "storePending",
+        "args": "无",
+        "returns": "{ purchases: StorePurchase[] }",
+        "notes": "进入商店套餐页时补交未完成交易；返回空数组也正常，不显示 pending 成功。"
+      }
+    ],
+    "events": [
+      {
+        "name": "state",
+        "payload": "State（与 state() 一致）",
+        "notes": "任何连接状态变化；状态以 state() 为准。"
+      },
+      {
+        "name": "log",
+        "payload": "KitLogLine",
+        "notes": "只推送新行，不重放；日志页先 logs() 再订阅。"
+      }
+    ],
+    "errors": {
+      "EXPIRED": {
+        "meaning": "账号到期/本周期流量用完",
+        "ui": "套餐页/续费或流量包"
+      },
+      "FROZEN": {
+        "meaning": "账号暂停",
+        "ui": "中性文案 + 客服；不提违规/封禁"
+      },
+      "DEVICE_LIMIT": {
+        "meaning": "设备数超限",
+        "ui": "中性文案 + 客服；契约没有设备列表端点"
+      },
+      "NETWORK": {
+        "meaning": "网络不可达",
+        "ui": "重试"
+      },
+      "INTERNAL": {
+        "meaning": "其它壳/kit 错误",
+        "ui": "重试；保留诊断信息"
+      }
+    }
+  },
+  "howToUse": "reference 是设计侧的接口、字段和支付渠道字典：字段是什么意思、哪些可为空、哪些服务端文案必须优先、web/商店套餐与支付怎么分流。页面结构由设计决定；不要从字段名猜业务结论。",
+  "security": [
+    "激活码/订阅 code 只用于 bridge.activate 和比较 bridge.activation().key；不得展示、记录、落盘或拼进 URL。",
+    "页面不能自己判断授权；订阅展示状态不是访问控制，server license 校验是最终结果。",
+    "不展示 session token、raw /subscription code、内部 trace 或完整 API 错误堆栈。",
+    "不依赖不存在的后端接口；接口以 Api / AppData / bridge 契约为准。",
+    "bridge.crmRequest 是 CRM 唯一网络出口；不要绕过它直连 BRAND.crm.base。",
+    "商店购买返回的 receipt 只提交给 Api.iapOrder，不在页面展示/记录；storePurchase 的取消是正常结果。"
+  ],
+  "displayRules": [
+    "服务端 status_text / tag / tag_tone / cta / buyable / reason 优先展示；payment_methods 只在 web 模式展示；不要本地改写或推导服务端文案。",
+    "订阅 status 只有 none / provisioning / active / inactive；inactive 带 reason=expired|exhausted|frozen。不存在 status=expired。",
+    "status=inactive 阻止 Web 调用 connect，但不撤销激活；已有连接不因订阅变化主动断开。",
+    "会话丢失（401、启动无 token、退出、token 换身份）清 token/缓存后 disconnect/deactivate；订阅非 active 不 deactivate。",
+    "CRM 不可达时用缓存订阅；有缓存 active 就保持 active 权益；只有没有缓存且无法刷新时才是 unknown。",
+    "activation 是壳状态，与 subscription 无推导关系：active 可以未激活，非 active 可以已激活。",
+    "bridge.activation().key 与新鲜 /subscription 的 code 比较；相同就不调用 activate，不同或未激活才调用；不得展示 code。",
+    "service 文案整句展示，不改写、不翻译；错误 message 原样展示并给出重试/返回。",
+    "支付渠道由 bridge.capabilities().store 决定：null/无壳 → web；apple/google → store；壳存在但 capabilities 失败 → 错误/重试，绝不回退 web；用户不能手动切换。",
+    "商店模式只展示商店套餐：仅有 store_product_id[store] 且 bridge.storeProducts 返回商品的套餐可购买；价格只用 storeProducts[].displayPrice，不显示 CRM price/display_price/compare_at_price、promo_badge、price_note、payment_methods 或网页支付链接。",
+    "Web 模式只展示 Web 套餐：价格用 CRM plans 的 display_price_minor/price_minor，支付方式用 payment_methods；走 Api.quote → createOrder → order 轮询，绝不调用 storePurchase。",
+    "商店购买：先 AppData.me.get 取 me.user.uuid 作为 accountToken；bridge.storePurchase({productId, accountToken}) → 取消直接返回 → receipt 提交 Api.iapOrder → paid 或轮询 Api.order；Apple 只在 CRM 确认 paid 后 storeFinish，Google 由 CRM consume/no-op。",
+    "进入商店套餐页用 bridge.storePending 补交未完成交易；不得把 pending 显示成成功，也不得重复扣款。"
+  ],
+  "api": {
+    "base": "/api/app/v1",
+    "notes": "Api 是 CRM 客户端；展示数据优先用 AppData，命令/真值（登录、订阅 code、quote、createOrder、order、claim、redeem、iapOrder）用 Api。不要按 GET/POST 猜缓存。",
+    "methods": [
+      {
+        "name": "available",
+        "args": "无",
+        "returns": "boolean",
+        "notes": "BRAND.crm.base 是否配置。"
+      },
+      {
+        "name": "hasToken",
+        "args": "无",
+        "returns": "boolean",
+        "notes": "本地是否有 session token；不代表 401 后仍有效。"
+      },
+      {
+        "name": "setToken",
+        "args": "token: string|null",
+        "returns": "void",
+        "notes": "登录/登出；token 变化会清身份缓存并撤销壳激活（会话丢失路径）。"
+      },
+      {
+        "name": "clearToken",
+        "args": "无",
+        "returns": "void",
+        "notes": "清本地 token。"
+      },
+      {
+        "name": "base",
+        "args": "无",
+        "returns": "string",
+        "notes": "配置的 CRM base；不拼任意 URL。"
+      },
+      {
+        "name": "cached",
+        "args": "—",
+        "returns": "{ read, load, refresh, invalidate, remember, clear, resources }",
+        "notes": "AppData 的缓存底层；页面通常只用 AppData。"
+      },
+      {
+        "name": "meta",
+        "args": "无",
+        "returns": "Promise<meta>",
+        "notes": "公开实例元数据。"
+      },
+      {
+        "name": "sendCode",
+        "args": "email, turnstileToken?",
+        "returns": "Promise<...>",
+        "notes": "请求邮箱验证码。"
+      },
+      {
+        "name": "verify",
+        "args": "payload",
+        "returns": "Promise<...>",
+        "notes": "校验验证码并建立会话；成功后清旧身份缓存。"
+      },
+      {
+        "name": "logout",
+        "args": "无",
+        "returns": "Promise<void>",
+        "notes": "幂等登出；本地登出路径同时清 token/缓存并撤销激活。"
+      },
+      {
+        "name": "me",
+        "args": "无",
+        "returns": "Promise<me>",
+        "notes": "当前用户原始数据。"
+      },
+      {
+        "name": "subscription",
+        "args": "无",
+        "returns": "Promise<subscription>",
+        "notes": "原始订阅（含 code）只用于激活/错误分类；不得缓存、展示、记录 code。"
+      },
+      {
+        "name": "plans",
+        "args": "无",
+        "returns": "Promise<plans>",
+        "notes": "套餐目录原始数据。"
+      },
+      {
+        "name": "quote",
+        "args": "planId, promoCode?",
+        "returns": "Promise<quote>",
+        "notes": "web 模式创建订单前取服务端报价/支付方式；商店模式不调用。"
+      },
+      {
+        "name": "orders",
+        "args": "limit?, cursor?",
+        "returns": "Promise<orders>",
+        "notes": "订单列表原始分页接口。"
+      },
+      {
+        "name": "createOrder",
+        "args": "payload",
+        "returns": "Promise<order>",
+        "notes": "web 模式创建订单；商店模式不调用。"
+      },
+      {
+        "name": "iapOrder",
+        "args": "{ platform: \"apple\"|\"google\", product_id, receipt }",
+        "returns": "Promise<order>（may be paid or pending order_code）",
+        "notes": "商店收据/交易提交 CRM 回源验证；receipt 只来自 bridge.storePurchase，不展示/记录；Google consume、Apple finish 的时序由服务端订单状态决定。"
+      },
+      {
+        "name": "order",
+        "args": "code",
+        "returns": "Promise<order>",
+        "notes": "单笔订单/支付轮询；必须走 fresh 接口，不能读展示缓存。"
+      },
+      {
+        "name": "gifts",
+        "args": "promotionId?",
+        "returns": "Promise<gifts>",
+        "notes": "礼包原始数据；领取用 claim。"
+      },
+      {
+        "name": "claim",
+        "args": "action",
+        "returns": "Promise<...>",
+        "notes": "action 只接受服务端给的 /me/gifts/<id>/claim 或 /me/rewards/<id>/claim。"
+      },
+      {
+        "name": "redeem",
+        "args": "code",
+        "returns": "Promise<...>",
+        "notes": "兑换码。"
+      }
+    ]
+  },
+  "appData": {
+    "resources": [
+      {
+        "name": "meta",
+        "scope": "instance",
+        "meaning": "实例元数据；公开、可缓存。"
+      },
+      {
+        "name": "me",
+        "scope": "session",
+        "meaning": "当前用户；无 token/会话失效会返回 unauthorized 错误。"
+      },
+      {
+        "name": "subscription",
+        "scope": "session",
+        "meaning": "订阅展示数据；status+reason；不含 code。"
+      },
+      {
+        "name": "plans",
+        "scope": "anonymous/session",
+        "meaning": "无 token 用 anonymous 套餐；登录后按会话。"
+      },
+      {
+        "name": "orders",
+        "scope": "session",
+        "meaning": "订单展示列表。"
+      },
+      {
+        "name": "gifts",
+        "scope": "session",
+        "meaning": "礼包/促销展示列表。"
+      }
+    ],
+    "methods": [
+      {
+        "name": "peek",
+        "returns": "{ data, meta }|null",
+        "notes": "只读缓存，不发起网络。"
+      },
+      {
+        "name": "get",
+        "returns": "Promise<{ data, meta, error? }>",
+        "notes": "展示读取；可使用缓存/失败回退；命令和真值不要走这里。"
+      },
+      {
+        "name": "save",
+        "returns": "{ data, meta }|null",
+        "notes": "写展示缓存；会清理 code/token 等敏感字段。"
+      },
+      {
+        "name": "invalidate",
+        "returns": "void",
+        "notes": "标记缓存失效，下次 get 重新拉取。"
+      }
+    ],
+    "events": [
+      {
+        "name": "sessionChanged",
+        "notes": "清所有展示缓存；登录/登出/身份变化后调用。"
+      },
+      {
+        "name": "paymentSucceeded",
+        "notes": "使 subscription/plans/orders/gifts 失效。"
+      },
+      {
+        "name": "claimSucceeded",
+        "notes": "使 gifts/subscription 失效。"
+      },
+      {
+        "name": "orderCreated",
+        "notes": "使 orders 失效。"
+      }
+    ],
+    "cacheMeta": {
+      "use": "stale/staleReason/ageMs/updatedAt/fromCache 用于提示“可能不是最新”；不要把缓存时间写死进设计。",
+      "fields": [
+        {
+          "name": "updatedAt",
+          "meaning": "缓存时间戳（毫秒）；样例不包含。"
+        },
+        {
+          "name": "ageMs",
+          "meaning": "缓存年龄；样例不包含。"
+        },
+        {
+          "name": "stale",
+          "meaning": "是否可能过期。"
+        },
+        {
+          "name": "staleReason",
+          "meaning": "过期原因（dirty、业务到期等）。"
+        },
+        {
+          "name": "dirty",
+          "meaning": "缓存被标记需刷新。"
+        },
+        {
+          "name": "scope",
+          "meaning": "instance/session/anonymous。"
+        },
+        {
+          "name": "fromCache",
+          "meaning": "本次结果是否来自缓存。"
+        },
+        {
+          "name": "changed",
+          "meaning": "本次加载是否更新了内容。"
+        }
+      ]
+    }
+  },
+  "fields": {
+    "meta": [
+      {
+        "name": "crm_version",
+        "type": "string",
+        "notes": "实例后端版本。"
+      },
+      {
+        "name": "crm_id",
+        "type": "string",
+        "notes": "实例标识；展示给用户时注意隐私，默认不展示。"
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "notes": "ISO 货币代码；价格/金额用于该货币。"
+      },
+      {
+        "name": "turnstile_site_key",
+        "type": "string",
+        "notes": "空字符串表示未启用/未配置；不要凭空生成。"
+      },
+      {
+        "name": "trial_text",
+        "type": "string",
+        "notes": "服务端试用文案，优先原样展示。"
+      }
+    ],
+    "me": [
+      {
+        "name": "user.id",
+        "type": "number",
+        "notes": "用户内部 id；浏览器展示不必突出。"
+      },
+      {
+        "name": "user.uuid",
+        "type": "string",
+        "notes": "用户 uuid；诊断/客服使用。"
+      },
+      {
+        "name": "user.email",
+        "type": "string|null",
+        "notes": "可为空；缺失不能判断为未登录。展示兜底，不伪造邮箱。"
+      },
+      {
+        "name": "user.name",
+        "type": "string|null",
+        "notes": "可为空；按品牌语言兜底。"
+      },
+      {
+        "name": "referral",
+        "type": "object|null",
+        "notes": "推荐/邀请信息；没有则不显示推荐区。"
+      }
+    ],
+    "subscription": [
+      {
+        "name": "status",
+        "type": "none|provisioning|active|inactive",
+        "notes": "服务端订阅状态；不存在 expired 状态。"
+      },
+      {
+        "name": "reason",
+        "type": "expired|exhausted|frozen|null",
+        "notes": "仅 status=inactive 时存在。"
+      },
+      {
+        "name": "status_text",
+        "type": "string",
+        "notes": "服务端整句状态文案，优先展示。"
+      },
+      {
+        "name": "tag",
+        "type": "string|null",
+        "notes": "短标签；可能为空。"
+      },
+      {
+        "name": "tag_tone",
+        "type": "success|warn|info|muted|null",
+        "notes": "服务端建议语义色；用设计 token 映射。"
+      },
+      {
+        "name": "kind",
+        "type": "period|traffic|null",
+        "notes": "套餐类型；用于展示套餐信息。"
+      },
+      {
+        "name": "plan_id",
+        "type": "string|null",
+        "notes": "当前套餐；不作为本地价格表主键。"
+      },
+      {
+        "name": "expires_at",
+        "type": "ISO date|null",
+        "notes": "到期时间；到期复核由 AppData 触发。"
+      },
+      {
+        "name": "licence_limit",
+        "type": "number|null",
+        "notes": "设备数上限；不是设备列表。"
+      },
+      {
+        "name": "unlimited",
+        "type": "boolean",
+        "notes": "是否不限量；结合 remaining_gb 展示。"
+      },
+      {
+        "name": "remaining_gb",
+        "type": "number|null",
+        "notes": "剩余流量；null 表示不适用/未知。"
+      },
+      {
+        "name": "next_reset_at",
+        "type": "ISO date|null",
+        "notes": "下次流量重置时间。"
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "notes": "仅原始 Api.subscription 返回；不进入 AppData 缓存、展示、日志或 URL；只用于激活比较。"
+      }
+    ],
+    "plans": [
+      {
+        "name": "plan_id",
+        "type": "string",
+        "notes": "套餐 id。"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "notes": "套餐名。"
+      },
+      {
+        "name": "kind / kind_label",
+        "type": "string",
+        "notes": "period/traffic 及展示标签。"
+      },
+      {
+        "name": "specs",
+        "type": "string[]",
+        "notes": "服务端规格文案，原样展示。"
+      },
+      {
+        "name": "price_minor",
+        "type": "number",
+        "notes": "Web 原价最小货币单位；商店模式不使用。"
+      },
+      {
+        "name": "display_price_minor",
+        "type": "number",
+        "notes": "Web 展示价最小单位；商店模式不使用。"
+      },
+      {
+        "name": "compare_at_price_minor",
+        "type": "number|null",
+        "notes": "Web 划线原价；商店模式不使用。"
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "notes": "价格货币。"
+      },
+      {
+        "name": "licence_limit",
+        "type": "number",
+        "notes": "设备数上限。"
+      },
+      {
+        "name": "term_days / monthly_quota_gb / traffic_gb / validity_days",
+        "type": "number|null",
+        "notes": "期限/流量/有效期；只展示非 null 的适用字段。"
+      },
+      {
+        "name": "payment_methods",
+        "type": "Array<{id,label}>",
+        "notes": "仅 web 模式；商店模式不展示、不选择网页支付方式。"
+      },
+      {
+        "name": "store_product_id",
+        "type": "object|null",
+        "notes": "商店平台商品 id 映射（apple/google）；为 null 表示该商店未上架；商店模式下还需 storeProducts 返回商品才可购买。"
+      },
+      {
+        "name": "promo_badge",
+        "type": "string|null",
+        "notes": "仅 web 模式；商店模式不展示。"
+      },
+      {
+        "name": "action",
+        "type": "login_required|renewal|upgrade|buy|blocked",
+        "notes": "服务端动作；决定 CTA 的语义，不要自己推断。"
+      },
+      {
+        "name": "buyable",
+        "type": "boolean",
+        "notes": "服务端可购买性；false 时不可下单。"
+      },
+      {
+        "name": "reason",
+        "type": "string|null",
+        "notes": "不可购买原因；原样展示。"
+      },
+      {
+        "name": "next_expires_at",
+        "type": "ISO date|null",
+        "notes": "续订/升级后的到期时间。"
+      },
+      {
+        "name": "cta",
+        "type": "string",
+        "notes": "服务端按钮文案，优先展示。"
+      },
+      {
+        "name": "price_note",
+        "type": "string",
+        "notes": "仅 web 模式价格说明；商店模式不展示。"
+      }
+    ],
+    "orders": [
+      {
+        "name": "items[].order_code",
+        "type": "string",
+        "notes": "订单号；用于查询/轮询，可展示但不要拼 URL。"
+      },
+      {
+        "name": "items[].title",
+        "type": "string",
+        "notes": "订单标题。"
+      },
+      {
+        "name": "items[].amount_text",
+        "type": "string",
+        "notes": "服务端金额文案。"
+      },
+      {
+        "name": "items[].status",
+        "type": "pending|paid",
+        "notes": "订单状态；展示以服务端文案为准。"
+      },
+      {
+        "name": "items[].status_text / tag / tag_tone",
+        "type": "string",
+        "notes": "服务端订单展示文案；商店订单同样以 CRM 为准。"
+      },
+      {
+        "name": "items[].next_poll_after_ms",
+        "type": "number|null",
+        "notes": "支付轮询建议间隔；null 表示无需轮询。"
+      },
+      {
+        "name": "items[].created_at / paid_at",
+        "type": "ISO date|null",
+        "notes": "创建/支付时间。"
+      }
+    ],
+    "gifts": [
+      {
+        "name": "items[].type",
+        "type": "string",
+        "notes": "礼包类型；展示按服务端。"
+      },
+      {
+        "name": "items[].promotion_id",
+        "type": "number",
+        "notes": "促销 id。"
+      },
+      {
+        "name": "items[].title / badge / rewards_text",
+        "type": "string",
+        "notes": "标题/角标/奖励文案。"
+      },
+      {
+        "name": "items[].state / status_text",
+        "type": "string",
+        "notes": "服务端状态与文案。"
+      },
+      {
+        "name": "items[].remaining",
+        "type": "number|null",
+        "notes": "剩余数量；null 表示未知/不适用。"
+      },
+      {
+        "name": "items[].ends_at",
+        "type": "string|null",
+        "notes": "结束时间。"
+      },
+      {
+        "name": "items[].claimable",
+        "type": "boolean",
+        "notes": "是否可领取；false 时禁用领取。"
+      },
+      {
+        "name": "items[].claim_action",
+        "type": "string",
+        "notes": "领取路径；只允许交给 Api.claim。"
+      }
+    ],
+    "bridgeState": [
+      {
+        "name": "status",
+        "type": "disconnected|connecting|connected|error",
+        "notes": "壳连接状态。"
+      },
+      {
+        "name": "error",
+        "type": "{ code, message }|null",
+        "notes": "仅 status=error；code 属于 bridge 错误码。"
+      },
+      {
+        "name": "since",
+        "type": "number|null",
+        "notes": "连接开始时间；fixtures 不带实时值。"
+      },
+      {
+        "name": "line",
+        "type": "{ id, label }|null",
+        "notes": "当前连接线路。"
+      },
+      {
+        "name": "bytesIn / bytesOut",
+        "type": "number",
+        "notes": "运行时累计流量；fixtures 归零，不要写死。"
+      },
+      {
+        "name": "activated",
+        "type": "boolean",
+        "notes": "壳是否已收到激活码；不等于已订阅。"
+      }
+    ],
+    "bridgeCapabilities": [
+      {
+        "name": "bridge",
+        "type": "string",
+        "notes": "协议版本；当前为 6。"
+      },
+      {
+        "name": "platform",
+        "type": "windows|macos|android|ios",
+        "notes": "当前运行平台。"
+      },
+      {
+        "name": "store",
+        "type": "apple|google|null",
+        "notes": "apple|google 表示商店模式；null 表示 web；由安装来源决定，不能手动切换。"
+      }
+    ],
+    "bridgeSettings": [
+      {
+        "name": "protocol",
+        "type": "auto|udpTunnel|udpFast|udpStable|tcpFast|tcpStable",
+        "notes": "协议。"
+      },
+      {
+        "name": "split",
+        "type": "object",
+        "notes": "region/ip/domain 分流设置；只使用实际字段。"
+      },
+      {
+        "name": "systemProxy",
+        "type": "boolean?",
+        "notes": "可选平台字段；不支持时不要渲染。"
+      }
+    ],
+    "errors": [
+      {
+        "code": "unauthorized",
+        "http": 401,
+        "message": "请先登录后查看",
+        "notes": "会话丢失；走清 token/缓存/deactivate 并回登录。"
+      },
+      {
+        "code": "service_unavailable",
+        "http": 503,
+        "message": "网络连不上，请检查网络后重试",
+        "notes": "CRM/网络不可达；有缓存按缓存，展示离线提示。"
+      }
+    ],
+    "storeProduct": [
+      {
+        "name": "id",
+        "type": "string",
+        "notes": "商店商品 id；对应 store_product_id[store]。"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "notes": "商店本地化标题。"
+      },
+      {
+        "name": "displayPrice",
+        "type": "string",
+        "notes": "商店本地化价格；原样展示，不换算/不对比。"
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "notes": "商店币种；辅助展示。"
+      }
+    ],
+    "storePurchaseResult": [
+      {
+        "name": "status",
+        "type": "purchased|cancelled",
+        "notes": "取消是正常结果；purchased 才有 receipt/transactionId。"
+      },
+      {
+        "name": "platform / productId / receipt / transactionId",
+        "type": "string",
+        "notes": "仅 purchased；receipt 只提交 iapOrder，不展示。"
+      }
+    ],
+    "storePending": [
+      {
+        "name": "purchases",
+        "type": "StorePurchase[]",
+        "notes": "未完成/待处理商店交易；逐笔 iapOrder 补交，成功时再按平台 finish/consume。"
+      }
+    ]
+  },
+  "errors": {
+    "shape": "{ code, message, status }",
+    "note": "错误 message 是整句中文，原样展示；不要翻译/改写。AppData 的 get 结果用 error 字段，profile/resources 的 error 值只是 code。",
+    "codes": [
+      {
+        "code": "unauthorized",
+        "status": 401,
+        "meaning": "未登录或会话失效",
+        "next": "登录入口"
+      },
+      {
+        "code": "service_unavailable",
+        "status": 503,
+        "meaning": "网络/服务不可用",
+        "next": "有缓存则展示离线，允许重试"
+      }
+    ]
+  },
+  "paymentChannels": {
+    "source": "bridge.capabilities().store",
+    "detection": {
+      "web": "capabilities().store 为 null/none；或无桥/shell:false（仅浏览器设计预览）。用户不能手动切换。",
+      "store": "capabilities().store 为 apple|google；由安装来源/壳决定。",
+      "error": "壳存在但 capabilities() 失败：显示支付渠道不可用+重试；绝不回退 web。",
+      "priceError": "storeProducts 失败或没有对应商品：商店模式错误/重试；不显示 CRM 价格，不回退 web。"
+    },
+    "modes": {
+      "web": {
+        "plans": "AppData.plans.get 的 CRM 套餐；可购买性按 buyable/action/reason。",
+        "price": "display_price_minor（缺失回退 price_minor）/compare_at_price_minor/currency；可显示 promo_badge/price_note。",
+        "payment": "payment_methods → Api.quote(p.plan_id) → 用户确认 → Api.createOrder({plan_id, payment_method:{id}}) → pay_url → Api.order 轮询。",
+        "notUse": [
+          "storeProducts",
+          "storePurchase",
+          "storeFinish",
+          "storePending",
+          "iapOrder"
+        ]
+      },
+      "apple": {
+        "plans": "AppData.plans 的元数据 + store_product_id.apple + bridge.storeProducts 返回商品；只把匹配商品作为可购买项。",
+        "price": "StoreKit displayPrice（原样，不换算、不对比、不显示 CRM 促销）；商品缺失/价格不可用则该套餐隐藏或禁用并标明未上架。",
+        "payment": "bridge.storePurchase → Api.iapOrder → Api.order 轮询 → CRM paid 后 bridge.storeFinish；进入页面时 bridge.storePending 补交。",
+        "notUse": [
+          "Api.quote",
+          "Api.createOrder",
+          "payment_methods",
+          "网页支付链接",
+          "CRM price_minor/display_price_minor"
+        ]
+      },
+      "google": {
+        "plans": "AppData.plans 的元数据 + store_product_id.google + bridge.storeProducts 返回商品；只把匹配商品作为可购买项。",
+        "price": "Play Billing displayPrice（原样，不换算、不对比、不显示 CRM 促销）；商品缺失/价格不可用则该套餐隐藏或禁用并标明未上架。",
+        "payment": "bridge.storePurchase → Api.iapOrder → Api.order 轮询；storeFinish 为 no-op，Google 由 CRM consume；进入页面时 bridge.storePending 补交。",
+        "notUse": [
+          "Api.quote",
+          "Api.createOrder",
+          "payment_methods",
+          "网页支付链接",
+          "CRM price_minor/display_price_minor"
+        ]
+      }
+    },
+    "accountToken": "storePurchase.accountToken = me.user.uuid（不是 session token）；商店购买前需登录并刷新 me。",
+    "storePurchaseResults": {
+      "cancelled": "{status:\"cancelled\"}：正常返回，不显示错误。",
+      "purchased": "{status:\"purchased\", platform, productId, receipt, transactionId}：receipt 仅交 iapOrder，不展示/记录。"
+    },
+    "orderFlow": [
+      "iapOrder 返回 paid → 成功；返回 order_code → 轮询 Api.order；closed/refunded → 说明未完成",
+      "Apple finish 只在 CRM paid 后；Google no-op/CRM consume",
+      "pending 补交失败不阻塞套餐页，可下次重试"
+    ]
+  }
+}

@@ -4,15 +4,21 @@
   'use strict';
   var query = {};
   try { new URLSearchParams(location.search).forEach(function (v, k) { query[k] = v; }); } catch (e) {}
-  var STATES = {"anonymous":{"auth":false,"crm":"anon","shell":"anon","description":"未登录；Api.hasToken() 为 false，需要登录的接口返回 401。"},"active":{"auth":true,"crm":"active","shell":"active","description":"已登录，订阅生效中。"},"no-subscription":{"auth":true,"crm":"none","shell":"active","description":"已登录，但没有订阅。"},"provisioning":{"auth":true,"crm":"provisioning","shell":"active","description":"已登录，订阅正在开通。"},"expired":{"auth":true,"crm":"expired","shell":"expired","description":"已登录，订阅已到期；连接会返回 EXPIRED。"},"exhausted":{"auth":true,"crm":"exhausted","shell":"active","description":"已登录，本周期流量用完。"},"frozen":{"auth":true,"crm":"frozen","shell":"frozen","description":"已登录，账号被暂停；连接会返回 FROZEN。"},"session-invalid":{"auth":true,"crm":"anon","shell":"active","description":"本地有 token，但登录态已失效：接口返回 401；设计应回到登录/欢迎页。"},"network-down":{"auth":true,"crm":"active","crmNetworkDown":true,"shell":"net_down","description":"已登录，CRM 与壳都断网；加载/连接失败。"},"lines-empty":{"auth":true,"crm":"active","shell":"active","shellConfig":{"lines":"empty"},"description":"已登录，订阅正常，但线路列表为空。"},"connecting":{"auth":true,"crm":"active","shell":"slow","autoConnect":true,"description":"已登录；打开页面后自动开始连接，桥处于连接中（慢连接）。"},"connected":{"auth":true,"crm":"active","shell":"active","autoConnect":true,"description":"已登录；打开页面后自动连接并进入已连接状态。"},"connect-error":{"auth":true,"crm":"active","shell":"device_limit","autoConnect":true,"description":"已登录；自动连接，壳返回同时设备数上限错误。"}};
+  var PROFILES = {"anonymous":{"name":"anonymous","description":"未登录；无 token，壳未激活。Api.hasToken() 为 false。","axes":{"session":"signed-out","subscription":"unknown","activation":"unactivated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":false,"crm":"anon","crmNetworkDown":false,"shellConfig":{"activated":false,"activationKey":null,"connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"active":{"name":"active","description":"已登录，订阅生效；壳已激活，当前激活码与订阅 code 匹配；未连接。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"disconnected"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"no-subscription":{"name":"no-subscription","description":"已登录，但没有订阅；无 code，壳未激活。","axes":{"session":"signed-in","subscription":"none","activation":"unactivated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"none","crmNetworkDown":false,"shellConfig":{"activated":false,"activationKey":null,"connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"provisioning":{"name":"provisioning","description":"已登录，订阅正在开通；尚无 code，壳未激活。","axes":{"session":"signed-in","subscription":"provisioning","activation":"unactivated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"provisioning","crmNetworkDown":false,"shellConfig":{"activated":false,"activationKey":null,"connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"expired":{"name":"expired","description":"已登录，订阅到期（status=inactive, reason=expired）；保留激活但未连接；Web 不 connect，提示续费。","axes":{"session":"signed-in","subscription":"inactive","subscriptionReason":"expired","activation":"activated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"expired","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"EXPIRED","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"exhausted":{"name":"exhausted","description":"已登录，本周期流量用完（status=inactive, reason=exhausted）；保留激活但未连接；Web 不 connect。","axes":{"session":"signed-in","subscription":"inactive","subscriptionReason":"exhausted","activation":"activated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"exhausted","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"EXPIRED","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"frozen":{"name":"frozen","description":"已登录，账号被暂停（status=inactive, reason=frozen）；保留激活但未连接；Web 不 connect。","axes":{"session":"signed-in","subscription":"inactive","subscriptionReason":"frozen","activation":"activated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"frozen","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"FROZEN","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"session-invalid":{"name":"session-invalid","description":"本地有 token 但登录态已失效：接口返回 401；清 token/缓存并 deactivate；设计应回欢迎/登录页。","axes":{"session":"invalid","subscription":"unknown","activation":"unactivated","connection":"disconnected"},"entitlement":"none","overlays":{"crm":"ok","lines":"available"},"transient":true,"preview":{},"auth":true,"crm":"anon","crmNetworkDown":false,"shellConfig":{"activated":false,"activationKey":null,"connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"network-down":{"name":"network-down","description":"已登录，CRM 不可达但有缓存订阅 active；按缓存保留 active 权益与激活；壳网络错误（NETWORK）。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"error","errorCode":"NETWORK","overlays":{"crm":"unreachable","lines":"available"}},"entitlement":"active","overlays":{"crm":"unreachable","lines":"available"},"transient":false,"preview":{"cache":true},"auth":true,"crm":"active","crmNetworkDown":true,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"NETWORK","initialError":true,"lines":"normal"},"autoConnect":true,"cache":true},"network-down-unknown":{"name":"network-down-unknown","description":"已登录，CRM 不可达且没有订阅缓存；entitlement unknown，保持激活，壳网络错误（NETWORK）。","axes":{"session":"signed-in","subscription":"unknown","activation":"activated","connection":"error","errorCode":"NETWORK","overlays":{"crm":"unreachable","lines":"available"}},"entitlement":"unknown","overlays":{"crm":"unreachable","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":true,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"NETWORK","initialError":true,"lines":"normal"},"autoConnect":true,"cache":false},"lines-empty":{"name":"lines-empty","description":"已登录，订阅正常，但壳线路列表为空。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"disconnected","overlays":{"crm":"ok","lines":"empty"}},"entitlement":"active","overlays":{"crm":"ok","lines":"empty"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"empty"},"autoConnect":false,"cache":false},"connecting":{"name":"connecting","description":"已登录；打开页面后自动开始连接，桥处于连接中（慢连接）。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"connecting"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"slow","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":true,"cache":false},"connected":{"name":"connected","description":"已登录；打开页面后自动连接并进入已连接状态。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"connected"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":true,"cache":false},"connect-error":{"name":"connect-error","description":"已登录；自动连接，壳返回同时设备数上限（DEVICE_LIMIT）。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"error","errorCode":"DEVICE_LIMIT"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"DEVICE_LIMIT","initialError":true,"lines":"normal"},"autoConnect":true,"cache":false},"active-unactivated":{"name":"active-unactivated","description":"已登录，订阅 active，但壳还没拿到 code（未激活）；有权益不等于已激活。","axes":{"session":"signed-in","subscription":"active","activation":"unactivated","connection":"disconnected"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":false,"activationKey":null,"connect":"ok","errorCode":"NETWORK","initialError":false,"lines":"normal"},"autoConnect":false,"cache":false},"connect-error-expired":{"name":"connect-error-expired","description":"CRM 返回 active，但 server 许可校验返回 EXPIRED；壳已激活、自动连接失败。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"error","errorCode":"EXPIRED"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"EXPIRED","initialError":true,"lines":"normal"},"autoConnect":true,"cache":false},"connect-error-frozen":{"name":"connect-error-frozen","description":"CRM 返回 active，但 server 许可校验返回 FROZEN；壳已激活、自动连接失败。","axes":{"session":"signed-in","subscription":"active","activation":"activated","connection":"error","errorCode":"FROZEN"},"entitlement":"active","overlays":{"crm":"ok","lines":"available"},"transient":false,"preview":{},"auth":true,"crm":"active","crmNetworkDown":false,"shellConfig":{"activated":true,"activationKey":"ACT-KEY-MUST-NOT-RENDER","connect":"fail","errorCode":"FROZEN","initialError":true,"lines":"normal"},"autoConnect":true,"cache":false}};
   var requested = query.mock || (window.__DESIGN_MOCK_STATE || 'active');
-  var state = STATES[requested] ? requested : 'active';
-  var cfg = STATES[state];
+  var state = PROFILES[requested] ? requested : 'active';
+  var cfg = PROFILES[state];
+  var storeOverride = query.store === 'apple' || query.store === 'google' ? query.store : null;
+  if (storeOverride) {
+    cfg = Object.assign({}, cfg, {
+      shellConfig: Object.assign({}, cfg.shellConfig || {}, { store: storeOverride }),
+    });
+  }
   try {
     // 每次按 URL 状态刷新时，清掉上一状态留下的 CRM/壳缓存，避免设计预览串状态。
     for (var i = localStorage.length - 1; i >= 0; i--) {
       var k = localStorage.key(i) || '';
-      if (k.indexOf('app.crm.') === 0 || k === 'app.activated' || k === 'app.line' || k === 'app.lines.at') {
+      if (k.indexOf('app.crm.') === 0 || k === 'app.activated' || k === 'app.activationKey' || k === 'app.line' || k === 'app.lines.at') {
         localStorage.removeItem(k);
       }
     }
@@ -20,8 +26,9 @@
     else localStorage.removeItem('app.session');
   } catch (e) {}
   window.__DESIGN_MOCK_STATE = state;
-  window.__DESIGN_KIT_STATE = { name: state, auth: !!cfg.auth, description: cfg.description || '' };
-  window.__MOCK_SCENARIO = cfg.shell || (cfg.auth ? 'active' : 'anon');
+  window.__DESIGN_KIT_PROFILES = PROFILES;
+  window.__DESIGN_KIT_STATE = { name: state, auth: !!cfg.auth, description: cfg.description || '', entitlement: cfg.entitlement || null };
+  window.__MOCK_SCENARIO = 'real';
   window.__MOCK_SHELL_CONFIG = cfg.shellConfig || undefined;
   window.__DESIGN_KIT_CRM_STATE = cfg.crm || (cfg.auth ? 'active' : 'anon');
   window.__DESIGN_KIT_CRM_NETWORK_DOWN = !!cfg.crmNetworkDown;
@@ -138,7 +145,7 @@ function subscriptionOf(sc) {
   if (sc.session === 'none') {
     return { ...base, status: 'none', status_text: '还没有订阅', tag: null, tag_tone: null, kind: null, plan_id: null, expires_at: null, licence_limit: null, remaining_gb: null, next_reset_at: null, code: null };
   }
-  if (sc.session === 'provisioning') return { ...base, status: 'provisioning', status_text: '正在开通，请稍候', tag: '开通中', tag_tone: 'info' };
+  if (sc.session === 'provisioning') return { ...base, status: 'provisioning', status_text: '正在开通，请稍候', tag: '开通中', tag_tone: 'info', code: null };
   if (sc.session === 'expired') {
     return { ...base, status: 'inactive', reason: 'expired', status_text: '订阅已到期，续费后可继续使用', tag: '已过期', tag_tone: 'warn' };
   }
@@ -491,17 +498,17 @@ function respond(input = {}) {
   };
 })();
 
-/* 模拟壳（bridge@5）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
+/* 模拟壳（bridge@6）：app-studio 模拟运行用的那份「壳」；CI 只复用做契约校验。
  *
  * 它不是产物的一部分，也不随安装包发布；真壳在 shells/<platform>/。
- * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 20 个方法（bridge@5）
+ * 契约只有一份：docs/BRIDGE.md。本文件必须实现它的 21 个方法（bridge@6）
  * （test/mock-shell.test.mjs 拿 window.bridge 的键与闸门白名单对账）。
  *
  * 调用方在页面脚本之前注入两样东西：
  *   window.__MOCK_SCENARIO      'real' | 'anon' | 'active' | 'slow' |
  *                               'expired' | 'frozen' | 'device_limit' | 'net_down'
  *   window.__MOCK_SHELL_CONFIG  { shell, platform, store, connect, errorCode,
- *                                 activated, lines, traffic, protocol, split }
+ *                                 activated, activationKey, initialError, lines, traffic, protocol, split }
  * 没有配置时按 scenario 推导；scenario 也没有时就是「正常的壳」。
  *
  * 测试钩子（Studio 不用，冒烟用）：
@@ -581,6 +588,8 @@ function respond(input = {}) {
       connect: 'ok',
       errorCode: 'NETWORK',
       activated: true,
+      activationKey: null,
+      initialError: true,
       lines: 'normal',
       traffic: true,
       protocol: 'auto',
@@ -613,6 +622,7 @@ function respond(input = {}) {
   var reconnectTimer = null;
   // 激活状态落盘：真壳的 kit 状态跨重启保留，mock 也保持一致（Studio 预览/冒烟可复现）
   var ACTIVE_KEY = 'app.activated';
+  var ACT_KEY = 'app.activationKey';
   function readStore(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -625,6 +635,7 @@ function respond(input = {}) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式忽略 */ }
   }
   var activated = readStore(ACTIVE_KEY, cfg.activated !== false);
+  var activationKey = readStore(ACT_KEY, activated ? (cfg.activationKey || null) : null);
   var protocol = PROTOCOLS.indexOf(cfg.protocol) >= 0 ? cfg.protocol : 'auto';
   var split = splitOf(cfg.split);
   var lineId = 1;
@@ -648,7 +659,7 @@ function respond(input = {}) {
     return { code: key, message: ERR[key] };
   }
 
-  if (cfg.connect === 'fail') {
+  if (cfg.connect === 'fail' && cfg.initialError !== false) {
     state.status = 'error';
     state.error = errorOf(cfg.errorCode);
   }
@@ -766,7 +777,12 @@ function respond(input = {}) {
     }
     emit();
   };
-  window.__activate = function () { activated = true; writeStore(ACTIVE_KEY, true); emit(); };
+  window.__activate = function (key) {
+    activated = true;
+    if (key) { activationKey = key; writeStore(ACT_KEY, key); }
+    writeStore(ACTIVE_KEY, true);
+    emit();
+  };
 
   /* 面板对照用：这条分支让租户自带的 app/web/bridge.js 接管（无壳对照） */
   if (cfg.shell === false) return;
@@ -775,7 +791,7 @@ function respond(input = {}) {
     capabilities: function () {
       record('capabilities');
       return Promise.resolve({
-        bridge: '5',
+        bridge: '6',
         platform: cfg.platform || platformOf(),
         store: cfg.store === 'none' || !cfg.store ? null : cfg.store
       });
@@ -784,6 +800,11 @@ function respond(input = {}) {
     appInfo: function () {
       record('appInfo');
       return Promise.resolve({ version: cfg.version || '0.0.0', build: cfg.build || '0' });
+    },
+
+    activation: function () {
+      record('activation');
+      return Promise.resolve({ activated: activated, key: activated ? activationKey : null });
     },
 
     storeProducts: function (input) {
@@ -835,6 +856,8 @@ function respond(input = {}) {
       record('activate', key ? { key: key } : null);
       if (!key) return reject('INTERNAL', '缺少激活码');
       activated = true;
+      activationKey = key;
+      writeStore(ACT_KEY, key);
       writeStore(ACTIVE_KEY, true);
       emit();
       return Promise.resolve();
@@ -843,6 +866,8 @@ function respond(input = {}) {
     deactivate: function () {
       record('deactivate');
       activated = false;
+      activationKey = null;
+      writeStore(ACT_KEY, null);
       writeStore(ACTIVE_KEY, false);
       clearReconnect();
       stopClock();
@@ -1053,13 +1078,38 @@ function respond(input = {}) {
 
   function hasToken() { return !!token; }
 
+  // 会话丢失 = 撤销壳的激活（401 / 显式退出 / 启动无 token / 换身份）。
+  // 订阅非 active 不在这里处理：那只是 Web 连接门禁，不能撤销客户级激活码。
+  var shellDrop = null;
+  function dropShellActivation() {
+    if (shellDrop) return shellDrop;
+    var b = window.bridge;
+    if (!b || window.__SHELL_MISSING__) return Promise.resolve();
+    shellDrop = (async function () {
+      try {
+        var st = await b.state();
+        if (st && (st.status === 'connected' || st.status === 'connecting')) await b.disconnect();
+      } catch (e) { /* 壳不可用/已断开都算撤销成功 */ }
+      try { await b.deactivate(); } catch (e) { /* 同上 */ }
+    })();
+    shellDrop.then(function () { shellDrop = null; }, function () { shellDrop = null; });
+    return shellDrop;
+  }
+
+  function waitForShellDrop() { return shellDrop || Promise.resolve(); }
+
   function setToken(t) {
+    var prev = token;
     var next = t || null;
-    var changed = next !== token;
+    var changed = next !== prev;
     token = next;
     try { token ? localStorage.setItem(KEY, token) : localStorage.removeItem(KEY); } catch (e) { /* 隐私模式下忽略 */ }
     // 换身份 = 旧缓存不再属于当前用户；只在这个安全边界删数据。
-    if (changed) clearCache();
+    if (changed) {
+      clearCache();
+      // null → 新 token 是登录，不撤销；旧 token → 清空/换身份才是会话丢失。
+      if (prev) dropShellActivation();
+    }
   }
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -1119,6 +1169,7 @@ function respond(input = {}) {
 
   async function call(method, path, body, opts) {
     var o = opts || {};
+    await waitForShellDrop();
     var headers = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (o.auth !== false && token) headers.authorization = 'Bearer ' + token;
@@ -1138,7 +1189,10 @@ function respond(input = {}) {
         if (text) {
           try { data = JSON.parse(text); } catch (e) { data = null; }
         }
-        if (res.status === 401) setToken(null);
+        if (res.status === 401) {
+          setToken(null);
+          await waitForShellDrop();
+        }
         if (res.status < 200 || res.status >= 300) {
           var env = (data && data.error) || {};
           throw {
@@ -1351,6 +1405,9 @@ function respond(input = {}) {
     return parts.length ? '?' + parts.join('&') : '';
   };
 
+  // 启动时没有 token = 没有会话；清掉上一次可能遗留的壳激活。
+  if (!token) dropShellActivation();
+
   window.Api = {
     available: available,
     hasToken: hasToken,
@@ -1514,9 +1571,25 @@ function respond(input = {}) {
 
 (function () {
   'use strict';
-  var states = {"anonymous":{"auth":false,"crm":"anon","shell":"anon","description":"未登录；Api.hasToken() 为 false，需要登录的接口返回 401。"},"active":{"auth":true,"crm":"active","shell":"active","description":"已登录，订阅生效中。"},"no-subscription":{"auth":true,"crm":"none","shell":"active","description":"已登录，但没有订阅。"},"provisioning":{"auth":true,"crm":"provisioning","shell":"active","description":"已登录，订阅正在开通。"},"expired":{"auth":true,"crm":"expired","shell":"expired","description":"已登录，订阅已到期；连接会返回 EXPIRED。"},"exhausted":{"auth":true,"crm":"exhausted","shell":"active","description":"已登录，本周期流量用完。"},"frozen":{"auth":true,"crm":"frozen","shell":"frozen","description":"已登录，账号被暂停；连接会返回 FROZEN。"},"session-invalid":{"auth":true,"crm":"anon","shell":"active","description":"本地有 token，但登录态已失效：接口返回 401；设计应回到登录/欢迎页。"},"network-down":{"auth":true,"crm":"active","crmNetworkDown":true,"shell":"net_down","description":"已登录，CRM 与壳都断网；加载/连接失败。"},"lines-empty":{"auth":true,"crm":"active","shell":"active","shellConfig":{"lines":"empty"},"description":"已登录，订阅正常，但线路列表为空。"},"connecting":{"auth":true,"crm":"active","shell":"slow","autoConnect":true,"description":"已登录；打开页面后自动开始连接，桥处于连接中（慢连接）。"},"connected":{"auth":true,"crm":"active","shell":"active","autoConnect":true,"description":"已登录；打开页面后自动连接并进入已连接状态。"},"connect-error":{"auth":true,"crm":"active","shell":"device_limit","autoConnect":true,"description":"已登录；自动连接，壳返回同时设备数上限错误。"}};
   var name = window.__DESIGN_MOCK_STATE;
-  var cfg = states[name];
+  var cfg = window.__DESIGN_KIT_PROFILES && window.__DESIGN_KIT_PROFILES[name];
+  if (!cfg || !cfg.cache || !window.__DESIGN_KIT_CRM || !window.AppData) return;
+  try {
+    // 只写入订阅展示缓存（save 会去掉 code），并标记 dirty 让 fixture 真正尝试刷新，
+    // 这样 network-down 档能看到“缓存数据 + 刷新 error”的真实组合。
+    var scenario = window.__DESIGN_KIT_CRM.createScenario({ session: 'active', networkDown: false });
+    var res = window.__DESIGN_KIT_CRM.respond({ method: 'GET', path: '/subscription', scenario: scenario });
+    if (res.status >= 200 && res.status < 300) {
+      window.AppData.subscription.save(res.body);
+      window.AppData.subscription.invalidate('subscription');
+    }
+  } catch (e) { /* 预览缓存写入失败不影响页面 */ }
+})();
+
+
+(function () {
+  'use strict';
+  var cfg = window.__DESIGN_KIT_PROFILES && window.__DESIGN_KIT_PROFILES[window.__DESIGN_MOCK_STATE];
   if (!cfg || !cfg.autoConnect) return;
   setTimeout(function () {
     if (window.bridge && typeof window.bridge.connect === 'function') {

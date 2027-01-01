@@ -4,6 +4,8 @@ import { extname, join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const root = resolve(import.meta.dirname);
+const doc = JSON.parse(readFileSync(new URL('./states.json', import.meta.url), 'utf8'));
+const states = Object.keys(doc.profiles);
 const server = createServer((req, res) => {
   const path = (new URL(req.url, 'http://localhost').pathname || '/').replace(/^\/+/, '');
   const file = join(root, path || 'demo-screen.html');
@@ -15,7 +17,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
-const states = ['anonymous','active','no-subscription','provisioning','expired','exhausted','frozen','session-invalid','network-down','lines-empty','connecting','connected','connect-error'];
+
 for (const state of states) {
   await page.goto(`http://127.0.0.1:${port}/demo-screen.html?mock=${state}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(state === 'connecting' ? 600 : state === 'connected' ? 1800 : 250);

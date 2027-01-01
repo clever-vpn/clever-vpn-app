@@ -55,13 +55,38 @@
 
   function hasToken() { return !!token; }
 
+  // 会话丢失 = 撤销壳的激活（401 / 显式退出 / 启动无 token / 换身份）。
+  // 订阅非 active 不在这里处理：那只是 Web 连接门禁，不能撤销客户级激活码。
+  var shellDrop = null;
+  function dropShellActivation() {
+    if (shellDrop) return shellDrop;
+    var b = window.bridge;
+    if (!b || window.__SHELL_MISSING__) return Promise.resolve();
+    shellDrop = (async function () {
+      try {
+        var st = await b.state();
+        if (st && (st.status === 'connected' || st.status === 'connecting')) await b.disconnect();
+      } catch (e) { /* 壳不可用/已断开都算撤销成功 */ }
+      try { await b.deactivate(); } catch (e) { /* 同上 */ }
+    })();
+    shellDrop.then(function () { shellDrop = null; }, function () { shellDrop = null; });
+    return shellDrop;
+  }
+
+  function waitForShellDrop() { return shellDrop || Promise.resolve(); }
+
   function setToken(t) {
+    var prev = token;
     var next = t || null;
-    var changed = next !== token;
+    var changed = next !== prev;
     token = next;
     try { token ? localStorage.setItem(KEY, token) : localStorage.removeItem(KEY); } catch (e) { /* 隐私模式下忽略 */ }
     // 换身份 = 旧缓存不再属于当前用户；只在这个安全边界删数据。
-    if (changed) clearCache();
+    if (changed) {
+      clearCache();
+      // null → 新 token 是登录，不撤销；旧 token → 清空/换身份才是会话丢失。
+      if (prev) dropShellActivation();
+    }
   }
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -121,6 +146,7 @@
 
   async function call(method, path, body, opts) {
     var o = opts || {};
+    await waitForShellDrop();
     var headers = { accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (o.auth !== false && token) headers.authorization = 'Bearer ' + token;
@@ -140,7 +166,10 @@
         if (text) {
           try { data = JSON.parse(text); } catch (e) { data = null; }
         }
-        if (res.status === 401) setToken(null);
+        if (res.status === 401) {
+          setToken(null);
+          await waitForShellDrop();
+        }
         if (res.status < 200 || res.status >= 300) {
           var env = (data && data.error) || {};
           throw {
@@ -352,6 +381,9 @@
       .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(o[k]); });
     return parts.length ? '?' + parts.join('&') : '';
   };
+
+  // 启动时没有 token = 没有会话；清掉上一次可能遗留的壳激活。
+  if (!token) dropShellActivation();
 
   window.Api = {
     available: available,

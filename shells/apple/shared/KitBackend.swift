@@ -113,7 +113,7 @@ final class KitBackend: ShellBackend {
             platform = "macos"
         #endif
         let store: Any = storeChannel.map { $0.rawValue } ?? NSNull()
-        return ["bridge": "5", "platform": platform, "store": store]
+        return ["bridge": "6", "platform": platform, "store": store]
     }
 
     func appInfo() async -> [String: Any] {
@@ -121,6 +121,13 @@ final class KitBackend: ShellBackend {
         let version = info["CFBundleShortVersionString"] as? String ?? "0.0.0"
         let build = info["CFBundleVersion"] as? String ?? "0"
         return ["version": version, "build": build]
+    }
+
+    func activation() async -> [String: Any] {
+        let user = vpnClient.userInfo
+        let activated = user?.activated ?? false
+        let key: Any = (activated && !(user?.key.isEmpty ?? true)) ? user!.key : NSNull()
+        return ["activated": activated, "key": key]
     }
 
     func activate(key: String) async throws {

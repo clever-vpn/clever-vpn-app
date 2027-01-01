@@ -35,6 +35,21 @@
     try { result.bridge[key] = await calls[key](); }
     catch (e) { result.bridge[key] = { error: errorOf(e) }; }
   }
+
+  var caps = result.bridge.capabilities;
+  var store = caps && (caps.store === 'apple' || caps.store === 'google') ? caps.store : null;
+  if (store) {
+    var planList = result.resources.plans && result.resources.plans.data;
+    var ids = [];
+    if (Array.isArray(planList)) planList.forEach(function (p) {
+      var id = p && p.store_product_id && p.store_product_id[store];
+      if (id && ids.indexOf(id) < 0) ids.push(id);
+    });
+    try { result.bridge.storeProducts = await bridge.storeProducts({ productIds: ids }); }
+    catch (e) { result.bridge.storeProducts = { error: errorOf(e) }; }
+    try { result.bridge.storePending = await bridge.storePending(); }
+    catch (e) { result.bridge.storePending = { error: errorOf(e) }; }
+  }
   window.__FIXTURE_RESULT = result;
 })();
 </script>

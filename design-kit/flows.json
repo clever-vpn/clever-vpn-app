@@ -1,0 +1,658 @@
+{
+  "schema": "clever-vpn-app/design-flows@1",
+  "bridge": 6,
+  "howToUse": "flows 说明用户能做什么、调用什么、什么算成功/失败、下一步去哪。页面名、路由名、布局由设计决定；这里不规定页面数量，也不替你写页面。字段和服务端文案见 reference.json。",
+  "global": {
+    "readOrder": [
+      "先读 states.json 理解会话/订阅/激活/连接/权益的差别。",
+      "再读本文件确定每个动作的调用和错误分支。",
+      "字段、可选性、服务端文案与错误码读 reference.json。",
+      "fixtures.json 只提供可复用样例；不要从样例反推唯一页面结构。"
+    ],
+    "invariants": [
+      "订阅非 active（fresh 或 cache）不调用 bridge.connect，不调用 bridge.deactivate；只阻止连接并提示续费/升级。",
+      "CRM 不可达时按最后已知订阅判断；只有没有任何缓存且无法刷新时才是 unknown。",
+      "会话丢失（启动无 token、401、显式退出、token 换身份）清 token/缓存后 disconnect 再 deactivate，并回到重新登录入口。",
+      "已有连接不因订阅变化被 Web 主动断开；用户显式 disconnect 或会话丢失才断开。",
+      "激活码只用于比较和交给壳；bridge.activation().key 与 fresh /subscription 的 code 比较，相同不调用 activate；code 不展示、不记录、不落盘、不进 URL。",
+      "Web 只做 connect 前门禁；server license 是最终校验，连接可能返回 EXPIRED/FROZEN/DEVICE_LIMIT/NETWORK/INTERNAL。",
+      "服务端 status_text/tag/cta/buyable/reason 优先展示；payment_methods 只用于 web 模式；不要本地改写或推导服务端文案。",
+      "订阅 API 是 status + reason：active/none/provisioning 或 inactive + expired|exhausted|frozen；不存在 status=expired。",
+      "订阅非 active 不撤销激活；激活与 entitlement 没有推导关系。",
+      "不新增页面名/页面数量/路由名作为平台要求；设计自己覆盖需要的页面和状态。",
+      "支付渠道由 bridge.capabilities().store 决定：null/无壳 → web；apple/google → store；壳存在但 capabilities 失败 → 错误/重试，绝不回退 web；用户不能手动切换。",
+      "商店模式只展示商店套餐：套餐元数据可来自 AppData.plans，但价格只来自 bridge.storeProducts 的 displayPrice；只把有 store_product_id[store] 且商品可用的套餐作为可购买项；不显示 CRM 价格、促销、payment_methods 或网页支付链接。",
+      "Web 模式只展示 Web 套餐：价格用 AppData.plans 的 display_price_minor/price_minor，支付方式用 payment_methods；走 Api.quote/orders/order；不使用 storeProducts/storePurchase。",
+      "商店购买用 bridge.storePurchase 的 receipt 提交 Api.iapOrder；Apple 只在 CRM 确认 paid 后 storeFinish，Google 由 CRM consume；进入商店套餐时用 storePending 补交未完成交易。"
+    ]
+  },
+  "groups": {
+    "auth": {
+      "label": "登录与会话",
+      "actions": {
+        "requestCode": {
+          "when": "未登录用户开始邮箱登录",
+          "inputs": [
+            "email",
+            "可选 turnstileToken"
+          ],
+          "calls": [
+            "Api.sendCode"
+          ],
+          "pending": "发送验证码中，阻止重复发送",
+          "success": [
+            "展示验证码已发送",
+            "保留邮箱并进入验证码输入"
+          ],
+          "errors": [
+            "网络/服务端错误：原样展示服务端 message",
+            "turnstile/site key 不可用时按页面环境处理"
+          ],
+          "next": [
+            "输入验证码",
+            "返回修改邮箱"
+          ]
+        },
+        "verifyLogin": {
+          "when": "用户提交邮箱验证码",
+          "inputs": [
+            "email",
+            "code",
+            "可选 turnstileToken"
+          ],
+          "calls": [
+            "Api.verify"
+          ],
+          "pending": "验证中，阻止重复提交",
+          "success": [
+            "保存会话",
+            "清掉上一身份缓存",
+            "进入已登录入口"
+          ],
+          "errors": [
+            "验证码无效/过期：展示服务端 message",
+            "network/service_unavailable：可重试"
+          ],
+          "next": [
+            "已登录首页/账户",
+            "重新输入或重新发送"
+          ]
+        },
+        "logout": {
+          "when": "用户主动退出",
+          "inputs": [],
+          "calls": [
+            "Api.logout",
+            "Api.clearToken",
+            "bridge.disconnect（按需）",
+            "bridge.deactivate"
+          ],
+          "pending": "登出中，避免重复触发",
+          "success": [
+            "清 token 与展示缓存",
+            "回到登录/欢迎入口"
+          ],
+          "errors": [
+            "Api.logout 幂等；失败也清本地会话"
+          ],
+          "next": [
+            "登录入口"
+          ]
+        },
+        "sessionLost": {
+          "when": "启动无 token、接口返回 401、用户退出或 token 换身份",
+          "inputs": [],
+          "calls": [
+            "Api.clearToken",
+            "AppData.sessionChanged",
+            "bridge.disconnect（按需）",
+            "bridge.deactivate"
+          ],
+          "pending": "无需用户操作；过渡态显示短暂加载",
+          "success": [
+            "壳断开并撤销激活",
+            "清除身份相关缓存",
+            "回到登录入口"
+          ],
+          "errors": [
+            "壳不可用/已断开时仍视为撤销成功；不得因此继续展示旧登录态"
+          ],
+          "next": [
+            "登录入口"
+          ]
+        }
+      }
+    },
+    "connection": {
+      "label": "连接、断开与错误",
+      "actions": {
+        "connect": {
+          "when": "用户在已登录且有权益的页面触发连接",
+          "inputs": [
+            "当前本地 token",
+            "可选刷新订阅",
+            "当前线路"
+          ],
+          "calls": [
+            "Api.hasToken",
+            "bridge.capabilities",
+            "bridge.state",
+            "AppData.subscription.get",
+            "Api.subscription（fresh，仅激活比较）",
+            "bridge.activation",
+            "bridge.activate（仅需激活时）",
+            "bridge.connect"
+          ],
+          "pending": "连接中；禁止重复 connect，展示可取消/返回",
+          "success": [
+            "bridge.state 进入 connecting/connected",
+            "连接失败时按错误码显示"
+          ],
+          "errors": [
+            "无 token/会话失效：走 sessionLost",
+            "已知非 active：不调用 bridge.connect，提示续订/升级",
+            "CRM 不可达但缓存 active：按缓存 allowed 继续",
+            "unknown 且壳未激活：不连接；提示需要网络/登录",
+            "server license 返回 EXPIRED/FROZEN/DEVICE_LIMIT/NETWORK/INTERNAL：展示服务端 message"
+          ],
+          "next": [
+            "连接中页",
+            "已连接页",
+            "错误提示/重试"
+          ]
+        },
+        "disconnect": {
+          "when": "用户主动断开连接",
+          "inputs": [],
+          "calls": [
+            "bridge.disconnect"
+          ],
+          "pending": "断开中",
+          "success": [
+            "bridge.state 变为 disconnected",
+            "保留订阅和激活状态"
+          ],
+          "errors": [
+            "壳未连接/不可用时按幂等处理"
+          ],
+          "next": [
+            "已断开/主界面"
+          ]
+        },
+        "offlineFallback": {
+          "when": "CRM 不可达",
+          "inputs": [
+            "最后已知订阅缓存",
+            "bridge.activation().activated"
+          ],
+          "calls": [
+            "AppData.subscription.peek/get",
+            "bridge.activation",
+            "bridge.connect（仅满足离线条件时）"
+          ],
+          "pending": "显示离线/缓存提示，不伪装成新鲜数据",
+          "success": [
+            "用缓存订阅决定 UI；unknown 仍有激活时才考虑离线回退"
+          ],
+          "errors": [
+            "无缓存且 unknown：不能假装有权益；说明需要联网"
+          ],
+          "next": [
+            "离线提示",
+            "重试连接",
+            "联网后刷新"
+          ]
+        }
+      }
+    },
+    "lines": {
+      "label": "线路",
+      "actions": {
+        "listLines": {
+          "when": "进入线路选择或连接前",
+          "inputs": [],
+          "calls": [
+            "bridge.lines"
+          ],
+          "pending": "线路加载中，不显示伪造默认线路",
+          "success": [
+            "展示线路；isDefault 才是默认选中",
+            "空数组时展示空态"
+          ],
+          "errors": [
+            "壳不可用/未激活时按 capabilities/state 展示不可用"
+          ],
+          "next": [
+            "选择线路",
+            "连接",
+            "空线路重试"
+          ]
+        },
+        "selectLine": {
+          "when": "用户选择线路",
+          "inputs": [
+            "line id"
+          ],
+          "calls": [
+            "bridge.setLine"
+          ],
+          "pending": "切换中",
+          "success": [
+            "记录当前选择",
+            "再 connect"
+          ],
+          "errors": [
+            "线路不存在/壳不可用：展示服务端/壳错误"
+          ],
+          "next": [
+            "连接"
+          ]
+        }
+      }
+    },
+    "subscription": {
+      "label": "订阅与权益",
+      "actions": {
+        "refreshSubscription": {
+          "when": "进入账户/主界面、用户刷新、或订阅 expires_at 需要复核",
+          "inputs": [
+            "是否有缓存",
+            "是否已登录"
+          ],
+          "calls": [
+            "AppData.subscription.get({refresh})"
+          ],
+          "pending": "保留缓存时不要清空屏幕；显示刷新中",
+          "success": [
+            "active：可以进入连接门禁",
+            "inactive + reason：展示对应续费/暂停文案"
+          ],
+          "errors": [
+            "network-down：使用缓存并提示离线",
+            "无缓存 service_unavailable：unknown",
+            "unauthorized：走会话丢失"
+          ],
+          "next": [
+            "连接门禁",
+            "续费/升级",
+            "登录"
+          ]
+        },
+        "renewOrUpgrade": {
+          "when": "订阅到期/流量用完/用户主动续费或升级",
+          "inputs": [
+            "选择的套餐",
+            "已确定的支付渠道（payment.detectChannel）",
+            "web：服务端 quote；store：商店商品和价格"
+          ],
+          "calls": [
+            "AppData.plans.get",
+            "Api.quote（仅 web）",
+            "bridge.storeProducts（仅 store）",
+            "bridge.storePurchase（仅 store）",
+            "Api.iapOrder（仅 store 成功取到 receipt 后）"
+          ],
+          "pending": "按渠道显示报价/商店支付/确认中；阻止重复下单",
+          "success": [
+            "web：展示服务端报价、价格、支付方式和有效期，确认后创建订单",
+            "store：展示商店本地化价格，确认后走商店购买；不展示 CRM 价格或网页支付方式"
+          ],
+          "errors": [
+            "web：quote 失败/不可购买，原样展示服务端 reason/message",
+            "store：商店未上架/价格不可用/取消/收据缺失，按商店模式处理，不回退 web"
+          ],
+          "next": [
+            "web：确认订单/支付",
+            "store：确认商店购买/结果确认",
+            "返回套餐"
+          ]
+        },
+        "noSubscription": {
+          "when": "已登录但 status=none",
+          "inputs": [],
+          "calls": [
+            "AppData.subscription.get",
+            "AppData.plans.get"
+          ],
+          "pending": "加载中",
+          "success": [
+            "展示购买/兑换入口；不要显示为登录失败"
+          ],
+          "errors": [
+            "服务不可用时保留缓存/提示"
+          ],
+          "next": [
+            "购买套餐",
+            "兑换",
+            "账户"
+          ]
+        }
+      }
+    },
+    "payment": {
+      "label": "支付渠道与套餐展示",
+      "actions": {
+        "detectChannel": {
+          "when": "进入套餐/续费/升级入口前；不得先画价格再猜渠道",
+          "inputs": [
+            "bridge.capabilities().store",
+            "bridge.capabilities().shell（如返回）"
+          ],
+          "calls": [
+            "bridge.capabilities",
+            "bridge.storeProducts（仅确认 apple/google 后）"
+          ],
+          "pending": "支付渠道确认中/商店价格加载中；不显示伪价格或支付方式",
+          "success": [
+            "store=null → web 模式，展示 Web 套餐和 payment_methods",
+            "store=apple|google → 商店模式，展示商店套餐/商店价/商店购买",
+            "没有桥或 shell=false（仅预览）→ web 模式"
+          ],
+          "errors": [
+            "壳存在但 capabilities 失败 → error 模式，展示错误+重试；绝不回退 web",
+            "storeProducts 失败/无商品 → 商店模式错误态+重试，不回退 web"
+          ],
+          "next": [
+            "web：displayPlans",
+            "store：displayPlans + reconcileStorePending",
+            "error：重试"
+          ]
+        },
+        "displayPlans": {
+          "when": "渠道确定且套餐数据加载后",
+          "inputs": [
+            "AppData.plans",
+            "当前渠道；商店模式还需要 storeProducts"
+          ],
+          "calls": [
+            "AppData.plans.get",
+            "bridge.storeProducts（仅 store）"
+          ],
+          "pending": "套餐/商店价格加载中，避免展示不完整价格",
+          "success": [
+            "web：展示 CRM 套餐；价格用 display_price_minor/price_minor，支付方式用 payment_methods",
+            "store：展示商店套餐；价格只用 storeProducts.displayPrice；无对应商品或价格的套餐隐藏/禁用并标明未上架；不展示 CRM 价格/促销/网页支付方式"
+          ],
+          "errors": [
+            "plans 或 storeProducts 失败：错误/重试；有缓存可保留但标明非最新"
+          ],
+          "next": [
+            "web：选择套餐 → purchase.createOrder",
+            "store：选择套餐 → purchase.storePurchase"
+          ]
+        },
+        "reconcileStorePending": {
+          "when": "商店模式进入套餐页；Apple/Google 存在未完成交易时",
+          "inputs": [
+            "bridge.storePending().purchases"
+          ],
+          "calls": [
+            "bridge.storePending",
+            "Api.iapOrder",
+            "Api.order（如返回 order_code）",
+            "bridge.storeFinish（仅 Apple、CRM paid 后）"
+          ],
+          "pending": "补交中；不重复展示成功",
+          "success": [
+            "补交确认并刷新权益"
+          ],
+          "errors": [
+            "失败可重试，不阻塞当前套餐页；不把 pending 伪装成成功"
+          ],
+          "next": [
+            "套餐页/订单/账户"
+          ]
+        }
+      }
+    },
+    "purchase": {
+      "label": "购买、支付与订单",
+      "actions": {
+        "createOrder": {
+          "when": "web 模式且用户确认套餐和支付方式",
+          "inputs": [
+            "plan_id",
+            "支付方式/渠道",
+            "可选 promo_code"
+          ],
+          "calls": [
+            "Api.quote",
+            "Api.createOrder"
+          ],
+          "pending": "创建中；禁止重复创建",
+          "success": [
+            "得到订单/支付信息",
+            "刷新订单列表"
+          ],
+          "errors": [
+            "服务端拒绝/不可购买：展示服务端 message",
+            "网络失败：按幂等/重试说明",
+            "store 模式不得调用此流程，也不显示网页支付方式"
+          ],
+          "next": [
+            "待支付/支付中",
+            "订单详情",
+            "返回套餐"
+          ]
+        },
+        "pollOrder": {
+          "when": "订单处于 pending 或支付回跳后",
+          "inputs": [
+            "order_code",
+            "服务端 next_poll_after_ms"
+          ],
+          "calls": [
+            "Api.order"
+          ],
+          "pending": "轮询中；按服务端间隔，不并发重复",
+          "success": [
+            "paid：提示生效并刷新订阅/权益",
+            "其它终态：展示服务端文案"
+          ],
+          "errors": [
+            "网络失败：保留当前订单、允许重试；不要伪造 paid"
+          ],
+          "next": [
+            "订单页",
+            "权益刷新后的连接/账户"
+          ]
+        },
+        "claimGift": {
+          "when": "礼包/奖励可领取",
+          "inputs": [
+            "服务端 claim_action"
+          ],
+          "calls": [
+            "Api.claim"
+          ],
+          "pending": "领取中；禁重复领取",
+          "success": [
+            "刷新礼包与订阅",
+            "展示服务端结果"
+          ],
+          "errors": [
+            "无效入口/已领取/网络：原样展示服务端 message 或重试"
+          ],
+          "next": [
+            "礼包列表",
+            "订阅/权益"
+          ]
+        },
+        "redeem": {
+          "when": "用户输入兑换码",
+          "inputs": [
+            "code"
+          ],
+          "calls": [
+            "Api.redeem"
+          ],
+          "pending": "兑换中",
+          "success": [
+            "刷新订阅/礼包",
+            "展示服务端结果"
+          ],
+          "errors": [
+            "兑换码无效/过期/网络：服务端 message 优先"
+          ],
+          "next": [
+            "订阅/套餐",
+            "账户"
+          ]
+        },
+        "storePurchase": {
+          "when": "商店模式（capabilities.store=apple|google）且用户选择可购买的商店套餐",
+          "inputs": [
+            "套餐对应的 store_product_id[store]",
+            "AppData.me.get({refresh:true}) 得到的 accountToken = me.user.uuid",
+            "storeProducts 返回的 displayPrice"
+          ],
+          "calls": [
+            "bridge.capabilities",
+            "bridge.storeProducts",
+            "AppData.me.get",
+            "bridge.storePurchase",
+            "Api.iapOrder",
+            "Api.order（仅返回 order_code 时轮询）",
+            "bridge.storeFinish（仅 Apple 且 CRM 确认 paid 后）",
+            "bridge.storePending（进入套餐页时补交）"
+          ],
+          "pending": "等待商店 sheet/交易完成；不要重复发起；完成前显示确认中，不伪造成功",
+          "success": [
+            "storePurchase.status=purchased 且拿到 receipt",
+            "iapOrder 返回 paid，或 order 轮询到 paid",
+            "Apple 在 CRM paid 后 finish；Google 由 CRM consume/no-op",
+            "刷新订阅/权益并展示成功"
+          ],
+          "errors": [
+            "status=cancelled：取消是正常结果，回到套餐，不显示错误",
+            "没有 receipt：提示商店未返回支付凭据，可重试",
+            "iapOrder/order 失败或 pending：展示确认中/可重试，保留交易以便下次 storePending 补交",
+            "订单 closed/refunded：说明未完成，允许重新购买",
+            "capabilities/storeProducts/storePurchase 失败：商店模式错误/重试，不回退 web"
+          ],
+          "next": [
+            "支付成功/权益刷新",
+            "订单页/账户",
+            "重新购买"
+          ]
+        }
+      }
+    },
+    "account": {
+      "label": "账户、订单与礼包",
+      "actions": {
+        "viewAccount": {
+          "when": "进入账户页",
+          "inputs": [],
+          "calls": [
+            "AppData.me.get",
+            "AppData.subscription.get"
+          ],
+          "pending": "加载中；有缓存时保留内容",
+          "success": [
+            "展示邮箱/名称/订阅标签；email 为空时兜底"
+          ],
+          "errors": [
+            "unauthorized：会话丢失",
+            "network-down：缓存/离线提示"
+          ],
+          "next": [
+            "账户页",
+            "登录"
+          ]
+        },
+        "viewOrders": {
+          "when": "进入订单页",
+          "inputs": [
+            "limit/cursor（如需要）"
+          ],
+          "calls": [
+            "AppData.orders.get",
+            "Api.orders（刷新/分页按需）"
+          ],
+          "pending": "加载/刷新中",
+          "success": [
+            "展示 pending/paid 文案、金额、时间；空列表有明确空态"
+          ],
+          "errors": [
+            "网络/服务端错误：重试/返回"
+          ],
+          "next": [
+            "订单详情",
+            "支付轮询"
+          ]
+        },
+        "viewGifts": {
+          "when": "进入礼包/福利页",
+          "inputs": [
+            "promotion id（如需要）"
+          ],
+          "calls": [
+            "AppData.gifts.get",
+            "Api.gifts（刷新按需）"
+          ],
+          "pending": "加载/领取中",
+          "success": [
+            "展示可领取/已领取/空态；claim_action 来自服务端"
+          ],
+          "errors": [
+            "网络/401：对应离线/会话丢失"
+          ],
+          "next": [
+            "领取结果",
+            "账户"
+          ]
+        }
+      }
+    },
+    "settings": {
+      "label": "设置与诊断",
+      "actions": {
+        "editSettings": {
+          "when": "用户改协议/分流",
+          "inputs": [
+            "protocol",
+            "split"
+          ],
+          "calls": [
+            "bridge.settings",
+            "bridge.setProtocol",
+            "bridge.setSplit"
+          ],
+          "pending": "保存中；避免并发覆盖",
+          "success": [
+            "展示保存结果；仅渲染实际支持字段"
+          ],
+          "errors": [
+            "壳不可用：提示能力不可用，不假装保存"
+          ],
+          "next": [
+            "设置页",
+            "诊断"
+          ]
+        },
+        "viewAbout": {
+          "when": "关于/诊断",
+          "inputs": [],
+          "calls": [
+            "bridge.appInfo",
+            "bridge.capabilities",
+            "bridge.logs"
+          ],
+          "pending": "加载中",
+          "success": [
+            "展示 version/build、bridge/platform/store、日志快照",
+            "日志页先 logs 再订阅 log"
+          ],
+          "errors": [
+            "旧壳没有 logs/open：按能力降级显示"
+          ],
+          "next": [
+            "关于",
+            "日志"
+          ]
+        }
+      }
+    }
+  }
+}

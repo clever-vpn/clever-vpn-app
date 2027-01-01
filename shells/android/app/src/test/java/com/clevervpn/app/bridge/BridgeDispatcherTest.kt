@@ -19,13 +19,16 @@ private class FakeBackend : ShellBackend {
     var lastFinished: String? = null
     var purchaseResult: StorePurchaseResult = StorePurchaseResult.Cancelled
     var pendingPurchases: List<StorePendingPurchase> = emptyList()
+    var activationSnapshot = JSONObject().put("activated", false).put("key", JSONObject.NULL)
     override var onLog: ((List<LogInfo>) -> Unit)? = null
 
     override suspend fun capabilities(): JSONObject = JSONObject()
-        .put("bridge", "5").put("platform", "android").put("store", "google")
+        .put("bridge", "6").put("platform", "android").put("store", "google")
 
     override suspend fun appInfo(): JSONObject = JSONObject()
         .put("version", "1.0.3").put("build", "10003001")
+
+    override suspend fun activation(): JSONObject = activationSnapshot
 
     override suspend fun activate(key: String) {}
     override suspend fun deactivate() {}
@@ -90,14 +93,14 @@ class BridgeDispatcherTest {
     }
 
     @Test
-    fun methodsAreThe20ContractMethods() {
-        assertEquals(20, BridgeDispatcher.METHODS.size)
+    fun methodsAreThe21ContractMethods() {
+        assertEquals(21, BridgeDispatcher.METHODS.size)
         assertEquals(
             listOf(
                 "capabilities", "activate", "deactivate", "lines", "setLine", "connect",
                 "disconnect", "state", "settings", "setProtocol", "setSplit", "open", "on",
                 "crmRequest", "logs", "appInfo", "storeProducts", "storePurchase", "storeFinish",
-                "storePending",
+                "storePending", "activation",
             ),
             BridgeDispatcher.METHODS,
         )
@@ -109,9 +112,20 @@ class BridgeDispatcherTest {
         assertEquals("17", root.getString("id"))
         assertTrue(root.getBoolean("ok"))
         val result = root.getJSONObject("result")
-        assertEquals("5", result.getString("bridge"))
+        assertEquals("6", result.getString("bridge"))
         assertEquals("android", result.getString("platform"))
         assertEquals("google", result.getString("store"))
+    }
+
+    @Test
+    fun activationReturnsCurrentKeySnapshot() {
+        val backend = FakeBackend()
+        backend.activationSnapshot = JSONObject().put("activated", true).put("key", "ACT-KEY-MUST-NOT-RENDER")
+        val root = call(backend, req("20", "activation"))
+        assertTrue(root.getBoolean("ok"))
+        val result = root.getJSONObject("result")
+        assertTrue(result.getBoolean("activated"))
+        assertEquals("ACT-KEY-MUST-NOT-RENDER", result.getString("key"))
     }
 
     @Test

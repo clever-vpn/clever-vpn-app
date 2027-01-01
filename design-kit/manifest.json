@@ -1,32 +1,61 @@
 {
-  "schema": "clever-vpn-app/design-kit@1",
-  "version": "2026.12.31",
+  "schema": "clever-vpn-app/design-kit@3",
+  "version": "2027.01.01",
+  "bridge": 6,
+  "platformRef": "local",
+  "platformSha": "",
   "entrypoints": {
     "states": "states.json",
-    "data": "mock-data.json",
+    "flows": "flows.json",
+    "reference": "reference.json",
+    "fixtures": "fixtures.json",
     "runtime": "mock-runtime.js",
     "readme": "README.md"
   },
+  "read": {
+    "required": [
+      "README.md",
+      "states.json",
+      "flows.json",
+      "reference.json"
+    ],
+    "recommended": [
+      "fixtures.json"
+    ],
+    "runtime-only": [
+      "mock-runtime.js"
+    ]
+  },
   "files": [
     {
-      "path": "states.json",
-      "bytes": 2511,
-      "sha256": "35df519c40efff719c0f634cde78840ececb028dae495639a85c1a04ad327336"
+      "path": "README.md",
+      "bytes": 6370,
+      "sha256": "e5159bd6ad4b7b1381a77072bfc0b66185d35bbb2afff2aeaeef0b3fb561f14b"
     },
     {
-      "path": "mock-data.json",
-      "bytes": 163542,
-      "sha256": "446fa1e454360f7b570852da49bf37e602b7779665f8264161d488e8d4083aa2"
+      "path": "states.json",
+      "bytes": 14527,
+      "sha256": "e735bad43ab48d718bc3a7810d5940cc518f0fbb20da36b22b345dcad6fdc0c6"
+    },
+    {
+      "path": "flows.json",
+      "bytes": 23339,
+      "sha256": "d331d505702b7a7d7e2ed9743ab7cc5edd2730925e810b1b1d5482690959c6ab"
+    },
+    {
+      "path": "reference.json",
+      "bytes": 32051,
+      "sha256": "1a2c1a7c826f9081752e1a5ddf887515e329e7e5141d94573a1fe9dc4bb93ff1"
+    },
+    {
+      "path": "fixtures.json",
+      "bytes": 54393,
+      "sha256": "5d425780d5b80bca979d653890c5cc83b67231a01ad7c3238946691098520040"
     },
     {
       "path": "mock-runtime.js",
-      "bytes": 58708,
-      "sha256": "0c58a5330379a58cd35bfae5bc9cda525e85c9f04b65b1b9a847a7a13aca2ce1"
-    },
-    {
-      "path": "README.md",
-      "bytes": 3008,
-      "sha256": "8e58dd21018512adbd459e62d86328e96f421a819bcf9884419989da835d8754"
+      "bytes": 68450,
+      "sha256": "07ead4fb9a7723fc56474dc69f2a47f7a5ff7b7b4a7fba369e692fb8c79ab561"
     }
   ]
 }

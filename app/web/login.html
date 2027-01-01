@@ -176,7 +176,7 @@ UI.page(function () {
     }
   }
 
-  // 登录成功后同步订阅→激活：有 active 订阅且带 code 就交给壳（重复调用是幂等的）。
+  // 登录成功后同步订阅→按需激活：当前激活码与订阅 code 相同就不调用 activate（省掉 cf-api）。
   // 订阅接口失败（CRM 不可达）不阻塞登录。
   async function syncActivation() {
     if (!window.bridge) return;
@@ -184,11 +184,7 @@ UI.page(function () {
       var s = await Api.subscription();
       AppData.subscription.save(s);   // 去 code 后落本地，首页可先画
       if (!s || s.status !== 'active' || !s.code) return;
-      var st = await bridge.state().catch(function () { return null; });
-      if (st && (st.status === 'connected' || st.status === 'connecting')) {
-        try { await bridge.disconnect(); } catch (e) { /* 断不开也继续尝试激活 */ }
-      }
-      try { await bridge.activate(s.code); } catch (e) { /* 激活失败不挡登录 */ }
+      try { await UI.ensureActivation(s.code); } catch (e) { /* 激活失败不挡登录 */ }
     } catch (e) { /* CRM 不可达：登录照常完成 */ }
   }
 

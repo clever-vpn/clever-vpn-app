@@ -1,4 +1,7 @@
 # 上游模板版本 tag：只在上游仓库、只打 template-vX.Y.Z；不产出租户安装包。
+# design-kit 随平台版本发布到 R2（不是 app-studio 的副本）。
+# design-kit 发布凭证：Bitwarden(SM) 是唯一来源；仓库只放条目 UUID，唯一 GitHub secret 是 BW_SM_ACCESS_TOKEN。
+# 需要 variables：BW_SECRET_ID_DESIGN_KIT_R2_API_TOKEN、CLOUDFLARE_ACCOUNT_ID、DESIGN_KIT_R2_BUCKET、DESIGN_KIT_PUBLIC_BASE_URL。
 name: template-release
 
 on:
@@ -20,12 +23,16 @@ jobs:
   tag:
     if: github.repository == 'clever-vpn/clever-vpn-app'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           fetch-tags: true
       - name: 只允许 main 上的 template-v* tag；已有 tag 时只补 Release
+        id: resolve
         env:
           INPUT_TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
@@ -46,25 +53,108 @@ jobs:
               exit 1
             fi
             echo "tag $INPUT_TAG 已存在，跳过打 tag，只补 Release"
-            exit 0
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$INPUT_TAG" -m "$INPUT_TAG"
+            git push origin "$INPUT_TAG"
           fi
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$INPUT_TAG" -m "$INPUT_TAG"
-          git push origin "$INPUT_TAG"
+          echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-list -n1 "refs/tags/$INPUT_TAG")" >> "$GITHUB_OUTPUT"
 
-      - name: 创建对应 Release
+  design-kit:
+    if: github.repository == 'clever-vpn/clever-vpn-app'
+    needs: tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: 安装 Chromium
+        run: npx playwright install --with-deps chromium
+      - name: 校验 design-kit 发布变量
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-          GH_TOKEN: ${{ github.token }}
+          R2_TOKEN_ID: ${{ vars.BW_SECRET_ID_DESIGN_KIT_R2_API_TOKEN }}
+          ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: ${{ vars.DESIGN_KIT_R2_BUCKET }}
+          PUBLIC_BASE: ${{ vars.DESIGN_KIT_PUBLIC_BASE_URL }}
         run: |
           set -euo pipefail
-          if gh release view "$INPUT_TAG" >/dev/null 2>&1; then
-            echo "Release $INPUT_TAG 已存在，跳过"
+          fail=0
+          check_uuid() {
+            if [[ -z "${2}" ]]; then echo "✗ 缺少仓库变量 $1"; fail=1
+            elif [[ ! "${2}" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+              echo "✗ $1 必须是 Bitwarden 条目 UUID"; fail=1; fi
+          }
+          check_text() {
+            if [[ -z "${2}" ]]; then echo "✗ 缺少仓库变量 $1"; fail=1; fi
+          }
+          check_uuid BW_SECRET_ID_DESIGN_KIT_R2_API_TOKEN "$R2_TOKEN_ID"
+          check_text CLOUDFLARE_ACCOUNT_ID "$ACCOUNT_ID"
+          check_text DESIGN_KIT_R2_BUCKET "$BUCKET"
+          check_text DESIGN_KIT_PUBLIC_BASE_URL "$PUBLIC_BASE"
+          [[ "$fail" == 0 ]] || exit 1
+          echo "✓ design-kit 发布变量齐全"
+
+      # 密钥唯一来源是 Bitwarden(SM)；仓库只放条目 UUID，唯一 secret 是访问令牌。
+      # sm-action 的 secrets 块内不能写注释。
+      - name: Load secrets from Bitwarden (SM)
+        uses: bitwarden/sm-action@v3.0.0
+        with:
+          access_token: ${{ secrets.BW_SM_ACCESS_TOKEN }}
+          secrets: |
+            ${{ vars.BW_SECRET_ID_DESIGN_KIT_R2_API_TOKEN }} > CLOUDFLARE_API_TOKEN
+
+      - name: 构建 design-kit
+        env:
+          DESIGN_KIT_PLATFORM_REF: ${{ needs.tag.outputs.tag }}
+          DESIGN_KIT_PLATFORM_SHA: ${{ needs.tag.outputs.sha }}
+        run: npm run build:design-kit:all
+
+      - name: 设计态冒烟（mock runtime）
+        run: npm run test:design-kit
+
+      - name: 上传 versioned design-kit 到 R2
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DESIGN_KIT_R2_BUCKET: ${{ vars.DESIGN_KIT_R2_BUCKET }}
+          DESIGN_KIT_PUBLIC_BASE_URL: ${{ vars.DESIGN_KIT_PUBLIC_BASE_URL }}
+          DESIGN_KIT_PLATFORM_REF: ${{ needs.tag.outputs.tag }}
+          DESIGN_KIT_PLATFORM_SHA: ${{ needs.tag.outputs.sha }}
+        run: node scripts/publish-design-kit.mjs
+
+  release:
+    if: github.repository == 'clever-vpn/clever-vpn-app'
+    needs: [tag, design-kit]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 创建对应 Release（design-kit 发布成功后才创建）
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，跳过"
             exit 0
           fi
-          gh release create "$INPUT_TAG" \
+          gh release create "$TAG" \
             --verify-tag \
-            --title "$INPUT_TAG" \
+            --title "$TAG" \
             --generate-notes \
             --latest

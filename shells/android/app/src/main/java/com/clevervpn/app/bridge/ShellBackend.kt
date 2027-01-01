@@ -196,6 +196,8 @@ data class StorePendingPurchase(
 interface ShellBackend {
     suspend fun capabilities(): JSONObject
     suspend fun appInfo(): JSONObject
+    /** 当前激活快照（{activated, key}）；只读 kit 状态，不触发 cf-api。 */
+    suspend fun activation(): JSONObject
     suspend fun activate(key: String)
     suspend fun deactivate()
     suspend fun lines(refresh: Boolean): List<LineInfo>

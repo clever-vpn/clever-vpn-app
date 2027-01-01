@@ -1,4 +1,4 @@
-/* 壳缺失守卫（bridge@5）。
+/* 壳缺失守卫（bridge@6）。
  *
  * 正式 App 的运行前提是原生壳在页面脚本之前注入 window.bridge。
  * app-studio 的开发态由 shells/mock/bridge.js 提供壳；浏览器直开不是产品运行态。
@@ -29,9 +29,10 @@
 
   window.bridge = {
     capabilities: function () {
-      return Promise.resolve({ bridge: '5', platform: 'unknown', store: null, shell: false });
+      return Promise.resolve({ bridge: '6', platform: 'unknown', store: null, shell: false });
     },
     appInfo: function () { return Promise.resolve({ version: '', build: '' }); },
+    activation: function () { return Promise.resolve({ activated: false, key: null }); },
     activate: fail,
     deactivate: fail,
     lines: function () { return Promise.resolve({ lines: [] }); },
