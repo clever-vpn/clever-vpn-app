@@ -92,7 +92,7 @@ UI.page(function () {
       UI.lineIcon(line) +
       '<span class="grow">' + UI.esc(line.label) +
       (line.isDefault ? ' <span class="badge">默认</span>' : '') + '</span>' +
-      '<span class="val" title="流量系数">x' + (line.factor || 1) + '</span>' +
+      '<span class="val" title="加速倍率">' + (line.factor === 0 ? '普通' : 'x' + (line.factor == null ? 1 : line.factor)) + '</span>' +
       (on ? '<span class="chk"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.check + '</svg></span>' : '') +
       '</button>';
   }

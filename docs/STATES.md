@@ -7,7 +7,7 @@
 | 名称 | 取值 | 来源 |
 |---|---|---|
 | `session` | `signed-out` / `signed-in` / `invalid` | `Api.hasToken()`；`invalid` 是本地有 token 但 CRM 返回 401 |
-| `subscription` | `unknown` / `none` / `provisioning` / `active` / `inactive` + `reason` | CRM `/subscription`；`reason=expired|exhausted|frozen`；AppData 缓存是最后已知值 |
+| `subscription` | `unknown` / `none` / `provisioning` / `active` / `inactive` + `reason` | CRM `/subscription`；`reason=expired|frozen`；`active` + `accelerated_exhausted=true` = 加速流量用完（只擋加速線）；AppData 缓存是最后已知值 |
 | `activation` | `unactivated` / `activated`（+ 当前 code） | `bridge.state().activated` / `bridge.activation()` |
 | `connection` | `disconnected` / `connecting` / `connected` / `error` + errorCode | `bridge.state()` |
 | `overlays` | `crm: ok|unreachable`、`lines: available|empty` | CRM 可达性、壳线路 |
@@ -50,7 +50,7 @@ CRM 不可达时：
 
 - `app/web/ui.js` 的 `UI.ensureActivation(code)` 统一做 code 比较/按需激活/必要时 disconnect；基础页的登录、账户刷新、支付成功、连接预检复用它。
 - `sdk/web/api.js` 只做会话丢失撤销，不因订阅状态变化撤销，也不自动激活。
-- `design-kit/states.json` 的 profile 使用同一模型；`network-down` 带缓存 active，`network-down-unknown` 无缓存；`expired/exhausted/frozen` 保持 activated，`session-invalid` 为撤销激活的 401 过渡档。
+- `design-kit/states.json` 的 profile 使用同一模型；`network-down` 带缓存 active，`network-down-unknown` 无缓存；`expired/frozen` 保持 activated；`exhausted` 是 `active + accelerated_exhausted`（普通線仍可連），`session-invalid` 为撤销激活的 401 过渡档。
 
 ## 6. 不做
 

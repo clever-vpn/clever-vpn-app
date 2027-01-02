@@ -91,7 +91,10 @@ UI.page(function () {
     try { return Number(localStorage.getItem('app.line')) || 0; } catch (e) { return 0; }
   }
   function selectedLine() {
-    if (state && state.line) return lineById(state.line.id) || { id: state.line.id, label: state.line.label, icon: null };
+    if (state && state.line) {
+      var current = lineById(state.line.id);
+      if (current) return current;
+    }
     return lineById(savedLineId()) || lines.filter(function (l) { return l.isDefault; })[0] || lines[0];
   }
 
@@ -127,7 +130,17 @@ UI.page(function () {
     }
 
     if (!sub) return null;
-    if (sub.status === 'active') return null;
+    if (sub.status === 'active') {
+      if (!sub.accelerated_exhausted) return null;
+      return {
+        sig: 'sub|active|accelerated_exhausted|' + (sub.status_text || ''),
+        tone: 'warn',
+        title: '加速流量已用完',
+        text: sub.status_text || '加速流量已用完，普通线路仍可用',
+        actions: [{ label: '加流量', href: 'plans.html' }],
+        role: 'status',
+      };
+    }
 
     if (sub.status === 'provisioning') {
       return {
@@ -286,7 +299,7 @@ UI.page(function () {
       var on = i === 0;
       return '<button class="row" data-pick="' + l.id + '" role="radio" aria-checked="' + on + '">' +
         UI.lineIcon(l) + '<span class="grow">' + UI.esc(l.label) + '</span>' +
-        '<span class="val" title="流量系数">x' + (l.factor || 1) + '</span>' +
+        '<span class="val" title="加速倍率">' + (l.factor === 0 ? '普通' : 'x' + (l.factor == null ? 1 : l.factor)) + '</span>' +
         (on ? '<span class="chk"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS.check + '</svg></span>' : '') +
         '</button>';
     }).join('');
@@ -476,6 +489,19 @@ UI.page(function () {
         if (sessionLost) {
           paintState(await bridge.state().catch(function () { return st; }));
           return;
+        }
+        // 加速額度用完：服務端會把加速線從 key-lines 濾掉；重取線路並改選可用線。
+        if (fresh && fresh.accelerated_exhausted) {
+          try {
+            applyLines(await bridge.lines({ refresh: true }));
+            var available = (s.line && lineById(s.line.id)) ||
+              lineById(savedLineId()) ||
+              lines.filter(function (l) { return l.isDefault; })[0] ||
+              lines[0];
+            if (available && available.id) await bridge.setLine(available.id);
+          } catch (e) {
+            UI.log('warn', '线路刷新失败：' + ((e && e.message) || '未知错误'));
+          }
         }
       }
       var known = fresh || sub || null;

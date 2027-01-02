@@ -17,7 +17,7 @@
       "激活码只用于比较和交给壳；bridge.activation().key 与 fresh /subscription 的 code 比较，相同不调用 activate；code 不展示、不记录、不落盘、不进 URL。",
       "Web 只做 connect 前门禁；server license 是最终校验，连接可能返回 EXPIRED/FROZEN/DEVICE_LIMIT/NETWORK/INTERNAL。",
       "服务端 status_text/tag/cta/buyable/reason 优先展示；payment_methods 只用于 web 模式；不要本地改写或推导服务端文案。",
-      "订阅 API 是 status + reason：active/none/provisioning 或 inactive + expired|exhausted|frozen；不存在 status=expired。",
+      "订阅 API 是 status + reason：active/none/provisioning 或 inactive + expired|frozen；不存在 status=expired。加速流量用完不是 inactive：status=active + accelerated_exhausted=true，只擋加速線。",
       "订阅非 active 不撤销激活；激活与 entitlement 没有推导关系。",
       "不新增页面名/页面数量/路由名作为平台要求；设计自己覆盖需要的页面和状态。",
       "支付渠道由 bridge.capabilities().store 决定：null/无壳 → web；apple/google → store；壳存在但 capabilities 失败 → 错误/重试，绝不回退 web；用户不能手动切换。",

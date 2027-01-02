@@ -497,12 +497,12 @@
       {
         "name": "status",
         "type": "none|provisioning|active|inactive",
-        "notes": "服务端订阅状态；不存在 expired 状态。"
+        "notes": "服务端订阅状态；不存在 expired 状态。active 不代表加速线可用：还要看 accelerated_exhausted 与线路列表。"
       },
       {
         "name": "reason",
-        "type": "expired|exhausted|frozen|null",
-        "notes": "仅 status=inactive 时存在。"
+        "type": "expired|frozen|null",
+        "notes": "仅 status=inactive 时存在。旧的 exhausted 值不再产生（加速流量用完是 active + accelerated_exhausted）。"
       },
       {
         "name": "status_text",
@@ -547,7 +547,12 @@
       {
         "name": "remaining_gb",
         "type": "number|null",
-        "notes": "剩余流量；null 表示不适用/未知。"
+        "notes": "加速流量剩余；null 表示不适用/未知。"
+      },
+      {
+        "name": "accelerated_exhausted",
+        "type": "boolean",
+        "notes": "true = 加速流量额度 <= 0，普通线仍可用、只挡加速线；此时 status 仍是 active。"
       },
       {
         "name": "next_reset_at",

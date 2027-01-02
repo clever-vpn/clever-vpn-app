@@ -33,6 +33,8 @@ export function validateProfile(name, profile) {
   } else if (a.subscriptionReason != null) {
     throw new Error(`profile ${name}: 非 inactive 不得带 subscriptionReason`);
   }
+  if (a.acceleratedExhausted != null && typeof a.acceleratedExhausted !== 'boolean') throw new Error(`profile ${name}: acceleratedExhausted 必须 boolean`);
+  if (a.acceleratedExhausted === true && a.subscription !== 'active') throw new Error(`profile ${name}: acceleratedExhausted 只适用于 active 订阅`);
   if (!ACTIVATIONS.has(a.activation)) throw new Error(`profile ${name}: activation 非法`);
   if (!CONNECTIONS.has(a.connection)) throw new Error(`profile ${name}: connection 非法`);
   if (a.connection === 'error' && !ERROR_CODES.has(a.errorCode)) throw new Error(`profile ${name}: error 必须带 errorCode`);
@@ -54,6 +56,7 @@ function crmSessionOf(a, o) {
   if (a.session === 'signed-out' || a.session === 'invalid') return 'anon';
   if (a.subscription === 'unknown') return 'active';
   if (a.subscription === 'inactive') return a.subscriptionReason;
+  if (a.subscription === 'active' && a.acceleratedExhausted) return 'exhausted';
   return a.subscription;
 }
 
