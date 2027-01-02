@@ -1,6 +1,6 @@
 # Design-kit 发布
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 > 跨产品契约见 `clever-vpn-docs` 的 `design-kit`（本仓只放指针和实现说明）。
 > design-kit 是**设计时资源**；App Studio 只消费公开 URL，不保存副本，实现 AI 不读取它。
@@ -10,11 +10,19 @@ Last updated: 2027-01-01
 - 唯一发布者是 `template-release`（上游 `template-v*`），不是租户 `app-release` 的 `v*`。
 - 当前已发布的 `template-v1.0.*` 不含 design-kit；首批目录由包含 design-kit v3 的新模板版本产生。旧版本不能回退最新 kit，只能升级或显式回填经过验证的兼容 kit。
 - 工作流顺序：创建 `template-v*` tag → 构建 design-kit → 上传 R2/index → 创建 GitHub Release。
-- 每个版本目录不可变；同版本已存在时只允许哈希一致地跳过，内容不同必须失败。
+- 除派生的 `design-kit.zip` 可在发布后补发外，每个版本目录不可变；同版本已存在时只允许哈希一致地跳过，内容不同必须失败。
 - 内容覆盖套餐支付渠道：Web 与 App Store/Google Play 由 `capabilities.store` 分流；商店只展示商店套餐/商店价并走 `storePurchase`/`iapOrder`，商店模式不回退网页收银台。
-- 公开文件：`README.md`、`states.json`、`flows.json`、`reference.json`、`fixtures.json`、`mock-runtime.js`、`manifest.json`；内部 probe/demo/脚本不发布。
+- 公开文件：`README.md`、`states.json`、`flows.json`、`reference.json`、`fixtures.json`、`mock-runtime.js`、`manifest.json`，以及派生的 `design-kit.zip`；内部 probe/demo/脚本不发布。
 - `manifest.json` 带 `platformRef / platformSha / bridge / version`、文件哈希和阅读角色。
 - 每次发布还更新 `<base>/index.json`，供 App Studio 校验草稿的平台版本。
+
+## design-kit.zip（派生下载包）
+
+- 每个已发布版本可在 `<platformRef>/design-kit.zip` 提供下载包：根目录为 `manifest.json` 与 `manifest.files` 的相对路径；内容字节与 R2 原档一致，不新增设计语义。
+- `template-release` 在上传 R2 后调用 `scripts/publish-design-kit-archive.mjs` 生成发布；补发用 `.github/workflows/design-kit-archive.yml`（可带一个 platform_ref，留空 = index 里所有版本）。
+- 可对已发布版本补发：只新增该派生对象，不改 manifest 和其他 files 字节；已存在时只有字节一致才跳过，否则失败。
+- 生成脚本从公开 R2 读 manifest/files 并核对 bytes/sha256；zip 固定 mtime，同一份输入输出字节相同。
+- `design-kit.zip` 不是 `manifest.files` 的一员；设计 AI 有网时仍读 manifest 与六个文件。
 
 ## 公共地址与 R2
 
@@ -49,6 +57,7 @@ Last updated: 2027-01-01
 - app-studio 读取公开 `<base>/index.json`，按草稿 `platform_ref` 选版本，把 `<base>/<ref>/manifest.json` 写进设计提示词。
 - 没有匹配版本时返回明确错误，不回退 latest；旧平台升级或显式回填兼容 kit 后才能使用。
 - app-studio 不持有 R2 凭证，不复制 design-kit；其实现 AI 不读取 design-kit。
+- 设计工具读不到 URL 时，app-studio 把 `<base>/<ref>/design-kit.zip` 这个公开链接给用户当附件；zip 由 app 发布，app-studio 不在自己这边打包。
 
 ## 本地
 

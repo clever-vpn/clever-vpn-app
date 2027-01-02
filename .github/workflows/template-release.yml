@@ -135,6 +135,13 @@ jobs:
           DESIGN_KIT_PLATFORM_SHA: ${{ needs.tag.outputs.sha }}
         run: node scripts/publish-design-kit.mjs
 
+      - name: 上传 design-kit.zip（派生下载包）
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DESIGN_KIT_R2_BUCKET: ${{ vars.DESIGN_KIT_R2_BUCKET }}
+          DESIGN_KIT_PUBLIC_BASE_URL: ${{ vars.DESIGN_KIT_PUBLIC_BASE_URL }}
+        run: node scripts/publish-design-kit-archive.mjs "${{ needs.tag.outputs.tag }}"
+
   release:
     if: github.repository == 'clever-vpn/clever-vpn-app'
     needs: [tag, design-kit]
