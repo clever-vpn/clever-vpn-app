@@ -125,8 +125,27 @@ for (const ref of wanted) {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-  const published = await fetchOrFail(url, `${ref} design-kit.zip`);
-  const publishedBytes = new Uint8Array(await published.arrayBuffer());
-  if (sha256(publishedBytes) !== zipSha) fail(`${ref}: 上傳後 design-kit.zip 內容核對失敗`);
+  // 自訂網域上傳後可能幾秒內還回 404（常見的邊緣節點更新延遲）；重試並帶 cache-buster。
+  let verified = false;
+  let last = '';
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      const res = await fetch(`${url}?verify=${zipSha.slice(0, 16)}`, { cache: 'no-store' });
+      if (res.ok) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        if (sha256(bytes) === zipSha) {
+          verified = true;
+          break;
+        }
+        last = '內容不一致';
+      } else {
+        last = `HTTP ${res.status}`;
+      }
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e);
+    }
+  }
+  if (!verified) fail(`${ref}: 上傳後 design-kit.zip 尚未可讀 / 內容核對失敗（${last}）`);
   console.log(`✓ ${ref} design-kit.zip 已發布（${zip.byteLength} bytes）`);
 }
