@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { strFromU8, unzipSync } from 'fflate';
 import { designKitArchiveBytes, designKitArchiveUrl } from '../scripts/lib/design-kit-archive.mjs';
 
 const manifest = {
@@ -18,15 +17,40 @@ const files = {
   'states.json': new TextEncoder().encode('{}'),
 };
 
+/** 只讀 store（method 0）ZIP，回傳 name -> utf8 內容。 */
+function readStoreZip(bytes) {
+  const b = Buffer.from(bytes);
+  let p = b.length - 22;
+  while (p >= 0 && b.readUInt32LE(p) !== 0x06054b50) p -= 1;
+  assert.ok(p >= 0, 'EOCD 缺失');
+  const count = b.readUInt16LE(p + 10);
+  let c = b.readUInt32LE(p + 16);
+  const entries = {};
+  for (let i = 0; i < count; i += 1) {
+    assert.equal(b.readUInt32LE(c), 0x02014b50);
+    assert.equal(b.readUInt16LE(c + 10), 0, 'method 必須是 store');
+    const size = b.readUInt32LE(c + 20);
+    const nameLen = b.readUInt16LE(c + 28);
+    const extraLen = b.readUInt16LE(c + 30);
+    const commentLen = b.readUInt16LE(c + 32);
+    const offset = b.readUInt32LE(c + 42);
+    const name = b.subarray(c + 46, c + 46 + nameLen).toString('utf8');
+    assert.equal(b.readUInt32LE(offset), 0x04034b50);
+    const dataStart = offset + 30 + b.readUInt16LE(offset + 26) + b.readUInt16LE(offset + 28);
+    entries[name] = b.subarray(dataStart, dataStart + size).toString('utf8');
+    c += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
 test('design-kit.zip 根目錄含 manifest.json 與 manifest.files', () => {
-  const zip = designKitArchiveBytes(manifestText, manifest, files);
-  const entries = unzipSync(zip);
+  const entries = readStoreZip(designKitArchiveBytes(manifestText, manifest, files));
   assert.deepEqual(Object.keys(entries).sort(), ['README.md', 'manifest.json', 'states.json']);
-  assert.equal(strFromU8(entries['manifest.json']), manifestText);
-  assert.equal(strFromU8(entries['states.json']), '{}');
+  assert.equal(entries['manifest.json'], manifestText);
+  assert.equal(entries['states.json'], '{}');
 });
 
-test('同一份 manifest + files 輸出相同 bytes（固定 mtime）', () => {
+test('同一份 manifest + files 輸出相同 bytes（固定日期）', () => {
   const a = designKitArchiveBytes(manifestText, manifest, files);
   const b = designKitArchiveBytes(manifestText, manifest, files);
   assert.deepEqual(a, b);
