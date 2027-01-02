@@ -1,0 +1,52 @@
+# 補發 design-kit 派生下載包（design-kit.zip）到 R2。
+# design-kit 的唯一發佈者仍是 clever-vpn-app；manifest 與 files 都不變，這裡只新增 zip。
+name: design-kit-archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform_ref:
+        description: '平台版本（例如 template-v1.1.1）；留空 = index.json 裡的所有版本'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-kit-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.repository == 'clever-vpn/clever-vpn-app'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Load secrets from Bitwarden (SM)
+        uses: bitwarden/sm-action@v3.0.0
+        with:
+          access_token: ${{ secrets.BW_SM_ACCESS_TOKEN }}
+          secrets: |
+            ${{ vars.BW_SECRET_ID_DESIGN_KIT_R2_API_TOKEN }} > CLOUDFLARE_API_TOKEN
+
+      - name: 發布 design-kit.zip
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DESIGN_KIT_R2_BUCKET: ${{ vars.DESIGN_KIT_R2_BUCKET }}
+          DESIGN_KIT_PUBLIC_BASE_URL: ${{ vars.DESIGN_KIT_PUBLIC_BASE_URL }}
+          INPUT_REF: ${{ inputs.platform_ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_REF" ]; then
+            node scripts/publish-design-kit-archive.mjs "$INPUT_REF"
+          else
+            node scripts/publish-design-kit-archive.mjs
+          fi
