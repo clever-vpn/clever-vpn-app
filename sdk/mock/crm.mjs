@@ -93,6 +93,7 @@ function subscriptionOf(sc) {
     licence_limit: 3,
     unlimited: false,
     remaining_gb: 88.5,
+    accelerated_exhausted: false,
     next_reset_at: '2026-12-21T00:00:00.000Z',
     code: 'ACT-KEY-MUST-NOT-RENDER',
   };
@@ -104,7 +105,7 @@ function subscriptionOf(sc) {
     return { ...base, status: 'inactive', reason: 'expired', status_text: '订阅已到期，续费后可继续使用', tag: '已过期', tag_tone: 'warn' };
   }
   if (sc.session === 'exhausted') {
-    return { ...base, status: 'inactive', reason: 'exhausted', status_text: '本周期流量已用完', tag: '流量用完', tag_tone: 'warn' };
+    return { ...base, status: 'active', status_text: '加速流量已用完，普通线路仍可用', remaining_gb: 0, accelerated_exhausted: true };
   }
   if (sc.session === 'frozen') {
     return { ...base, status: 'inactive', reason: 'frozen', status_text: '账号暂时不可用，请联系客服', tag: '已暂停', tag_tone: 'muted' };

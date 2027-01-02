@@ -46,9 +46,9 @@ export const CATALOG = {
   },
   'subscription.exhausted': {
     from: { profile: 'exhausted', resource: 'subscription' },
-    label: '本周期流量用完',
-    description: 'status=inactive, reason=exhausted；展示用量/续费/升级入口；Web 不 connect，但不撤销壳激活。',
-    when: '流量耗尽',
+    label: '加速流量用完',
+    description: 'status=active, accelerated_exhausted=true；普通線仍可連，只擋加速線；展示加量/續費入口，不要整頁禁用。',
+    when: '加速流量耗尽',
   },
   'subscription.frozen': {
     from: { profile: 'frozen', resource: 'subscription' },

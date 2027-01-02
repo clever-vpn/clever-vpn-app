@@ -107,6 +107,7 @@
         "licence_limit": 3,
         "unlimited": false,
         "remaining_gb": 88.5,
+        "accelerated_exhausted": false,
         "next_reset_at": "2026-12-21T00:00:00.000Z"
       }
     },
@@ -126,6 +127,7 @@
         "licence_limit": null,
         "unlimited": false,
         "remaining_gb": null,
+        "accelerated_exhausted": false,
         "next_reset_at": null
       }
     },
@@ -145,6 +147,7 @@
         "licence_limit": 3,
         "unlimited": false,
         "remaining_gb": 88.5,
+        "accelerated_exhausted": false,
         "next_reset_at": "2026-12-21T00:00:00.000Z"
       }
     },
@@ -164,25 +167,27 @@
         "licence_limit": 3,
         "unlimited": false,
         "remaining_gb": 88.5,
+        "accelerated_exhausted": false,
         "next_reset_at": "2026-12-21T00:00:00.000Z"
       }
     },
     "subscription.exhausted": {
-      "label": "本周期流量用完",
-      "description": "status=inactive, reason=exhausted；展示用量/续费/升级入口；Web 不 connect，但不撤销壳激活。",
-      "when": "流量耗尽",
+      "label": "加速流量用完",
+      "description": "status=active, accelerated_exhausted=true；普通線仍可連，只擋加速線；展示加量/續費入口，不要整頁禁用。",
+      "when": "加速流量耗尽",
       "data": {
-        "status": "inactive",
-        "reason": "exhausted",
-        "status_text": "本周期流量已用完",
-        "tag": "流量用完",
-        "tag_tone": "warn",
+        "status": "active",
+        "reason": null,
+        "status_text": "加速流量已用完，普通线路仍可用",
+        "tag": "已订阅",
+        "tag_tone": "success",
         "kind": "period",
         "plan_id": "p_month",
         "expires_at": "2027-10-21T00:00:00.000Z",
         "licence_limit": 3,
         "unlimited": false,
-        "remaining_gb": 88.5,
+        "remaining_gb": 0,
+        "accelerated_exhausted": true,
         "next_reset_at": "2026-12-21T00:00:00.000Z"
       }
     },
@@ -202,6 +207,7 @@
         "licence_limit": 3,
         "unlimited": false,
         "remaining_gb": 88.5,
+        "accelerated_exhausted": false,
         "next_reset_at": "2026-12-21T00:00:00.000Z"
       }
     },
@@ -1228,8 +1234,8 @@
     },
     "exhausted": {
       "state": "exhausted",
-      "note": "已登录，本周期流量用完（status=inactive, reason=exhausted）；保留激活但未连接；Web 不 connect。",
-      "entitlement": "none",
+      "note": "已登录，加速流量用完（status=active, accelerated_exhausted=true）；普通線仍可用，只擋加速線；保留激活。",
+      "entitlement": "active",
       "overlays": {
         "crm": "ok",
         "lines": "available"

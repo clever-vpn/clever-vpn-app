@@ -21,7 +21,7 @@
 - 页面、路由、布局、视觉、资源、页面文件名由设计决定；本包不规定页面名/数量/路由，不要求沿用基础 App 的页面。
 - 设计必须覆盖登录、订阅、连接、线路、错误、空态、离线、会话失效等状态；平台不会用基础 App 页面补位。
 - 平台约束：WebView 静态 HTML/CSS/JS，离线可用，不引用外部 CDN/在线字体/在线图片/在线脚本；单文件 ≤ 1 MB、总量 ≤ 8 MB、≤ 200 文件、目录深度 ≤ 3。
-- 订阅 API 形状是 `status` + `reason`：`active`、`none`、`provisioning` 或 `inactive` + `reason=expired|exhausted|frozen`；不存在 `status=expired`。
+- 订阅 API 形状是 `status` + `reason`：`active`、`none`、`provisioning` 或 `inactive` + `reason=expired|frozen`；不存在 `status=expired`。加速流量用完仍是 `status=active` + `accelerated_exhausted=true`（只擋加速線，普通線仍可用）。
 - 订阅非 active 只阻止 Web `connect`，**不撤销壳激活**；会话丢失（启动无 token、401、显式退出、token 换身份）才清 token/缓存、断开并撤销激活。
 - CRM 不可达时按最后已知订阅缓存判断；有缓存 active 就保持 active，只有没有缓存且无法刷新时才是 unknown。已有连接不因订阅变化主动断开。
 - 激活码只用于 `bridge.activation().key` 与新鲜 `/subscription` code 比较；相同跳过 `activate`，不同或未激活才激活。code 不得展示、记录、落盘或进 URL。server license 是最终校验。

@@ -21,10 +21,9 @@
         ],
         "reasons": [
           "expired",
-          "exhausted",
           "frozen"
         ],
-        "note": "subscription 是最后已知状态（新鲜响应或 AppData 缓存）；API 的到期/停用是 status=inactive + reason，不是独立的 status 字符串。"
+        "note": "subscription 是最后已知状态（新鲜响应或 AppData 缓存）；API 的到期/停用是 status=inactive + reason，不是独立的 status 字符串。加速流量用完仍是 active，另带 accelerated_exhausted=true（只擋加速線，普通線可用）。"
       },
       "entitlement": {
         "derived": true,
@@ -71,6 +70,7 @@
     },
     "policy": [
       "已知订阅非 active（新鲜或缓存）时，Web 连接按钮不调用 connect，只提示续订/升级；不撤销激活。",
+      "accelerated_exhausted=true 时 status 仍 active：只擋加速線，普通線仍可 connection；不能只凭 status=active 判定加速線可用。",
       "CRM 不可达时按缓存订阅判断；没有已知订阅才是 unknown。",
       "会话丢失（401、显式退出、启动无 token、token 换身份）→ 清 token/缓存 → disconnect → deactivate。",
       "订阅 code 变化才需要重新激活；当前激活码相同则跳过。已有连接不因订阅变化主动断开。",
@@ -130,15 +130,15 @@
       "design": "订阅到期；引导续费，暂停连接但不撤销激活。"
     },
     "exhausted": {
-      "description": "已登录，本周期流量用完（status=inactive, reason=exhausted）；保留激活但未连接；Web 不 connect。",
+      "description": "已登录，加速流量用完（status=active, accelerated_exhausted=true）；普通線仍可用，只擋加速線；保留激活。",
       "axes": {
         "session": "signed-in",
-        "subscription": "inactive",
-        "subscriptionReason": "exhausted",
+        "subscription": "active",
+        "acceleratedExhausted": true,
         "activation": "activated",
         "connection": "disconnected"
       },
-      "design": "本周期流量用完；引导续费/升级/查看用量。"
+      "design": "加速流量已用完；只隱藏/禁用加速線，普通線仍可連接；顯示服務端提示，不要整頁顯示「訂閱不可用」。"
     },
     "frozen": {
       "description": "已登录，账号被暂停（status=inactive, reason=frozen）；保留激活但未连接；Web 不 connect。",
